@@ -1,0 +1,411 @@
+# Entscheidungen von Christoph
+
+Persönliches Entscheidungs-Logbuch zum NotebookLM-Klon.
+
+**Zweck:** Jede nennenswerte technische Entscheidung mit ihrer Begründung festhalten, solange sie frisch ist — damit ich den Gedankengang im Loom-Video und im Gespräch in eigenen Worten wiedergeben kann, statt ihn Wochen später zu rekonstruieren.
+
+**Spielregel:** Entscheidungen treffe ich. Claude protokolliert und schlägt vor. Was Claude vorgeschlagen und ich noch nicht bestätigt habe, steht als `offen` drin — nicht als meine Entscheidung getarnt.
+
+**Arbeitsweise mit diesem Dokument:**
+- *Kursiver Text* ist Claudes Entwurf der Begründung. Den ersetze ich durch meine eigene Formulierung, sobald ich die Entscheidung treffe. Was ich nicht in eigenen Worten sagen kann, habe ich nicht verstanden.
+- Nach jedem Arbeitspaket: neue Entscheidungen eintragen, Status aktualisieren.
+- Die Zeile „Im Video in einem Satz" ist der Satz, den ich vor der Kamera sage. Wenn er nicht in einen Atemzug passt, habe ich die Entscheidung noch nicht auf den Punkt.
+
+**Status-Legende:** `entschieden` · `offen` (Vorschlag liegt vor, ich habe noch nicht entschieden) · `revidiert` (ursprüngliche Entscheidung später geändert — bleibt stehen, Änderung wird darunter ergänzt)
+
+Detailanalyse zu allem hier: [discovery.md](discovery.md)
+
+---
+
+## Übersicht
+
+| ID | Entscheidung | Status |
+|---|---|---|
+| E-01 | Supabase als Plattform statt Eigenbau | **entschieden** |
+| E-02 | Separater Python-Service statt reiner Supabase-Lösung | **entschieden** |
+| E-03 | LangChain nur teilweise einsetzen | **entschieden** |
+| E-04 | Zitate über serverseitige Indizes statt LLM-Angaben | **entschieden** |
+| E-05 | Koordinaten normalisiert speichern | **entschieden** |
+| E-06 | Seitentext aus der Wortliste erzeugen | **entschieden** |
+| E-07 | Chunking seitenweise, nicht seitenübergreifend | **entschieden** |
+| E-08 | Upload durch die API statt direkt in den Storage | **entschieden** |
+| E-09 | Ein Container statt zwei Deploy-Ziele | **entschieden** |
+| E-10 | Riskantes zuerst: Spikes vor Produktcode | **entschieden** |
+| E-11 | LLM- und Embedding-Provider | **entschieden** |
+| E-12 | Supabase-Plan | **entschieden** |
+| E-13 | MVP-Schnitt: bewusst nichts dazuerfinden | **entschieden** |
+| E-14 | Wie ich den Coding Agent steuere | entschieden |
+| E-15 | pdfplumber statt PyMuPDF (Lizenz) | **entschieden** |
+| E-16 | Exakte Vektorsuche statt HNSW-Index | **entschieden** |
+| E-17 | Registrierung geschlossen, zwei Prüfer-Accounts | **entschieden** |
+
+---
+
+## E-01 — Supabase als Plattform statt Eigenbau
+
+**Status:** entschieden am 2026-12-22
+
+**Entscheidung:** Supabase als Plattform. Supabase und LangChain kamen im
+Bewerbungsgespräch ohnehin zur Sprache — so kann ich zeigen, dass ich mir neue
+Sachen zügig draufschaffe.
+
+**Warum:**
+*Auth ist der Teil, bei dem Eigenbau am meisten kosten und am wenigsten bringen würde — er wird explizit als Sicherheitskriterium bewertet. Supabase liefert dazu RLS, Storage mit Signed URLs und pgvector im selben Postgres. Relationale Daten und Vektoren in einer Datenbank heißt: keine zweite Datenhaltung, keine Konsistenzprobleme zwischen Chunk und Embedding, eine Migration.*
+
+**Verworfene Alternative:** Eigenes Postgres plus eigenes Auth (Variante C in der Discovery). Mehr Code, mehr Betrieb, zusätzliches Sicherheitsrisiko genau an der Stelle, die bewertet wird.
+
+**Ehrlichkeitshinweis an mich selbst:** Supabase kam im Gespräch zur Sprache. Ich muss sagen können, *welches Problem* es löst — sonst wirkt es wie Gefälligkeit statt Entscheidung. Die Antwort ist: Auth, RLS, Storage und pgvector aus einer Hand.
+
+**Im Video in einem Satz:** _(von mir)_
+
+---
+
+## E-02 — Separater Python-Service statt reiner Supabase-Lösung
+
+**Status:** entschieden am 2026-12-22 · *die wichtigste Architekturentscheidung des Projekts*
+
+**Entscheidung:** Variante B. Angular kann ich, und für die PDF-Verarbeitung
+ergibt FastAPI Sinn.
+
+**Warum:**
+*Ich habe zuerst geprüft, ob Supabase allein reicht — also Edge Functions statt eigenem Backend. Das Limit ist hart: 2 Sekunden CPU-Zeit pro Worker, 256 MB Speicher, keine nativen Multithreading-Bibliotheken. PDF-Parsing ist CPU-gebunden, und PyMuPDF ist eine C-Bibliothek, die dort gar nicht läuft. Für ein 100-Seiten-PDF reicht das nicht. Die Umgehungen — eine Function pro Seitenbereich, parallel aufgerufen — wären mehr Komplexität als der eigene Container.*
+
+*Gegenprobe: Was von der Pipeline wäre in Edge Functions kein Problem? LLM- und Embedding-Aufrufe, weil async I/O nicht auf die CPU-Zeit angerechnet wird. Es ist also wirklich nur die Extraktion, die einen eigenen Laufzeitort braucht — aber die ist nicht verhandelbar.*
+
+**Verworfene Alternative:** Alles in Edge Functions (Variante A). Scheitert am CPU-Limit und liefert über TypeScript-PDF-Bibliotheken schlechteren Zugriff auf Wortkoordinaten — also genau dort schwächer, wo das Produkt seinen Kern hat.
+
+**Warum das wichtig ist:** Hier zeigt sich, ob ich eine Technologie geprüft oder nur gewählt habe. Die Entscheidung fällt nicht wegen meiner Python-Vorliebe, sondern wegen einer Zahl in der Dokumentation.
+
+**Im Video in einem Satz:** _(von mir)_
+
+---
+
+## E-03 — LangChain nur teilweise einsetzen
+
+**Status:** entschieden am 2026-12-22
+
+**Entscheidung:** LangChain für Chatmodell, Embeddings und die Test-Doubles.
+Die Suche läuft direkt über pgvector.
+
+**Warum:**
+*Ich nutze aus LangChain den Textsplitter, die Modell-Abstraktion und die Fake-Modelle für Tests. Nicht den Vektorstore, nicht die Document Loader, keine Chains.*
+
+*Der Textsplitter bringt mit `add_start_index` genau die Zeichen-Offsets, die ich für das Koordinaten-Mapping brauche — das ist kein Zufallsnutzen, sondern passt exakt. Die Modell-Abstraktion gibt mir die Provider-Austauschbarkeit mit einheitlichem Streaming, Retries und Token-Usage.*
+
+*Der Vektorstore fliegt raus, weil er ein eigenes Schema mit JSONB-Metadaten mitbringt. Das kollidiert mit typisierten Spalten, Fremdschlüsseln und RLS-Policies — also mit der gesamten Sicherheitsarchitektur. Eine eigene SQL-Funktion sind 20 Zeilen und lässt RLS greifen.*
+
+*Chains lasse ich weg, weil die Pipeline aus drei expliziten Schritten besteht. Eine Abstraktion darüber macht Debugging und Tests schwerer, nicht leichter.*
+
+**Verworfene Alternativen:** LangChain komplett (Vektorstore-Konflikt mit RLS) und LangChain gar nicht (hieße Textsplitter und Provider-Abstraktion selbst bauen, ohne Gewinn).
+
+**Warum das wichtig ist:** Die Aufgabenstellung fragt ausdrücklich, *wo* ich auf Bibliotheken setze und *wo* ich selbst baue. Eine gemischte Antwort mit Begründung pro Baustein ist die bessere Antwort als „nutze ich" oder „nutze ich nicht".
+
+**Im Video in einem Satz:** _(von mir)_
+
+---
+
+## E-04 — Zitate über serverseitige Indizes statt LLM-Angaben
+
+**Status:** entschieden am 2026-12-22 · *Kern der Anforderung „Zitate müssen echt sein"*
+
+**Entscheidung:** Das Modell kann nur auf Chunks verweisen, die es bei der Frage
+auch bekommen hat. Welche Datei das ist, auf welcher Seite die Stelle steht und
+wo die Markierung hinmuss, kommt aus der Datenbank. Bleibt am Ende kein gültiger
+Beleg übrig, sagt die App das — statt eine Antwort ohne Beleg auszugeben.
+
+**Warum:**
+*Das Modell bekommt die abgerufenen Chunks als `[1]` bis `[k]` und darf ausschließlich diese Indizes ausgeben — keine Seitenzahlen, keine Dateinamen. Welche Chunk-ID hinter welchem Index steckt, weiß nur der Server. Dokument, Seite und Koordinaten schlage ich allein aus der Datenbankzeile nach.*
+
+*Damit kann das Modell strukturell keine Fundstelle erfinden. Es kann höchstens auf eine falsche echte Stelle zeigen — das ist ein Qualitätsproblem, kein Integritätsproblem. Der Unterschied ist mir wichtig: Ich validiere die Ausgabe nicht nachträglich, ich mache den Fehler unmöglich.*
+
+*Zweite Stufe: Das Modell gibt zusätzlich ein kurzes wörtliches Zitat aus, und ich prüfe per Substring-Vergleich, ob es wirklich im Chunk steht. Schlägt das fehl, verwerfe ich das Zitat und behalte die Chunk-Referenz.*
+
+**Verworfene Alternative:** Das Modell Seitenzahlen nennen lassen und diese validieren. Funktioniert meistens — und „meistens" ist bei Quellenangaben die falsche Zuverlässigkeit.
+
+**Im Video in einem Satz:** _(von mir)_
+
+---
+
+## E-05 — Koordinaten normalisiert speichern
+
+**Status:** entschieden am 2026-12-22
+
+**Entscheidung:** _(von mir)_
+
+**Warum:**
+*Ich speichere Rechtecke als Werte zwischen 0 und 1, relativ zu Seitenbreite und -höhe, Ursprung oben links. Das Frontend multipliziert nur noch mit der gerenderten Seitengröße.*
+
+*Grund: Zwischen PyMuPDF, PDF-User-Space und dem PDF.js-Viewport liegen drei Koordinatensysteme mit unterschiedlichem Ursprung, dazu Zoom und Seitenrotation. Ein Vorzeichenfehler erzeugt Highlights, die „fast" sitzen — und so ein Fehler fällt im Test leicht durch. Mit normalisierten Werten gibt es keine Umrechnung, in der der Fehler stecken könnte.*
+
+**Verworfene Alternative:** Punkt-Koordinaten speichern und im Frontend mit `convertToViewportPoint` umrechnen. Üblicher Weg, aber verlagert eine ganze Fehlerklasse in Code, der bei jedem Zoomwechsel wieder richtig sein muss.
+
+**Prinzip dahinter:** Fehlerklassen durch das Datenformat ausschließen, nicht durch Sorgfalt im Code.
+
+**Im Video in einem Satz:** _(von mir)_
+
+---
+
+## E-06 — Seitentext aus der Wortliste erzeugen
+
+**Status:** entschieden am 2026-12-22
+
+**Entscheidung:** _(von mir)_
+
+**Warum:**
+*PyMuPDF kann Seitentext als String liefern und Wörter mit Koordinaten als Liste. Der naheliegende Weg wäre, beides abzurufen: den String zum Chunken, die Liste für die Koordinaten. Das geht schief, weil sich die Whitespace-Behandlung der beiden Ausgaben unterscheidet und die Zeichen-Offsets auseinanderdriften.*
+
+*Stattdessen baue ich den Seitentext selbst aus der Wortliste zusammen und schreibe für jedes Wort seinen Offset mit. Dann ist die Abbildung Offset → Wort → Rechteck exakt statt ungefähr.*
+
+**Verworfene Alternative:** Beide Extraktionen nutzen und die Differenz per Fuzzy-Matching überbrücken. Das wäre ein System, das in 95 % der Fälle funktioniert und dessen Fehler niemand bemerkt.
+
+**Im Video in einem Satz:** _(von mir)_
+
+---
+
+## E-07 — Chunking seitenweise, nicht seitenübergreifend
+
+**Status:** entschieden am 2026-12-22
+
+**Entscheidung:** Chunks bleiben auf einer Seite, und die Wortpositionen gehen
+direkt mit. Genau dafür gibt es den Test mit dem Satz, der zweimal vorkommt.
+
+**Warum:**
+*Ein Chunk gehört immer zu genau einer Seite. Damit hat jedes Zitat eine eindeutige Zielseite, und das Datenmodell bleibt einfach.*
+
+*Der Preis ist real und ich benenne ihn: Ein Absatz über einen Seitenumbruch wird geteilt, der Kontext an Seitengrenzen ist etwas schlechter. Dafür ist das Zitatmodell deutlich einfacher und testbar. Für ein MVP ist das die richtige Seite des Tauschs; es ist eine Entscheidung, keine Schlamperei.*
+
+**Verworfene Alternative:** Chunks über Seitengrenzen mit einer Liste aus Seite-plus-Rechteck-Paaren. Besserer Kontext, deutlich komplexeres Zitatmodell.
+
+**Im Video in einem Satz:** _(von mir)_
+
+---
+
+## E-08 — Upload durch die API statt direkt in den Storage
+
+**Status:** entschieden am 2026-12-22
+
+**Entscheidung:** Upload über FastAPI in den privaten Bucket. Größe und Dateityp
+werden gleich beim Upload geprüft, die Seitenzahl beim Einlesen. Geht etwas
+schief, muss in der Oberfläche stehen, woran es lag.
+
+**Warum die Prüfungen an zwei Stellen liegen:** Größe und Dateityp lassen sich
+aus den Bytes sofort entscheiden, bevor irgendetwas gespeichert wird. Die
+Seitenzahl steht erst fest, wenn das Dokument geparst ist — die Prüfung gehört
+also in die Ingestion, nicht in den Upload-Handler.
+
+**Warum:**
+*Die Datei geht durch FastAPI, nicht direkt vom Browser in den Supabase Storage. So habe ich einen einzigen Kontrollpunkt für Magic-Byte-Prüfung, Größenlimit, Seitenzahl-Limit und Rate Limiting — und zwar bevor überhaupt etwas gespeichert wird.*
+
+*Der Direktupload wäre der skalierende Weg, und für größere Dateien würde ich ihn nehmen. Bei MVP-Größen ist der Proxy einfacher zu sichern und einfacher zu testen.*
+
+**Verworfene Alternative:** Direktupload mit RLS-Policy und Validierung erst bei der Ingestion. Dann liegt die ungeprüfte Datei schon im Storage und muss im Fehlerfall wieder aufgeräumt werden.
+
+**Im Video in einem Satz:** _(von mir)_
+
+---
+
+## E-09 — Ein Container statt zwei Deploy-Ziele
+
+**Status:** entschieden am 2026-12-22
+
+**Entscheidung:** Docker und Caddy auf Hetzner — kenne ich schon. Angular und
+FastAPI kommen in denselben Container.
+
+**Warum:**
+*FastAPI liefert das gebaute Angular-Bundle als statische Dateien aus. Eine URL, eine Deploy-Pipeline, keine CORS-Konfiguration. Weniger bewegliche Teile als getrenntes Frontend- und Backend-Hosting.*
+
+**Verworfene Alternative:** Angular bei einem Static-Host, API separat. Üblicher, aber hier zwei Deploy-Ziele und CORS für genau null Mehrwert.
+
+**Im Video in einem Satz:** _(von mir)_
+
+---
+
+## E-10 — Riskantes zuerst: Spikes vor Produktcode
+
+**Status:** entschieden am 2026-12-22
+
+**Entscheidung:** Arbeitspaket 0a klein halten und ziemlich früh ausprobieren,
+ob der Sprung im PDF sauber sitzt. Testmatrix von mir vorgegeben: gedrehte
+Seite, versetzte CropBox, zwei Zoomstufen, und derselbe Satz zweimal auf einer
+Seite — dann sieht man direkt, ob man beim richtigen landet.
+
+**Warum:**
+*Bevor eine Zeile Produktcode entsteht, baue ich zwei Spikes: die Zitat-Navigation (inklusive rotiertem Fixture-PDF und zwei Zoomstufen) und Auth plus RLS mit einem Cross-User-Test, der fehlschlagen muss.*
+
+*Das sind die beiden Stellen, an denen ein falscher Architekturentscheid teuer wird. Danach sind die Unbekannten weg, und der Rest ist Handwerk. Die umgekehrte Reihenfolge — erst CRUD und UI, weil das schnell etwas Vorzeigbares ergibt — hieße, das Risiko ans Ende zu schieben, wo es am meisten kostet.*
+
+**Im Video in einem Satz:** _(von mir)_
+
+---
+
+## E-11 — LLM- und Embedding-Provider
+
+**Status:** entschieden am 2026-12-22
+
+**Entscheidung:** Erst mal OpenAI für beides — Chat und Embeddings. Ein API-Key
+reicht mir. Embeddings mit `text-embedding-3-small` und 1536 Dimensionen, das
+Chatmodell über die ENV austauschbar.
+
+**Warum nicht zwei Provider:** Claudes Vorschlag war Claude für den Chat und
+OpenAI für die Embeddings, um die Provider-Abstraktion gleich zu belegen. Für
+die Testaufgabe ist mir ein Schlüssel und ein Abrechnungskonto wichtiger. Die
+Abstraktion bleibt trotzdem sichtbar, weil das Chatmodell über die ENV läuft.
+
+**Im Video in einem Satz:** _(von mir)_
+
+---
+
+## E-12 — Supabase-Plan
+
+**Status:** entschieden am 2026-12-22 · *abgabekritisch*
+
+**Entscheidung:** Lokal entwickeln, fürs Staging Free. Pro dann zur Abgabe,
+wenn die Demo ein paar Wochen erreichbar sein soll.
+
+**Worum es geht:** Free-Tier-Projekte werden nach längerer Inaktivität pausiert. Die Prüfer sehen sich die Anwendung womöglich Wochen nach der Abgabe an. Eine tote Demo-URL ist bei einer Bewerbung der teuerste Fehler überhaupt — unabhängig davon, wie gut der Code ist.
+
+**Im Video in einem Satz:** _(wahrscheinlich kein Videothema, aber eine Entscheidung, die ich bewusst treffe)_
+
+---
+
+## E-13 — MVP-Schnitt: bewusst nichts dazuerfinden
+
+**Status:** entschieden am 2026-12-22
+
+**Entscheidung:** Streaming, Passwort-Reset und HNSW lasse ich für die
+Testaufgabe weg. Quelle löschen bleibt drin.
+
+**Warum:**
+*Der Arbeitgeber schreibt ausdrücklich: „Was nicht in dieser Liste steht, erwarten wir nicht." Also baue ich die neun genannten Funktionen und nichts darüber hinaus. Kein Audio Overview, keine Mind Map, keine Zusammenfassungen, kein Teilen, kein OCR, kein Reranking.*
+
+*Features dazuzuerfinden würde hier nicht Fleiß zeigen, sondern dass ich die Aufgabe nicht gelesen habe. Die freie Zeit geht stattdessen in Tests, Sicherheit und Fehlerfälle — also in die Kriterien, die tatsächlich bewertet werden.*
+
+*Drei Grenzfälle habe ich bewusst abgewogen statt reflexhaft entschieden: Quelle löschen (nicht gefordert, aber ohne sie wirkt das Produkt kaputt), Antwort-Streaming (nicht gefordert, im Video aber wirkungsvoll), Passwort-Reset (kommt mit Supabase Auth praktisch geschenkt).*
+
+**Im Video in einem Satz:** _(von mir)_
+
+---
+
+## E-14 — Wie ich den Coding Agent steuere
+
+**Status:** entschieden
+
+**Entscheidung:** Erst Discovery und Architekturplanung, Freigabe, dann Implementierung in kleinen Arbeitspaketen mit Akzeptanzkriterien. Pro Arbeitspaket ein Commit und eine eigene Prüfung durch mich. Keine großen Feature-Blöcke am Stück, keine eigenmächtigen Architekturänderungen, keine Commits ohne meine Freigabe. Die Regeln dafür stehen in `AGENTS.md`, nicht nur im Chatverlauf.
+
+**Warum:**
+Ein Agent, der ein ganzes Feature in einem Rutsch baut, erzeugt Code, den ich nicht mehr sinnvoll prüfen kann — und ein unlesbares Git-Log. Kleine Pakete mit vorher definierten Akzeptanzkriterien halten die Prüfbarkeit bei mir. Die Anforderung formuliere ich, bevor Code entsteht; danach prüfe ich gegen das Kriterium, nicht gegen mein Bauchgefühl.
+
+**Konkret bei diesem Projekt:**
+- Die Discovery lief als erster Schritt mit explizitem Implementierungsverbot.
+- Claude musste Varianten vergleichen und meine eigenen Stack-Vorschläge kritisch hinterfragen, statt sie zu bestätigen.
+- Recherche gegen aktuelle Dokumentation statt gegen Modellwissen — das CPU-Limit der Edge Functions (E-02) stammt aus der Doku, nicht aus einer Vermutung. Unverifizierte Punkte sind als solche markiert und werden in Arbeitspaket 0a mit echten Befehlen geprüft.
+- Entscheidungen landen hier und in ADRs, nicht nur im Chat.
+
+**Im Video in einem Satz:** _(von mir — vermutlich der wichtigste Satz des ganzen Videos)_
+
+---
+
+## E-15 — pdfplumber statt PyMuPDF
+
+**Status:** entschieden am 2026-12-22
+
+**Entscheidung:** pdfplumber, nicht PyMuPDF. Positionen gleich aus der Wortliste
+mitnehmen.
+
+**Warum:**
+Die Lizenz. PyMuPDF steht unter AGPL oder kommerziell, und der
+Netzwerkdienst-Paragraph der AGPL greift genau bei einer gehosteten Demo — dann
+müsste die ganze Anwendung unter AGPL stehen. pdfplumber und pdfminer.six sind
+MIT, ohne Auflagen. Für eine Bewerbung will ich diesen Nebensatz nicht.
+
+PyMuPDF wäre schneller, aber die Ingestion läuft ohnehin asynchron im
+Hintergrund. Geschwindigkeit ist hier kein Kriterium, Lizenzfreiheit schon.
+
+**Was der Spike dabei zutage gefördert hat:** zwei Eigenheiten von pdfplumber,
+die beide zu stillen Fehlern geführt hätten — die ignorierte CropBox und
+umgedrehte Zeichen bei 180°/270°-Rotation. Beides steht in ADR 0001 und ist
+durch Tests abgedeckt. Genau dafür macht man einen Spike.
+
+**Im Video in einem Satz:** _(von mir — eignet sich gut, weil es eine
+Entscheidung aus einem nicht-technischen Grund ist, die technisch Folgen hatte)_
+
+---
+
+## E-16 — Exakte Vektorsuche statt HNSW-Index
+
+**Status:** entschieden am 2026-12-22
+
+**Entscheidung:** Für die paar PDFs reicht erst mal die exakte Suche im
+jeweiligen Notebook. Kein HNSW-Index.
+
+**Warum:**
+*Bei einer Handvoll Dokumenten pro Notebook ist ein sequentieller Scan über
+wenige hundert Chunks schneller als die Indexpflege rechtfertigen würde — und er
+ist exakt statt approximativ. Ein HNSW-Index hätte hier nur Nachteile: er kann
+bei selektiven Filtern weniger Treffer liefern als angefordert, was zusätzliche
+Konfiguration nach sich zieht.*
+
+**Wann das kippt:** Ab einigen zehntausend Chunks. Dann HNSW mit
+`vector_cosine_ops` nachziehen — eine Migration, keine Umbaumaßnahme.
+
+**Im Video in einem Satz:** _(von mir)_
+
+---
+
+## E-17 — Registrierung geschlossen, zwei vorbereitete Accounts
+
+**Status:** entschieden am 2026-12-22
+
+**Entscheidung:** Die Registrierung bleibt zu. Für die Prüfer lege ich zwei
+Accounts vorbereitet an.
+
+**Warum:**
+Gefordert ist ein Login, damit jeder Nutzer nur seine eigenen Notebooks sieht —
+nicht eine offene Registrierung. Zwei Accounts reichen den Prüfern, und sie
+erlauben ihnen sogar, die Mandantentrennung selbst nachzuvollziehen. Eine offene
+Registrierung auf einer öffentlichen URL wäre dagegen zusätzliche
+Missbrauchsfläche ohne Gegenwert.
+
+**Im Video in einem Satz:** _(von mir)_
+
+---
+
+## Was ich bewusst *nicht* getan habe
+
+Für das Gespräch oft wertvoller als die Liste dessen, was ich gebaut habe:
+
+- **Kein eigener Vektorstore, keine Vektor-Datenbank daneben.** pgvector im selben Postgres reicht und hält die Daten konsistent.
+- **Kein eigenes Auth.** Wird als Sicherheitskriterium bewertet — genau deshalb nicht selbst bauen.
+- **Keine Chain-Abstraktion über drei Schritte.** Hätte Debugging und Tests erschwert.
+- **Kein LangChain-Vektorstore.** Sein Schema hätte gegen die RLS-Architektur gearbeitet.
+- **Keine Features über die Anforderungsliste hinaus.** Siehe E-13.
+- **Kein Queue-System, kein Celery, kein Redis.** Ein Statusfeld und ein Background-Task reichen für die Ingestion-Größenordnung.
+- **Keine Microservices.** Ein Container, zwei klar getrennte Schichten.
+- **Kein HNSW-Index.** Siehe E-16 — bei dieser Datenmenge wäre er langsamer und ungenauer.
+- **Kein AGPL-Code.** Siehe E-15 — die Lizenz war hier das Auswahlkriterium, nicht die Geschwindigkeit.
+
+---
+
+## Mögliche Rückfragen im Gespräch
+
+Hier die Antworten vorformulieren — und zwar so, dass ich sie frei sprechen kann.
+
+| Frage | Mein Ansatz |
+|---|---|
+| „Warum FastAPI, wenn Supabase doch Edge Functions hat?" | → E-02. Mit der Zahl antworten, nicht mit der Vorliebe. |
+| „Woher weißt du, dass die Zitate echt sind?" | → E-04. Auf *strukturell unmöglich* hinaus, nicht auf *validiert*. |
+| „Wie verhinderst du, dass ein Nutzer fremde Notebooks sieht?" | Zwei Schichten: RLS in der Datenbank und explizite Prüfung in der API. Dazu eine eigene Testsuite nur für RLS. |
+| „Warum LangChain, wenn du den halben Funktionsumfang nicht nutzt?" | → E-03. Pro Baustein begründen. |
+| „Was passiert bei einem kaputten PDF?" | Fehlercode, verständliche Meldung, Quelle auf `failed`, Test dafür. Siehe Fehlertabelle in der Discovery. |
+| „Wie teuer wird das im Betrieb?" | Rate Limits pro Nutzer, harte Obergrenzen für Seiten, Chunks, Kontextgröße und Antwort-Tokens. |
+| „Was würdest du als Nächstes bauen?" | Hybrid-Suche und Reranking für bessere Trefferqualität, Direktupload für größere Dateien, OCR. Bewusst außerhalb des MVP. |
+| „Was hat am längsten gedauert?" | _(nach der Implementierung ehrlich eintragen — nicht vorher erfinden)_ |
+| „Wo hat dich der Agent in die Irre geführt?" | _(während der Umsetzung mitschreiben; diese Frage kommt fast sicher, und eine ehrliche Antwort ist mehr wert als „lief alles glatt")_ |
+
+---
+
+## Notizen während der Umsetzung
+
+Platz für Beobachtungen, die später im Video nützlich sind: wo der Agent danebenlag, welche Annahme sich als falsch herausstellte, welcher Test einen echten Fehler gefunden hat.
+
+- _(laufend ergänzen)_

@@ -1,0 +1,24 @@
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+
+# Node / Angular
+node_modules/
+dist/
+.angular/
+
+# Secrets und lokale Konfiguration
+.env
+.env.local
+*.key
+
+# Supabase lokal
+supabase/.branches/
+supabase/.temp/
+
+# Generierte Test-Fixtures (werden von make_fixtures.py erzeugt)
+backend/tests/fixtures/*.pdf
