@@ -1,0 +1,255 @@
+"""Textextraktion mit Positionsdaten fuer die Zitat-Navigation.
+
+Liefert pro Seite den Text und dazu jedes Wort mit seinem Zeichen-Offset im
+Seitentext und seinem Rechteck. Damit laesst sich zu jedem Zeichenbereich - also
+zu jedem Chunk - die zugehoerige Stelle im PDF markieren.
+
+Drei Entwurfsentscheidungen, jede unten am betroffenen Code begruendet und durch
+Tests in tests/test_extract.py abgesichert:
+
+* Der Seitentext wird *aus* der Wortliste erzeugt  -> _extract_page
+* Rotation wird vor der Extraktion neutralisiert   -> _normalize_rotation
+* Rechtecke sind normalisiert und CropBox-relativ   -> _extract_page
+
+Bibliothekswahl und verworfene Alternativen: docs/adr/0001-pdf-bibliothek.md
+"""
+
+from __future__ import annotations
+
+import io
+from collections.abc import Iterable, Sequence
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+import pdfplumber
+from pypdf import PdfReader, PdfWriter
+from pypdf.errors import PdfReadError
+
+# Zeilenwechsel ab dieser Abweichung der Oberkante, in Punkt.
+LINE_TOLERANCE = 3.0
+
+
+class PdfExtractionError(Exception):
+    """Das Dokument konnte nicht gelesen werden."""
+
+
+class NoExtractableTextError(PdfExtractionError):
+    """Das Dokument enthaelt keinen extrahierbaren Text (vermutlich ein Scan)."""
+
+
+@dataclass(frozen=True, slots=True)
+class Rect:
+    """Rechteck, normalisiert auf 0..1 relativ zur CropBox, Ursprung oben links."""
+
+    x: float
+    y: float
+    w: float
+    h: float
+
+    def as_dict(self) -> dict[str, float]:
+        return {
+            "x": round(self.x, 6),
+            "y": round(self.y, 6),
+            "w": round(self.w, 6),
+            "h": round(self.h, 6),
+        }
+
+
+@dataclass(frozen=True, slots=True)
+class Word:
+    text: str
+    start: int  # Zeichen-Offset im Seitentext, inklusive
+    end: int    # Zeichen-Offset im Seitentext, exklusive
+    line: int   # fortlaufender Zeilenindex innerhalb der Seite
+    rect: Rect
+
+
+@dataclass(frozen=True, slots=True)
+class ExtractedPage:
+    number: int  # 1-basiert
+    rotation: int
+    text: str
+    words: tuple[Word, ...]
+
+    def rects_for_span(self, start: int, end: int) -> tuple[Rect, ...]:
+        """Rechtecke fuer einen Zeichenbereich, pro Zeile zu einem vereinigt."""
+        if end <= start:
+            return ()
+        return merge_rects_by_line(
+            w for w in self.words if w.start < end and w.end > start
+        )
+
+
+def rotate_rect(rect: Rect, rotation: int) -> Rect:
+    """Dreht ein normalisiertes Rechteck aus dem ungedrehten in den Anzeigeraum.
+
+    Die Normalisierung macht die Drehung zu reiner Koordinatenvertauschung -
+    Seitenmasse spielen keine Rolle mehr.
+    """
+    r = rotation % 360
+    if r == 90:
+        return Rect(x=1.0 - (rect.y + rect.h), y=rect.x, w=rect.h, h=rect.w)
+    if r == 180:
+        return Rect(x=1.0 - (rect.x + rect.w), y=1.0 - (rect.y + rect.h),
+                    w=rect.w, h=rect.h)
+    if r == 270:
+        return Rect(x=rect.y, y=1.0 - (rect.x + rect.w), w=rect.h, h=rect.w)
+    return rect
+
+
+def merge_rects_by_line(words: Iterable[Word]) -> tuple[Rect, ...]:
+    """Fasst die Rechtecke je Zeile zu einem Rechteck zusammen.
+
+    Ergebnis sind wenige saubere Zeilenrechtecke statt eines pro Wort.
+    """
+    by_line: dict[int, list[Rect]] = {}
+    for w in words:
+        by_line.setdefault(w.line, []).append(w.rect)
+    merged: list[Rect] = []
+    for line in sorted(by_line):
+        rects = by_line[line]
+        x0 = min(r.x for r in rects)
+        y0 = min(r.y for r in rects)
+        x1 = max(r.x + r.w for r in rects)
+        y1 = max(r.y + r.h for r in rects)
+        merged.append(Rect(x=x0, y=y0, w=x1 - x0, h=y1 - y0))
+    return tuple(merged)
+
+
+def _normalize_rotation(data: bytes) -> tuple[bytes, dict[int, int]]:
+    """Setzt /Rotate aller Seiten auf 0 und meldet die urspruenglichen Winkel.
+
+    WARUM DIESER SCHRITT NICHT ENTFERNT WERDEN DARF
+    ------------------------------------------------
+    pdfplumber liefert bei /Rotate 180 und 270 die Zeichen *innerhalb* der
+    Woerter in umgekehrter Reihenfolge: aus "vorkommen." wird ".nemmokrov".
+    Das ist kein Sortierproblem, sondern falscher Text. Ohne diesen Schritt
+    landet bei jedem gedrehten Dokument Buchstabensalat im Suchindex - lautlos,
+    weil nichts fehlschlaegt und die Seitenzahlen weiterhin stimmen.
+
+    `extract_words(use_text_flow=True)` ist keine Alternative: es zerlegt bei
+    gedrehten Seiten die Woerter in Einzelzeichen.
+
+    Deshalb wird hier jede Seite auf /Rotate 0 gebracht. pdfplumber arbeitet
+    dann immer auf einer ungedrehten Seite, wo es korrekt extrahiert. Die
+    urspruenglichen Winkel werden zurueckgegeben, damit `rotate_rect` die
+    Rechtecke anschliessend in den Anzeigeraum dreht - denn der Betrachter
+    rendert die Seite gedreht.
+
+    Der Preis ist ein pypdf-Round-Trip fuer jedes PDF, auch fuer ungedrehte.
+    Das ist bewusst so: eine Fallunterscheidung waere ein zweiter Codepfad,
+    und der haeufigere Pfad wuerde den selteneren decken.
+
+    Belegt durch: test_rotation_aendert_den_text_nicht (alle vier Winkel
+    muessen byte-identischen Text liefern).
+    """
+    try:
+        reader = PdfReader(io.BytesIO(data))
+        writer = PdfWriter()
+        rotations: dict[int, int] = {}
+        for index, page in enumerate(reader.pages):
+            angle = int(page.rotation or 0) % 360
+            rotations[index] = angle
+            if angle:
+                page.rotate(-angle)
+            writer.add_page(page)
+        buffer = io.BytesIO()
+        writer.write(buffer)
+        return buffer.getvalue(), rotations
+    except (PdfReadError, ValueError, KeyError, AttributeError) as exc:
+        raise PdfExtractionError("Das PDF konnte nicht gelesen werden") from exc
+
+
+def _extract_page(page: Any, number: int, rotation: int) -> ExtractedPage:
+    raw: Sequence[dict[str, Any]] = page.extract_words()
+
+    # Normalisierungsbasis ist die CropBox, nicht page.width/page.height.
+    #
+    # pdfplumber gibt Wortkoordinaten relativ zur MediaBox aus und setzt auch
+    # page.bbox auf die MediaBox - die CropBox wird schlicht ignoriert.
+    # PDF-Betrachter (auch PDF.js) rendern aber die CropBox. Wer hier mit
+    # page.width/page.height normalisiert, bekommt auf jedem beschnittenen PDF
+    # ein Highlight, das um den CropBox-Versatz verschoben sitzt.
+    #
+    # Konvention nachgemessen: page.cropbox ist (x0, top, x1, bottom) mit
+    # Ursprung oben links - dieselbe Konvention wie die Wortkoordinaten - und
+    # ist bei gedrehten Seiten konsistent mitgedreht.
+    #
+    # Belegt durch: test_cropbox_versatz_verschiebt_die_rechtecke
+    crop_x0, crop_top, crop_x1, crop_bottom = (float(v) for v in page.cropbox)
+    crop_w = crop_x1 - crop_x0
+    crop_h = crop_bottom - crop_top
+    if crop_w <= 0 or crop_h <= 0:  # pragma: no cover - defekte Seitengeometrie
+        raise PdfExtractionError(f"Seite {number} hat eine ungueltige Seitengeometrie")
+
+    # Der Seitentext entsteht hier *aus* der Wortliste - es wird nicht
+    # zusaetzlich page.extract_text() aufgerufen. Beide Ausgaben behandeln
+    # Whitespace unterschiedlich; wer Text und Koordinaten aus zwei getrennten
+    # Aufrufen zusammenfuehrt, bekommt Offsets, die meistens passen und
+    # gelegentlich um ein paar Zeichen daneben liegen.
+    #
+    # Belegt durch: test_wort_offsets_zeigen_auf_denselben_text
+    words: list[Word] = []
+    parts: list[str] = []
+    offset = 0
+    line_index = -1
+    prev_top: float | None = None
+
+    for w in raw:
+        top = float(w["top"])
+        if prev_top is None or abs(top - prev_top) > LINE_TOLERANCE:
+            line_index += 1
+            prev_top = top
+            separator = "" if not parts else "\n"
+        else:
+            separator = " "
+        if separator:
+            parts.append(separator)
+            offset += len(separator)
+
+        text = str(w["text"])
+        rect = rotate_rect(
+            Rect(
+                x=(float(w["x0"]) - crop_x0) / crop_w,
+                y=(top - crop_top) / crop_h,
+                w=(float(w["x1"]) - float(w["x0"])) / crop_w,
+                h=(float(w["bottom"]) - top) / crop_h,
+            ),
+            rotation,
+        )
+        words.append(
+            Word(text=text, start=offset, end=offset + len(text),
+                 line=line_index, rect=rect)
+        )
+        parts.append(text)
+        offset += len(text)
+
+    return ExtractedPage(
+        number=number, rotation=rotation, text="".join(parts), words=tuple(words)
+    )
+
+
+def extract_pages(source: Path | bytes) -> tuple[ExtractedPage, ...]:
+    """Liest ein PDF und liefert Seitentext samt Wortpositionen.
+
+    Wirft NoExtractableTextError, wenn keine Seite Text enthaelt - das deckt
+    gescannte Dokumente ab, fuer die kein OCR vorgesehen ist.
+    """
+    data = source if isinstance(source, bytes) else Path(source).read_bytes()
+    upright, rotations = _normalize_rotation(data)
+
+    try:
+        with pdfplumber.open(io.BytesIO(upright)) as pdf:
+            pages = tuple(
+                _extract_page(page, number, rotations.get(number - 1, 0))
+                for number, page in enumerate(pdf.pages, start=1)
+            )
+    except PdfExtractionError:
+        raise
+    except Exception as exc:  # pdfminer wirft sehr unterschiedliche Typen
+        raise PdfExtractionError("Das PDF konnte nicht gelesen werden") from exc
+
+    if not any(p.text.strip() for p in pages):
+        raise NoExtractableTextError("Das PDF enthaelt keinen extrahierbaren Text")
+    return pages
