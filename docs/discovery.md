@@ -2,6 +2,18 @@
 
 Stand: 2026-12-22 · Status: **Entwurf, wartet auf Freigabe** · Noch keine Implementierung.
 
+> **Nachträge.** Dieses Dokument ist der Stand der Analyse vom 2026-12-22 und
+> wird bewusst nicht rückwirkend geändert. Seither überholt:
+>
+> - **PDF-Bibliothek:** nicht PyMuPDF, sondern pdfplumber — PyMuPDF steht unter
+>   AGPL. Siehe [ADR 0001](adr/0001-pdf-bibliothek.md).
+> - **Angular:** nicht Version 21, sondern 22. Vitest ist dort Standard-Runner,
+>   zoneless ist Default.
+> - **Vektorsuche:** zunächst exakte Suche statt HNSW, siehe E-16 im
+>   [Entscheidungs-Logbuch](entscheidungen-christoph.md).
+> - Getroffene Entscheidungen stehen im Logbuch, gefundene Fehler in
+>   [fundstuecke.md](fundstuecke.md).
+
 Legende für Verbindlichkeit:
 
 - **[AG]** verbindliche Anforderung des Arbeitgebers

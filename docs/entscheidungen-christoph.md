@@ -406,6 +406,7 @@ Hier die Antworten vorformulieren — und zwar so, dass ich sie frei sprechen ka
 
 ## Notizen während der Umsetzung
 
-Platz für Beobachtungen, die später im Video nützlich sind: wo der Agent danebenlag, welche Annahme sich als falsch herausstellte, welcher Test einen echten Fehler gefunden hat.
+Interessante Fehler werden in [fundstuecke.md](fundstuecke.md) protokolliert —
+mit Symptom, Ursache und Lehre. Hier nur, was dort nicht hineinpasst.
 
 - _(laufend ergänzen)_
