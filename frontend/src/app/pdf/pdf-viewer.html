@@ -1,0 +1,31 @@
+<div class="viewer" #container data-testid="pdf-viewer" [attr.data-painted]="painted()" [attr.data-rendered-zoom]="renderedZoom()">
+  @if (status() === 'laedt') {
+    <p class="hinweis" role="status">Dokument wird geladen …</p>
+  }
+  @if (status() === 'fehler') {
+    <p class="hinweis fehler" role="alert">{{ errorMessage() }}</p>
+  }
+
+  @for (page of pages(); track page.number) {
+    <div
+      class="seite"
+      [attr.data-page-wrapper]="page.number"
+      [style.width.px]="page.width"
+      [style.height.px]="page.height"
+    >
+      <canvas #pageCanvas [attr.data-page]="page.number" [attr.aria-label]="'Seite ' + page.number"></canvas>
+
+      @for (overlay of overlaysFor(page); track $index) {
+        <div
+          class="markierung"
+          data-testid="markierung"
+          [attr.data-page]="page.number"
+          [style.left.px]="overlay.left"
+          [style.top.px]="overlay.top"
+          [style.width.px]="overlay.width"
+          [style.height.px]="overlay.height"
+        ></div>
+      }
+    </div>
+  }
+</div>

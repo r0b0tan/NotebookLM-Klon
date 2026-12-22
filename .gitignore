@@ -22,3 +22,11 @@ supabase/.temp/
 
 # Generierte Test-Fixtures (werden von make_fixtures.py erzeugt)
 backend/tests/fixtures/*.pdf
+
+# Generierte Spike-Daten (werden von export_spike_data.py erzeugt)
+frontend/public/spike/
+
+# Playwright
+test-results/
+playwright-report/
+.playwright/

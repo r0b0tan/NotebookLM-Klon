@@ -1,0 +1,65 @@
+<main>
+  <h1>Zitat-Navigation — Pruefseite</h1>
+
+  @if (loadError(); as error) {
+    <p class="fehler" role="alert">{{ error }}</p>
+  }
+
+  <section class="steuerung">
+    <fieldset>
+      <legend>Dokument</legend>
+      @for (doc of documents(); track doc.id) {
+        <button
+          type="button"
+          [attr.data-testid]="'doc-' + doc.id"
+          [class.aktiv]="doc.id === selectedId()"
+          (click)="selectDocument(doc.id)"
+        >
+          {{ doc.label }}
+          <small>Rotation {{ doc.rotation }}°</small>
+        </button>
+      }
+    </fieldset>
+
+    <fieldset>
+      <legend>Fundstelle</legend>
+      @for (c of selected()?.citations ?? []; track c.id) {
+        <button
+          type="button"
+          [attr.data-testid]="'cite-' + c.id"
+          [class.aktiv]="c.id === citationId()"
+          (click)="selectCitation(c.id)"
+        >
+          Seite {{ c.page }} — {{ c.label }}
+        </button>
+      }
+      @if (!(selected()?.citations ?? []).length) {
+        <p class="leer">Keine Fundstelle in diesem Dokument.</p>
+      }
+    </fieldset>
+
+    <fieldset>
+      <legend>Zoom</legend>
+      @for (level of zoomLevels; track level) {
+        <button
+          type="button"
+          [attr.data-testid]="'zoom-' + level"
+          [class.aktiv]="level === zoom()"
+          (click)="setZoom(level)"
+        >
+          {{ level * 100 }} %
+        </button>
+      }
+    </fieldset>
+  </section>
+
+  @if (citation(); as c) {
+    <p class="zitat" data-testid="zitat">
+      „{{ c.quote }}“ — Seite {{ c.page }}, {{ c.rects.length }} Rechteck(e)
+    </p>
+  }
+
+  @if (source(); as src) {
+    <app-pdf-viewer [src]="src" [citation]="citation()" [zoom]="zoom()" />
+  }
+</main>
