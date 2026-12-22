@@ -15,23 +15,19 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "backend"))
-
-from app.pdf.extract import extract_pages  # noqa: E402
-from tests.fixtures.make_fixtures import DUPLICATE, TARGET, main as make_fixtures  # noqa: E402
 
 FIXTURES = ROOT / "backend" / "tests" / "fixtures"
 TARGET_DIR = ROOT / "frontend" / "public" / "spike"
 
 # (Dateiname, Anzeigename, gesuchter Satz, alle Vorkommen?)
 DOCUMENTS = [
-    ("simple.pdf", "Normale Seite", TARGET, False),
-    ("cropbox.pdf", "Versetzte CropBox", TARGET, False),
-    ("rotated_90.pdf", "Gedreht 90 Grad", TARGET, False),
-    ("rotated_180.pdf", "Gedreht 180 Grad", TARGET, False),
-    ("rotated_270.pdf", "Gedreht 270 Grad", TARGET, False),
-    ("rotated_cropbox.pdf", "Gedreht UND beschnitten", TARGET, False),
-    ("duplicate.pdf", "Derselbe Satz zweimal", DUPLICATE, True),
+    ("simple.pdf", "Normale Seite", "TARGET", False),
+    ("cropbox.pdf", "Versetzte CropBox", "TARGET", False),
+    ("rotated_90.pdf", "Gedreht 90 Grad", "TARGET", False),
+    ("rotated_180.pdf", "Gedreht 180 Grad", "TARGET", False),
+    ("rotated_270.pdf", "Gedreht 270 Grad", "TARGET", False),
+    ("rotated_cropbox.pdf", "Gedreht UND beschnitten", "TARGET", False),
+    ("duplicate.pdf", "Derselbe Satz zweimal", "DUPLICATE", True),
 ]
 
 
@@ -47,12 +43,25 @@ def _occurrences(text: str, needle: str, *, all_of_them: bool) -> list[int]:
 
 
 def main() -> None:
+    # Import erst hier, nachdem das Backend-Verzeichnis im Suchpfad liegt.
+    # Auf Modulebene waere dafuer eine Unterdrueckung der Lint-Regel noetig -
+    # die Ursache zu beheben ist sauberer, als sie stummzuschalten.
+    sys.path.insert(0, str(ROOT / "backend"))
+    from app.pdf.extract import extract_pages
+    from tests.fixtures.make_fixtures import DUPLICATE, TARGET
+    from tests.fixtures.make_fixtures import main as make_fixtures
+
+    documents_spec = [
+        (name, label, TARGET if token == "TARGET" else DUPLICATE, every)
+        for name, label, token, every in DOCUMENTS
+    ]
+
     if not (FIXTURES / "simple.pdf").exists():
         make_fixtures()
     TARGET_DIR.mkdir(parents=True, exist_ok=True)
 
     documents = []
-    for filename, label, needle, all_of_them in DOCUMENTS:
+    for filename, label, needle, all_of_them in documents_spec:
         source = FIXTURES / filename
         shutil.copy2(source, TARGET_DIR / filename)
         pages = extract_pages(source)
