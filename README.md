@@ -4,10 +4,10 @@ Kleiner NotebookLM-Nachbau: PDFs in Notebooks hochladen, Fragen dazu stellen,
 Antworten mit belegbaren Zitaten erhalten und vom Zitat an die Fundstelle im
 PDF springen.
 
-> **Stand:** in Arbeit. Fertig: Textextraktion mit Positionsdaten, die
-> Zitat-Navigation im PDF-Viewer mit Gegenprobe im Browser, sowie
-> Authentifizierung, Datenmodell, Row Level Security und der PDF-Upload.
-> Als Naechstes kommen Dokumentverarbeitung und Retrieval.
+> **Stand:** in Arbeit. Die Kette steht vollstaendig: Upload, Textextraktion
+> mit Positionsdaten, Chunking, Embeddings, Suche, Antwort mit geprueftem Zitat
+> und Sprung an die markierte Stelle im PDF. Dazu Authentifizierung, Datenmodell
+> und Row Level Security. Als Naechstes kommt die Oberflaeche.
 
 ## Architektur in einem Absatz
 
@@ -53,7 +53,9 @@ cd frontend && npx playwright test
 ```
 
 Die Integrationstests ueberspringen sich selbst, wenn keine lokale
-Supabase-Konfiguration gesetzt ist. Die PDF-Fixtures werden beim ersten
+Supabase-Konfiguration gesetzt ist. **Kein Test ruft ein kostenpflichtiges
+Modell auf:** Die Integrationstests erzwingen `LLM_PROVIDER=fake` und damit
+deterministische Ersatzmodelle (E-20). Die PDF-Fixtures werden beim ersten
 Backend-Testlauf automatisch erzeugt. Kein Test ruft eine kostenpflichtige API
 auf.
 
@@ -62,6 +64,21 @@ die API, direkt ueber die Supabase Data API oder direkt ueber den Storage an
 die Daten von Konto A kommt -- einschliesslich des Versuchs, sich fuer eine
 fremde Datei eine Signed URL auszustellen. Siehe
 [ADR 0002](docs/adr/0002-autorisierung-zwei-schichten.md).
+
+## Die Kette am Stueck ausprobieren
+
+Ohne OpenAI-Schluessel, mit deterministischen Ersatzmodellen:
+
+```bash
+set -a; source .env; set +a
+./.venv/bin/python backend/scripts/export_spike_data.py
+./.venv/bin/python backend/scripts/export_pipeline_citation.py
+```
+
+Das zweite Skript laedt ein PDF hoch, liest es ein, stellt eine Frage und gibt
+Antwort samt Beleg aus. Die Rechtecke des Belegs landen unveraendert in der
+Pruefseite -- was dort markiert wird, ist genau das, was die API geantwortet
+hat. Beide Skripte vor `npx playwright test` ausfuehren.
 
 ## Pruefseite fuer die Zitat-Navigation
 

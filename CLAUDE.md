@@ -13,7 +13,9 @@ dort nicht hingehoert.
 - Die Daten der Pruefseite liegen unter `frontend/public/spike/` und sind
   ebenfalls generiert: `./.venv/bin/python backend/scripts/export_spike_data.py`.
   Vor `npx playwright test` ausfuehren, sonst findet die Pruefseite nichts.
-- Browser-Tests: `cd frontend && npx playwright test`
+- Browser-Tests: `cd frontend && npx playwright test`. Davor **beide**
+  Exportskripte laufen lassen, sonst fehlt der Pruefseite das Durchlauf-
+  Dokument: `export_spike_data.py`, dann `export_pipeline_citation.py`.
 - Integrationstests brauchen eine laufende lokale Supabase-Instanz und die
   Werte aus `supabase status -o json` in der `.env`:
   `set -a; source .env; set +a; cd backend && ../.venv/bin/python -m pytest`
@@ -48,3 +50,20 @@ dort nicht hingehoert.
 - **Der Service-Role-Key gehoert nur in Ablaeufe, die der Nutzer nicht selbst
   ausfuehren darf.** Wer ihn in einem Handler verwendet, der Nutzerdaten liest,
   schaltet RLS ab. Siehe ADR 0002.
+- **Eine CropBox blendet Inhalt aus, sie entfernt ihn nicht.** Woerter dahinter
+  liefern Koordinaten ausserhalb von 0..1 und waeren unsichtbarer, aber
+  zitierfaehiger Text. `clip_to_page` sortiert sie aus -- und zwar *bevor* der
+  Seitentext gebaut wird, sonst verschieben sich alle folgenden Offsets.
+  Siehe F-10.
+- **Ein Testdouble ist Produktionscode fuer die Aussagekraft der Tests.**
+  Das Chatmodell-Double hatte einen Fehler, der 17 Integrationstests gruen und
+  wertlos machte. Doubles gehoeren selbst getestet. Siehe F-09.
+- **Pruefungen, die nur nach unten abgrenzen, sind halb so viel wert.**
+  „Der Zielsatz liegt in der Markierung" ist auch erfuellt, wenn die ganze
+  Seite markiert ist. Immer auch nach oben abgrenzen.
+- **Ein nicht erreichbarer Schluesselendpunkt ist kein 401.** Das Token ist in
+  Ordnung, nur ungeprueft. 401 wuerde den Nutzer abmelden; richtig ist 503.
+  Siehe F-11.
+- **Die Integrationssuite oft hintereinander laufen zu lassen, kann in die
+  Ratenbegrenzung von GoTrue laufen** (150 Anmeldungen je fuenf Minuten).
+  Zeigt sich als Dutzende Fixture-Fehler. Dann kurz warten.

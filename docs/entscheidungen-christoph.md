@@ -39,6 +39,9 @@ Detailanalyse zu allem hier: [discovery.md](discovery.md)
 | E-16 | Exakte Vektorsuche statt HNSW-Index | **entschieden** |
 | E-17 | Registrierung geschlossen, zwei Prüfer-Accounts | **entschieden** |
 | E-18 | Viewer rendert bedarfsweise statt durchgehend scrollbar | **entschieden**, noch nicht gebaut |
+| E-19 | Chunk-Groesse 600 statt 1200 Zeichen (gemessen) | **entschieden** |
+| E-20 | Modell-Doubles liegen im Anwendungspaket, nicht unter tests/ | **entschieden** |
+| E-21 | Folgefragen werden fuer die Suche noch nicht umformuliert | **offen** |
 
 ---
 
@@ -386,6 +389,125 @@ Virtualisierung eines Scroll-Viewers wäre der aufwendige Weg; die Anforderung
 lautet aber „vom Zitat zur Stelle springen", nicht „durch das Dokument
 blättern". Eine Seite zu rendern erfüllt die Anforderung vollständig und ist
 deutlich weniger Code.
+
+**Nachtrag vom 2026-12-23 — der Fall, den die Umstellung mitbringt:**
+
+Ja, der Zitatsprung kann auf eine noch nicht gerenderte Seite zeigen. Er tut es
+schon heute im Kleinen: Der Beleg des Durchlauf-Fixtures liegt auf Seite 2 von
+3. Bei einem realistischen Dokument ist es Seite 180 von 300.
+
+Solange alle Seiten vorab gerendert werden, ist das harmlos — das Canvas
+existiert bereits, wenn die Markierung gezeichnet wird. Mit bedarfsweisem
+Rendern kehrt sich die Reihenfolge um: Beim Klick auf das Zitat gibt es die
+Zielseite noch nicht. Genau diese Konstellation hat schon einmal Zeit gekostet
+(F-03): Gezeichnet wurde, bevor das Canvas im DOM war, und die Komponente
+meldete trotzdem „fertig".
+
+Die Umstellung muss deshalb enthalten:
+
+1. Klick auf ein Zitat rendert **zuerst** die Zielseite, dann die Markierung.
+   Nicht umgekehrt, und nicht parallel.
+2. Der Zustand „fertig" muss sagen, *welche* Seite fertig ist — ein globales
+   Flag ist nach einem Seitenwechsel sofort wieder irrefuehrend, wie bei der
+   Zoomstufe (F-04).
+3. Ein Browsertest, der auf eine Seite jenseits der ersten springt und
+   nachmisst, dass dort tatsaechlich Tinte unter der Markierung liegt. Dass die
+   Markierung im DOM steht, genuegt als Nachweis nicht.
+
+Punkt 3 gibt es bereits in der heutigen Form: „die Markierung landet auf der
+Seite, die die API genannt hat". Der Test bleibt nach der Umstellung gueltig
+und wird dann zur eigentlichen Absicherung.
+
+**Im Video in einem Satz:** _(von mir)_
+
+---
+
+## E-19 — Chunk-Groesse 600 statt 1200 Zeichen
+
+**Status:** entschieden am 2026-12-23
+
+**Entscheidung:** Chunks umfassen hoechstens 600 Zeichen mit 100 Zeichen
+Ueberlappung, Standardwerte in der Konfiguration, ueber ENV aenderbar.
+
+**Warum:** Nicht geraten, sondern gemessen. Dasselbe dreiseitige Dokument,
+dieselbe Frage, nur die Chunk-Groesse variiert:
+
+| Chunk-Groesse | Rang des richtigen Chunks | Anteil der markierten Seitenhoehe |
+|---|---|---|
+| 1200 Zeichen | 3 | 39 % |
+| 600 Zeichen | **1** | 18 % |
+| 400 Zeichen | 1 | 11 % |
+
+Bei 1200 Zeichen geht eine einzelne Tatsachenangabe zwischen Fuelltext unter —
+der Chunk mit der Antwort wird gar nicht erst gefunden. Zwei Dinge verbessern
+sich also gleichzeitig: die Trefferquote und die Genauigkeit der Markierung.
+
+Warum dann nicht 400? Weil kleinere Chunks dem Modell weniger Zusammenhang
+geben und die Zahl der Embedding-Aufrufe steigt. 600 ist der Punkt, an dem der
+richtige Chunk sicher gefunden wird; darunter wird es nur noch teurer.
+
+**Ehrlichkeitshinweis:** Gemessen wurde mit dem lexikalischen Test-Double, nicht
+mit einem echten Embedding-Modell. Die Richtung halte ich fuer belastbar — ein
+seltener Begriff verduennt sich in einem grossen Chunk —, die konkreten Zahlen
+gelten nur fuer dieses Double. Mit einem echten Modell erneut zu messen, steht
+aus.
+
+**Im Video in einem Satz:** _(von mir)_
+
+---
+
+## E-20 — Modell-Doubles liegen im Anwendungspaket
+
+**Status:** entschieden am 2026-12-23
+
+**Entscheidung:** Die deterministischen Ersatzmodelle stehen in
+`app/rag/fakes.py`, nicht unter `tests/`. Eingeschaltet werden sie ueber
+`LLM_PROVIDER=fake`.
+
+**Warum:** Zwei Gruende.
+
+Erstens sollen die Integrationstests die *echte* Verdrahtung pruefen — Upload,
+Einlesen, Suche, Prompt-Aufbau, Zitatpruefung. Wuerden die Modelle von aussen
+in den Test injiziert, bliebe die Fabrik, die sie im Betrieb auswaehlt,
+ungetestet. Genau an so einer Stelle ist schon etwas schiefgegangen (F-03).
+
+Zweitens soll jemand, der das Repository auscheckt, den vollstaendigen
+Durchlauf ohne OpenAI-Schluessel und ohne Kosten sehen koennen.
+
+**Der Preis, den ich dafuer zahle:** Testcode im ausgelieferten Paket. Das ist
+ein echter Nachteil und mir bewusst. Abgesichert ist es dadurch, dass die
+Fabrik beim Einschalten laut warnt und der Standardwert `openai` ist.
+
+**Was ich dadurch gelernt habe:** Dass ein Double Produktionscode ist, war
+keine Theorie — das Double hatte selbst einen Fehler, der die Integrationstests
+grün und wertlos machte (F-09). Seitdem hat es eigene Tests.
+
+**Im Video in einem Satz:** _(von mir)_
+
+---
+
+## E-21 — Folgefragen werden fuer die Suche noch nicht umformuliert
+
+**Status:** offen
+
+**Lage:** Der Gespraechsverlauf wandert in den Prompt, damit das Modell
+sprachlich anknuepfen kann. Die *Suche* laeuft aber weiterhin nur mit dem
+Wortlaut der aktuellen Frage.
+
+**Folge:** „Und wie lange gilt das?" findet fuer sich genommen wenig — die
+entscheidenden Begriffe stehen in der vorherigen Frage.
+
+**Moeglichkeiten:**
+
+1. Die letzte Frage-Antwort-Runde an die Suchanfrage anhaengen. Billig, kein
+   zusaetzlicher Modellaufruf, hilft aber nur manchmal.
+2. Ein zusaetzlicher Modellaufruf, der die Folgefrage zu einer eigenstaendigen
+   Suchanfrage umformuliert. Der uebliche Weg, kostet aber bei jeder Frage
+   einen weiteren Aufruf.
+
+**Warum noch offen:** Beides laesst sich erst sinnvoll beurteilen, wenn die
+Chatoberflaeche steht und man sieht, wie Folgefragen tatsaechlich formuliert
+werden. Vorher waere es eine Entscheidung ins Blaue.
 
 **Im Video in einem Satz:** _(von mir)_
 

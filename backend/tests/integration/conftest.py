@@ -75,27 +75,63 @@ def service(settings):
 
 
 def _make_account(settings, service) -> Account:
+    """Legt ein echtes Konto an und meldet es an.
+
+    Die Anmeldung wird einmal wiederholt. Grund: GoTrue begrenzt den
+    /token-Endpunkt (lokal 150 Aufrufe je fuenf Minuten und IP). Eine Suite,
+    die mehrfach hintereinander laeuft, kommt dem nahe - und dann scheitert
+    nicht ein Test, sondern die Fixture, was sich als Dutzende
+    nichtssagender Fehler zeigt (F-11).
+
+    Der Wiederholungsversuch gilt der Infrastruktur, nicht dem Pruefgegenstand:
+    Geprueft wird Row Level Security, nicht die Ratenbegrenzung von GoTrue.
+    Schlaegt es erneut fehl, bricht der Lauf mit der urspruenglichen Ursache im
+    Klartext ab.
+    """
+    import time
+
     from supabase import ClientOptions, create_client
 
     email = f"test-{uuid.uuid4().hex[:12]}@example.test"
     password = f"Pw-{uuid.uuid4().hex}"
 
-    created = service.auth.admin.create_user(
-        {"email": email, "password": password, "email_confirm": True}
-    )
+    try:
+        created = service.auth.admin.create_user(
+            {"email": email, "password": password, "email_confirm": True}
+        )
+    except Exception as exc:
+        pytest.fail(f"Konto {email} konnte nicht angelegt werden: {exc!r}")
+
     anon = create_client(
         settings.supabase_url,
         settings.supabase_anon_key,
         options=ClientOptions(auto_refresh_token=False, persist_session=False),
     )
-    session = anon.auth.sign_in_with_password({"email": email, "password": password})
-    assert session.session is not None, "Anmeldung fehlgeschlagen"
 
-    return Account(
-        id=created.user.id,
-        email=email,
-        password=password,
-        token=session.session.access_token,
+    letzter: Exception | None = None
+    for versuch in (1, 2):
+        try:
+            session = anon.auth.sign_in_with_password(
+                {"email": email, "password": password}
+            )
+            if session.session is not None:
+                return Account(
+                    id=created.user.id,
+                    email=email,
+                    password=password,
+                    token=session.session.access_token,
+                )
+            letzter = RuntimeError("Antwort ohne Sitzung")
+        except Exception as exc:
+            letzter = exc
+        if versuch == 1:
+            time.sleep(2)
+
+    pytest.fail(
+        f"Anmeldung fuer {email} nach zwei Versuchen fehlgeschlagen: {letzter!r}. "
+        "Haeufigste Ursache: die Ratenbegrenzung von GoTrue "
+        "(GOTRUE_RATE_LIMIT_TOKEN_REFRESH, lokal 150 je fuenf Minuten). "
+        "Dann ein paar Minuten warten oder `supabase stop && supabase start`."
     )
 
 

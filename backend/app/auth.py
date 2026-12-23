@@ -64,6 +64,24 @@ def _unauthorized() -> HTTPException:
     )
 
 
+def _auth_unavailable() -> HTTPException:
+    """Der Schluesselendpunkt ist nicht erreichbar - das ist kein 401.
+
+    Ein 401 wuerde dem Nutzer sagen, er sei nicht angemeldet. Das stimmt nicht:
+    Sein Token ist in Ordnung, der Server kann es nur gerade nicht pruefen. Die
+    Oberflaeche wuerde ihn daraufhin abmelden und zur Anmeldung schicken, wo
+    dieselbe Stoerung ihn erneut trifft - aus einer kurzen Stoerung wird so ein
+    Datenverlust im Formular und ein unverstaendlicher Ablauf.
+
+    Ein 503 sagt, was zutrifft: spaeter erneut versuchen.
+    """
+    return HTTPException(
+        status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+        detail="Die Anmeldung kann gerade nicht geprueft werden.",
+        headers={"Retry-After": "5"},
+    )
+
+
 def decode_token(token: str, settings: Settings) -> dict[str, Any]:
     try:
         algorithm = jwt.get_unverified_header(token).get("alg")
@@ -74,7 +92,15 @@ def decode_token(token: str, settings: Settings) -> dict[str, Any]:
     options = {"require": ["exp", "sub"]}
     try:
         if algorithm in ASYMMETRIC_ALGORITHMS:
-            key = _jwk_client(settings.jwks_url).get_signing_key_from_jwt(token).key
+            try:
+                key = _jwk_client(settings.jwks_url).get_signing_key_from_jwt(token).key
+            except jwt.PyJWKClientError as exc:
+                # Nicht als abgelehntes Token behandeln: Hier ist der
+                # Schluesselendpunkt das Problem, nicht der Nutzer. Als Fehler
+                # geloggt, damit eine Stoerung auffaellt statt sich als
+                # scheinbar zufaellige Abmeldung zu tarnen.
+                logger.error("JWKS nicht erreichbar oder unbrauchbar: %s", exc)
+                raise _auth_unavailable() from exc
             return jwt.decode(
                 token,
                 key,
