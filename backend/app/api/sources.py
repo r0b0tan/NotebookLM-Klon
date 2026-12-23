@@ -1,0 +1,197 @@
+"""Quellen: Upload, Auflistung und Zugriff auf die Datei.
+
+Der Upload laeuft bewusst durch die API und nicht direkt vom Browser in den
+Storage: so gibt es einen einzigen Kontrollpunkt fuer Dateityp, Groesse und
+spaeter Rate Limiting, *bevor* irgendetwas gespeichert wird.
+
+Arbeitsteilung der beiden Supabase-Clients:
+
+* Die Eigentumspruefung des Notebooks laeuft ueber den **Nutzer-Client** - sie
+  wird damit von Row Level Security entschieden, nicht von einer if-Abfrage.
+* Das Schreiben in Storage und in die Tabelle `sources` laeuft ueber den
+  **Service-Client**, weil Nutzer diese Tabelle nicht selbst beschreiben
+  duerfen. Voraussetzung dafuer ist die vorangegangene Pruefung.
+"""
+
+from __future__ import annotations
+
+import logging
+import uuid
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, File, UploadFile, status
+from pydantic import BaseModel
+
+from app.auth import CurrentUserDep
+from app.config import Settings, get_settings
+from app.db import service_client, user_client
+from app.errors import ErrorCode, api_error, not_found
+
+logger = logging.getLogger(__name__)
+
+router = APIRouter(prefix="/api", tags=["sources"])
+
+SettingsDep = Annotated[Settings, Depends(get_settings)]
+
+PDF_MAGIC = b"%PDF-"
+CHUNK = 64 * 1024
+
+FIELDS = "id, notebook_id, filename, status, error_code, page_count, byte_size, created_at"
+
+
+class SourceOut(BaseModel):
+    id: str
+    notebook_id: str
+    filename: str
+    status: str
+    error_code: str | None = None
+    page_count: int | None = None
+    byte_size: int | None = None
+    created_at: str
+
+
+class SignedUrl(BaseModel):
+    url: str
+    expires_in: int
+
+
+def _owned_notebook_id(notebook_id: str, user: CurrentUserDep, settings: Settings) -> str:
+    """Prueft ueber RLS, ob das Notebook dem Nutzer gehoert."""
+    client = user_client(settings, user.token)
+    result = client.table("notebooks").select("id").eq("id", notebook_id).execute()
+    if not result.data:
+        raise not_found()
+    return str(result.data[0]["id"])
+
+
+async def _read_validated(upload: UploadFile, limit: int) -> bytes:
+    """Liest die Datei mit harter Groessenobergrenze und prueft den Dateityp.
+
+    Geprueft wird die Signatur der Bytes, nicht der vom Client gemeldete
+    Content-Type - der ist frei waehlbar und damit wertlos als Zusicherung.
+    """
+    if upload.content_type not in (None, "application/pdf", "application/octet-stream"):
+        raise api_error(ErrorCode.NOT_A_PDF, status.HTTP_415_UNSUPPORTED_MEDIA_TYPE)
+
+    data = bytearray()
+    while piece := await upload.read(CHUNK):
+        data.extend(piece)
+        if len(data) > limit:
+            raise api_error(
+                ErrorCode.FILE_TOO_LARGE,
+                status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+                limit_bytes=limit,
+            )
+    if not data:
+        raise api_error(ErrorCode.EMPTY_FILE, status.HTTP_400_BAD_REQUEST)
+    if not bytes(data[: len(PDF_MAGIC)]) == PDF_MAGIC:
+        raise api_error(ErrorCode.NOT_A_PDF, status.HTTP_415_UNSUPPORTED_MEDIA_TYPE)
+    return bytes(data)
+
+
+@router.get("/notebooks/{notebook_id}/sources", response_model=list[SourceOut])
+def list_sources(
+    notebook_id: str, user: CurrentUserDep, settings: SettingsDep
+) -> list[dict]:
+    _owned_notebook_id(notebook_id, user, settings)
+    client = user_client(settings, user.token)
+    result = (
+        client.table("sources")
+        .select(FIELDS)
+        .eq("notebook_id", notebook_id)
+        .order("created_at")
+        .execute()
+    )
+    return result.data
+
+
+@router.post(
+    "/notebooks/{notebook_id}/sources",
+    response_model=SourceOut,
+    status_code=status.HTTP_201_CREATED,
+)
+async def upload_source(
+    notebook_id: str,
+    user: CurrentUserDep,
+    settings: SettingsDep,
+    file: Annotated[UploadFile, File()],
+) -> dict:
+    _owned_notebook_id(notebook_id, user, settings)
+    data = await _read_validated(file, settings.max_upload_bytes)
+
+    source_id = str(uuid.uuid4())
+    # Der erste Pfadbestandteil traegt die Zugriffspruefung im Storage.
+    storage_path = f"{user.id}/{notebook_id}/{source_id}.pdf"
+
+    service = service_client(settings)
+    try:
+        service.storage.from_(settings.supabase_storage_bucket).upload(
+            storage_path, data, {"content-type": "application/pdf"}
+        )
+    except Exception:
+        logger.exception("Upload in den Storage fehlgeschlagen")
+        raise api_error(ErrorCode.UPLOAD_FAILED, status.HTTP_502_BAD_GATEWAY) from None
+
+    try:
+        result = (
+            service.table("sources")
+            .insert(
+                {
+                    "id": source_id,
+                    "notebook_id": notebook_id,
+                    "filename": (file.filename or "dokument.pdf")[:300],
+                    "storage_path": storage_path,
+                    "byte_size": len(data),
+                    "status": "pending",
+                }
+            )
+            .execute()
+        )
+    except Exception:
+        # Verwaiste Datei im Storage aufraeumen, damit kein ungeprueftes
+        # Objekt ohne zugehoerigen Datensatz liegen bleibt.
+        logger.exception("Quelle konnte nicht angelegt werden")
+        service.storage.from_(settings.supabase_storage_bucket).remove([storage_path])
+        raise api_error(ErrorCode.UPLOAD_FAILED, status.HTTP_502_BAD_GATEWAY) from None
+
+    created = result.data[0]
+    return {k: created.get(k) for k in SourceOut.model_fields}
+
+
+@router.get("/sources/{source_id}", response_model=SourceOut)
+def get_source(source_id: str, user: CurrentUserDep, settings: SettingsDep) -> dict:
+    client = user_client(settings, user.token)
+    result = client.table("sources").select(FIELDS).eq("id", source_id).execute()
+    if not result.data:
+        raise not_found()
+    return result.data[0]
+
+
+@router.get("/sources/{source_id}/file", response_model=SignedUrl)
+def source_file_url(
+    source_id: str, user: CurrentUserDep, settings: SettingsDep
+) -> dict:
+    """Kurzlebige Signed URL auf das PDF.
+
+    Bewusst mit dem Nutzer-Client erzeugt: so entscheidet zusaetzlich die
+    Storage-Policy, ob die Datei ausgeliefert werden darf. Haette die
+    Zeilenpruefung oben eine Luecke, griffe hier noch die zweite Schicht.
+    """
+    client = user_client(settings, user.token)
+    result = client.table("sources").select("storage_path").eq("id", source_id).execute()
+    if not result.data:
+        raise not_found()
+
+    path = result.data[0]["storage_path"]
+    try:
+        signed = client.storage.from_(settings.supabase_storage_bucket).create_signed_url(
+            path, settings.signed_url_ttl_seconds
+        )
+    except Exception:
+        logger.exception("Signed URL konnte nicht erzeugt werden")
+        raise not_found() from None
+
+    url = signed.get("signedURL") or signed.get("signedUrl")
+    if not url:
+        raise not_found()
+    return {"url": url, "expires_in": settings.signed_url_ttl_seconds}

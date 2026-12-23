@@ -1,0 +1,125 @@
+"""Verifikation der Supabase-Zugriffstoken.
+
+Das Token wird **lokal** geprueft, nicht durch einen Aufruf bei Supabase: ein
+Netzwerk-Roundtrip pro Anfrage waere langsam und bei einem Ausfall waere die
+Autorisierung weg.
+
+Zwei Signaturverfahren werden unterstuetzt, ausgewaehlt anhand des
+Token-Headers:
+
+* **RS256/ES256** - der empfohlene Weg. Der oeffentliche Schluessel kommt vom
+  JWKS-Endpunkt des Projekts und wird zwischengespeichert.
+* **HS256** - der aeltere Weg mit geteiltem Geheimnis. Wird nur verwendet, wenn
+  das Token tatsaechlich so signiert ist und ein Secret konfiguriert wurde.
+
+Fehlerhafte oder abgelaufene Token fuehren zu 401 mit einer unspezifischen
+Meldung: welche Pruefung genau fehlgeschlagen ist, gehoert ins Log, nicht in
+die Antwort.
+"""
+
+from __future__ import annotations
+
+import logging
+from dataclasses import dataclass
+from functools import lru_cache
+from typing import Annotated, Any
+
+import jwt
+from fastapi import Depends, HTTPException, status
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from jwt import PyJWKClient
+
+from app.config import Settings, get_settings
+
+logger = logging.getLogger(__name__)
+
+_bearer = HTTPBearer(auto_error=False)
+
+ASYMMETRIC_ALGORITHMS = ("RS256", "ES256", "EdDSA")
+
+
+@dataclass(frozen=True, slots=True)
+class CurrentUser:
+    """Der authentifizierte Nutzer samt seinem Rohtoken.
+
+    Das Token wird mitgefuehrt, weil die Datenzugriffe damit gegen Supabase
+    laufen - so greift Row Level Security auch hinter der API.
+    """
+
+    id: str
+    email: str | None
+    token: str
+
+
+@lru_cache
+def _jwk_client(jwks_url: str) -> PyJWKClient:
+    return PyJWKClient(jwks_url, cache_keys=True, lifespan=600)
+
+
+def _unauthorized() -> HTTPException:
+    return HTTPException(
+        status_code=status.HTTP_401_UNAUTHORIZED,
+        detail="Nicht angemeldet.",
+        headers={"WWW-Authenticate": "Bearer"},
+    )
+
+
+def decode_token(token: str, settings: Settings) -> dict[str, Any]:
+    try:
+        algorithm = jwt.get_unverified_header(token).get("alg")
+    except jwt.PyJWTError as exc:
+        logger.info("Token-Header nicht lesbar: %s", exc)
+        raise _unauthorized() from exc
+
+    options = {"require": ["exp", "sub"]}
+    try:
+        if algorithm in ASYMMETRIC_ALGORITHMS:
+            key = _jwk_client(settings.jwks_url).get_signing_key_from_jwt(token).key
+            return jwt.decode(
+                token,
+                key,
+                algorithms=list(ASYMMETRIC_ALGORITHMS),
+                audience="authenticated",
+                issuer=settings.issuer,
+                options=options,
+            )
+        if algorithm == "HS256":
+            if not settings.supabase_jwt_secret:
+                logger.error("HS256-Token empfangen, aber kein SUPABASE_JWT_SECRET gesetzt")
+                raise _unauthorized()
+            return jwt.decode(
+                token,
+                settings.supabase_jwt_secret,
+                algorithms=["HS256"],
+                audience="authenticated",
+                issuer=settings.issuer,
+                options=options,
+            )
+    except jwt.PyJWTError as exc:
+        logger.info("Token abgelehnt: %s", exc)
+        raise _unauthorized() from exc
+
+    logger.info("Token mit nicht unterstuetztem Verfahren %r abgelehnt", algorithm)
+    raise _unauthorized()
+
+
+def current_user(
+    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(_bearer)],
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> CurrentUser:
+    if credentials is None or not credentials.credentials:
+        raise _unauthorized()
+
+    claims = decode_token(credentials.credentials, settings)
+    subject = claims.get("sub")
+    if not subject:
+        raise _unauthorized()
+
+    return CurrentUser(
+        id=str(subject),
+        email=claims.get("email"),
+        token=credentials.credentials,
+    )
+
+
+CurrentUserDep = Annotated[CurrentUser, Depends(current_user)]
