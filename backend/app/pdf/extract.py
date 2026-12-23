@@ -117,6 +117,41 @@ def merge_rects_by_line(words: Iterable[Word]) -> tuple[Rect, ...]:
     return tuple(merged)
 
 
+def clip_to_page(rect: Rect) -> Rect | None:
+    """Beschneidet ein normalisiertes Rechteck auf den sichtbaren Bereich.
+
+    Liegt es vollstaendig ausserhalb, kommt ``None`` zurueck.
+
+    WARUM DAS NOETIG IST
+    --------------------
+    Eine CropBox blendet Inhalt aus, sie loescht ihn nicht. Druckmarken,
+    Schnittzugaben oder ein abgeschnittener Fussbereich stehen weiterhin im
+    PDF - der Betrachter zeigt sie nur nicht. pdfplumber liefert fuer solche
+    Woerter Koordinaten ausserhalb der CropBox, und die Normalisierung macht
+    daraus Werte ausserhalb von 0..1.
+
+    Zwei Folgen, beide still:
+
+    * Der Viewer zeichnet eine Markierung neben die Seite. Niemand sieht einen
+      Fehler - man sieht einfach nichts.
+    * Unsichtbarer Text wird zitierfaehig. Die Anwendung antwortet dann mit
+      einem Beleg, den der Nutzer im PDF nicht finden kann, weil er dort nicht
+      angezeigt wird. Das ist der schlimmere Fall: eine Antwort, die sich nicht
+      nachpruefen laesst.
+
+    Wer diese Pruefung entfernt, bekommt beides zurueck.
+
+    Belegt durch: test_text_ausserhalb_der_cropbox_wird_nicht_indexiert
+    """
+    x0 = max(rect.x, 0.0)
+    y0 = max(rect.y, 0.0)
+    x1 = min(rect.x + rect.w, 1.0)
+    y1 = min(rect.y + rect.h, 1.0)
+    if x1 <= x0 or y1 <= y0:
+        return None
+    return Rect(x=x0, y=y0, w=x1 - x0, h=y1 - y0)
+
+
 def _normalize_rotation(data: bytes) -> tuple[bytes, dict[int, int]]:
     """Setzt /Rotate aller Seiten auf 0 und meldet die urspruenglichen Winkel.
 
@@ -190,13 +225,30 @@ def _extract_page(page: Any, number: int, rotation: int) -> ExtractedPage:
     # gelegentlich um ein paar Zeichen daneben liegen.
     #
     # Belegt durch: test_wort_offsets_zeigen_auf_denselben_text
+    # Erst die sichtbaren Woerter bestimmen, dann daraus den Text aufbauen.
+    # Die Reihenfolge ist wichtig: Wuerde unsichtbarer Text in den Seitentext
+    # einfliessen und erst danach verworfen, waeren alle folgenden Offsets um
+    # dessen Laenge verschoben.
+    sichtbar: list[tuple[dict[str, Any], Rect]] = []
+    for w in raw:
+        roh = Rect(
+            x=(float(w["x0"]) - crop_x0) / crop_w,
+            y=(float(w["top"]) - crop_top) / crop_h,
+            w=(float(w["x1"]) - float(w["x0"])) / crop_w,
+            h=(float(w["bottom"]) - float(w["top"])) / crop_h,
+        )
+        beschnitten = clip_to_page(roh)
+        if beschnitten is None:
+            continue
+        sichtbar.append((w, rotate_rect(beschnitten, rotation)))
+
     words: list[Word] = []
     parts: list[str] = []
     offset = 0
     line_index = -1
     prev_top: float | None = None
 
-    for w in raw:
+    for w, rect in sichtbar:
         top = float(w["top"])
         if prev_top is None or abs(top - prev_top) > LINE_TOLERANCE:
             line_index += 1
@@ -209,15 +261,6 @@ def _extract_page(page: Any, number: int, rotation: int) -> ExtractedPage:
             offset += len(separator)
 
         text = str(w["text"])
-        rect = rotate_rect(
-            Rect(
-                x=(float(w["x0"]) - crop_x0) / crop_w,
-                y=(top - crop_top) / crop_h,
-                w=(float(w["x1"]) - float(w["x0"])) / crop_w,
-                h=(float(w["bottom"]) - top) / crop_h,
-            ),
-            rotation,
-        )
         words.append(
             Word(text=text, start=offset, end=offset + len(text),
                  line=line_index, rect=rect)

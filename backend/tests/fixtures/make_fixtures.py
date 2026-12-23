@@ -174,6 +174,40 @@ def build_cropbox(src: Path, path: Path) -> None:
         writer.write(fh)
 
 
+def build_outside_cropbox(path: Path) -> None:
+    """Eine Seite, deren untere Haelfte ausserhalb der CropBox liegt.
+
+    Genau das macht eine CropBox aus: Der Inhalt existiert weiter, wird aber
+    nicht angezeigt. Ein Betrachter zeigt die verborgenen Zeilen nicht - also
+    darf man dort auch nichts markieren und schon gar nicht daraus zitieren.
+    """
+    c = canvas.Canvas(str(path), pagesize=A4)
+    _page(
+        c,
+        [
+            "Diese Zeile ist sichtbar und steht oben.",
+            "Auch diese Zeile liegt im angezeigten Bereich.",
+            *FILLER,
+            # Ab hier unterhalb der CropBox-Unterkante.
+            "Verborgen hinter der Beschnittkante steht Pangalaktik.",
+            "Ebenfalls unsichtbar bleibt dieser Hinweis auf Pangalaktik.",
+        ],
+        leading=90,
+    )
+    c.save()
+
+    reader = PdfReader(str(path))
+    writer = PdfWriter()
+    page = reader.pages[0]
+    media = page.mediabox
+    # Untere 400 Punkte abschneiden - dort stehen die letzten beiden Zeilen.
+    page.cropbox.lower_left = (float(media.left), float(media.bottom) + 400)
+    page.cropbox.upper_right = (float(media.right), float(media.top))
+    writer.add_page(page)
+    with path.open("wb") as fh:
+        writer.write(fh)
+
+
 def build_no_text(path: Path) -> None:
     """Seite ohne extrahierbaren Text - steht fuer ein gescanntes PDF."""
     c = canvas.Canvas(str(path), pagesize=A4)
@@ -192,6 +226,7 @@ def main() -> None:
         build_rotated(simple, HERE / f"rotated_{angle}.pdf", angle)
     build_cropbox(simple, HERE / "cropbox.pdf")
     build_rotated_cropbox(simple, HERE / "rotated_cropbox.pdf")
+    build_outside_cropbox(HERE / "outside_cropbox.pdf")
     build_no_text(HERE / "no_text.pdf")
     (HERE / "broken.pdf").write_bytes(b"%PDF-1.7\nnicht wirklich ein PDF\n")
     print("Fixtures erzeugt in", HERE)

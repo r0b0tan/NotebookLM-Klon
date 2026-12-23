@@ -14,6 +14,8 @@ import pytest
 from app.pdf.extract import (
     NoExtractableTextError,
     PdfExtractionError,
+    Rect,
+    clip_to_page,
     extract_pages,
 )
 from tests.fixtures.make_fixtures import A4_WIDTH, DUPLICATE, TARGET
@@ -211,3 +213,63 @@ def test_fehlermeldung_verraet_keine_internas(fixture_path):
     message = str(exc.value)
     assert "pdfminer" not in message.lower()
     assert "traceback" not in message.lower()
+
+
+# --- Inhalt ausserhalb der CropBox ----------------------------------------
+#
+# Eine CropBox blendet Inhalt aus, sie entfernt ihn nicht. Was dahinter steht,
+# zeigt kein Betrachter an - also darf es weder markiert noch zitiert werden.
+
+
+def test_text_ausserhalb_der_cropbox_wird_nicht_indexiert(fixture_path):
+    """Sonst entstuende ein Beleg, den der Nutzer im PDF nicht finden kann.
+
+    Das ist der gefaehrlichere Teil des Fundes: Eine Markierung neben der Seite
+    faellt irgendwann auf. Eine Antwort, die sich auf unsichtbaren Text stuetzt,
+    sieht dagegen voellig normal aus.
+    """
+    page = extract_pages(fixture_path("outside_cropbox.pdf"))[0]
+    assert "Pangalaktik" not in page.text
+    assert "Diese Zeile ist sichtbar" in page.text
+
+
+def test_rechtecke_bleiben_auch_bei_beschnittener_seite_im_rahmen(fixture_path):
+    page = extract_pages(fixture_path("outside_cropbox.pdf"))[0]
+    assert page.words
+    for w in page.words:
+        assert 0.0 <= w.rect.x and w.rect.x + w.rect.w <= 1.0 + 1e-9
+        assert 0.0 <= w.rect.y and w.rect.y + w.rect.h <= 1.0 + 1e-9
+
+
+def test_offsets_bleiben_nach_dem_aussortieren_stimmig(fixture_path):
+    """Wuerde verworfener Text erst in den Seitentext einfliessen, waeren alle
+    folgenden Offsets um dessen Laenge verschoben - und jede Markierung
+    dahinter saesse daneben."""
+    page = extract_pages(fixture_path("outside_cropbox.pdf"))[0]
+    for w in page.words:
+        assert page.text[w.start : w.end] == w.text
+
+
+def test_teilweise_sichtbares_wort_wird_beschnitten():
+    """Ein Wort auf der Beschnittkante ist halb sichtbar. Die Markierung gehoert
+    auf den sichtbaren Teil, nicht darueber hinaus."""
+    innen = Rect(x=0.5, y=0.9, w=0.2, h=0.2)
+    beschnitten = clip_to_page(innen)
+    assert beschnitten is not None
+    assert beschnitten.y == pytest.approx(0.9)
+    assert beschnitten.h == pytest.approx(0.1)
+    assert beschnitten.x == pytest.approx(0.5)
+    assert beschnitten.w == pytest.approx(0.2)
+
+
+@pytest.mark.parametrize(
+    "rect",
+    [
+        Rect(x=0.0, y=1.0, w=0.3, h=0.2),     # genau unterhalb
+        Rect(x=1.0, y=0.0, w=0.3, h=0.2),     # genau rechts daneben
+        Rect(x=-0.5, y=0.1, w=0.4, h=0.2),    # links ausserhalb
+        Rect(x=0.1, y=-0.4, w=0.2, h=0.3),    # oberhalb
+    ],
+)
+def test_vollstaendig_ausserhalb_liegende_rechtecke_entfallen(rect):
+    assert clip_to_page(rect) is None
