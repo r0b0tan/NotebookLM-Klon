@@ -230,7 +230,7 @@ sind:
 |---|---|
 | `PDFDocumentProxy.destroy()` | Existiert in pdfjs-dist 6 nicht. Aufgeräumt wird über `PDFDocumentLoadingTask.destroy()`; das Dokument selbst kennt nur `cleanup()`. |
 | `getDocument(url)` | Nimmt in Version 6 nur noch ein Objekt: `getDocument({ url })`. |
-| Angular-Version | Die Discovery nannte Angular 21. Das CLI legt inzwischen **Angular 22** an. Vitest ist dort Standard-Test-Runner, zoneless ist Default. |
+| Angular-Version | Die Discovery nannte Angular 21. `npx @angular/cli@latest` legt **Angular 22** an. Das war keine Abwägung, sondern das Ergebnis von `@latest` — die Versionswahl wurde faktisch an das Werkzeug delegiert. Ergebnis hier unkritisch (Vitest als Standard-Runner, zoneless als Default, Signal-APIs), aber als Vorgehen zu bequem: Bei einem Breaking Change wäre das teuer geworden. |
 
 ---
 

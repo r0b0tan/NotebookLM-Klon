@@ -14,6 +14,12 @@ dort nicht hingehoert.
   ebenfalls generiert: `./.venv/bin/python backend/scripts/export_spike_data.py`.
   Vor `npx playwright test` ausfuehren, sonst findet die Pruefseite nichts.
 - Browser-Tests: `cd frontend && npx playwright test`
+- Integrationstests brauchen eine laufende lokale Supabase-Instanz und die
+  Werte aus `supabase status -o json` in der `.env`:
+  `set -a; source .env; set +a; cd backend && ../.venv/bin/python -m pytest`
+- **Nicht zweimal `-q` an pytest geben.** `pyproject.toml` setzt es bereits;
+  ein zweites macht daraus `-qq` und unterdrueckt die Zusammenfassung -- dann
+  sieht ein Skript nicht mehr, ob Tests fehlgeschlagen sind.
 
 ## Einstiegspunkte zum Lesen
 
@@ -39,3 +45,6 @@ dort nicht hingehoert.
   `docs/fundstuecke.md`.
 - **Zeichnen nie an `querySelector` direkt nach einer Signaländerung haengen.**
   Das Template ist dann noch nicht gerendert. `viewChildren`-Query verwenden.
+- **Der Service-Role-Key gehoert nur in Ablaeufe, die der Nutzer nicht selbst
+  ausfuehren darf.** Wer ihn in einem Handler verwendet, der Nutzerdaten liest,
+  schaltet RLS ab. Siehe ADR 0002.

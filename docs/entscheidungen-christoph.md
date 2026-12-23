@@ -38,6 +38,7 @@ Detailanalyse zu allem hier: [discovery.md](discovery.md)
 | E-15 | pdfplumber statt PyMuPDF (Lizenz) | **entschieden** |
 | E-16 | Exakte Vektorsuche statt HNSW-Index | **entschieden** |
 | E-17 | Registrierung geschlossen, zwei Prüfer-Accounts | **entschieden** |
+| E-18 | Viewer rendert bedarfsweise statt durchgehend scrollbar | **entschieden**, noch nicht gebaut |
 
 ---
 
@@ -365,6 +366,26 @@ nicht eine offene Registrierung. Zwei Accounts reichen den Prüfern, und sie
 erlauben ihnen sogar, die Mandantentrennung selbst nachzuvollziehen. Eine offene
 Registrierung auf einer öffentlichen URL wäre dagegen zusätzliche
 Missbrauchsfläche ohne Gegenwert.
+
+**Im Video in einem Satz:** _(von mir)_
+
+---
+
+## E-18 — Viewer rendert bedarfsweise statt durchgehend scrollbar
+
+**Status:** entschieden am 2026-12-22 · **noch nicht umgesetzt**, vor der Abgabe
+
+**Entscheidung:** Vor der Abgabe auf bedarfsweises Rendern umstellen. Klick auf
+ein Zitat auf Seite 180 zeigt direkt diese Seite mit Markierung. Einen
+durchgehend scrollbaren Viewer brauchen wir dafür nicht.
+
+**Warum:**
+Der jetzige Stand rendert alle Seiten auf einmal. Bei den Testdokumenten mit
+ein bis zwei Seiten fällt das nicht auf, bei einem realistischen PDF schon.
+Virtualisierung eines Scroll-Viewers wäre der aufwendige Weg; die Anforderung
+lautet aber „vom Zitat zur Stelle springen", nicht „durch das Dokument
+blättern". Eine Seite zu rendern erfüllt die Anforderung vollständig und ist
+deutlich weniger Code.
 
 **Im Video in einem Satz:** _(von mir)_
 

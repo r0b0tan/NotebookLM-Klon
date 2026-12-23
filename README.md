@@ -4,10 +4,10 @@ Kleiner NotebookLM-Nachbau: PDFs in Notebooks hochladen, Fragen dazu stellen,
 Antworten mit belegbaren Zitaten erhalten und vom Zitat an die Fundstelle im
 PDF springen.
 
-> **Stand:** in Arbeit. Fertig: Textextraktion mit Positionsdaten und die
-> Zitat-Navigation im PDF-Viewer, inklusive Gegenprobe im Browser
-> (Arbeitspaket 0a/0b). Die Anwendung selbst laeuft noch nicht -- als Naechstes
-> kommen Authentifizierung und Row Level Security.
+> **Stand:** in Arbeit. Fertig: Textextraktion mit Positionsdaten, die
+> Zitat-Navigation im PDF-Viewer mit Gegenprobe im Browser, sowie
+> Authentifizierung, Datenmodell, Row Level Security und der PDF-Upload.
+> Als Naechstes kommen Dokumentverarbeitung und Retrieval.
 
 ## Architektur in einem Absatz
 
@@ -30,12 +30,21 @@ python3 -m venv .venv
 
 # Frontend
 cd frontend && npm install && npx playwright install chromium && cd ..
+
+# Lokale Supabase-Instanz (benoetigt Docker)
+npx supabase start
+npx supabase db reset          # Migrationen einspielen
+npx supabase status -o json    # Werte fuer die .env ablesen
 ```
 
 ## Tests ausfuehren
 
 ```bash
-# Backend
+# Backend: Unit-Tests, ohne Abhaengigkeiten
+cd backend && ../.venv/bin/python -m pytest tests/test_extract.py
+
+# Backend: alles, inklusive Integrationstests gegen lokales Supabase
+set -a; source .env; set +a
 cd backend && ../.venv/bin/python -m pytest
 
 # Frontend: End-to-End im echten Browser
@@ -43,8 +52,16 @@ cd backend && ../.venv/bin/python -m pytest
 cd frontend && npx playwright test
 ```
 
-Die PDF-Fixtures werden beim ersten Backend-Testlauf automatisch erzeugt. Kein
-Test ruft eine kostenpflichtige API auf.
+Die Integrationstests ueberspringen sich selbst, wenn keine lokale
+Supabase-Konfiguration gesetzt ist. Die PDF-Fixtures werden beim ersten
+Backend-Testlauf automatisch erzeugt. Kein Test ruft eine kostenpflichtige API
+auf.
+
+Die Zugriffstrennung wird mit **zwei echten Konten** geprueft: ob Konto B ueber
+die API, direkt ueber die Supabase Data API oder direkt ueber den Storage an
+die Daten von Konto A kommt -- einschliesslich des Versuchs, sich fuer eine
+fremde Datei eine Signed URL auszustellen. Siehe
+[ADR 0002](docs/adr/0002-autorisierung-zwei-schichten.md).
 
 ## Pruefseite fuer die Zitat-Navigation
 
