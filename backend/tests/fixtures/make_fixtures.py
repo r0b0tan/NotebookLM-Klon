@@ -31,9 +31,70 @@ FILLER = [
     "Mehrere Zeilen sorgen dafuer, dass Zeilenumbrueche vorkommen.",
 ]
 
+# Fuer den Durchlauf der gesamten Kette bis zur Antwort mit Zitat.
+#
+# Die Seiten sind bewusst dicht beschrieben: Bei den Standardwerten fuer das
+# Chunking (1200 Zeichen) ergibt jede Seite mehrere Chunks. Nur dann kann ein
+# Test ueberhaupt unterscheiden, ob die Markierung die *Stelle* trifft oder
+# einfach die ganze Seite einfaerbt. Mit einer kurzen Seite war genau das nicht
+# pruefbar - und ein Fehler blieb dadurch unentdeckt (F-09).
+#
+# "Kuendigungsfrist" kommt im gesamten Dokument genau einmal vor. Der
+# Zielsatz steht in der unteren Haelfte von Seite 2, also sicher nicht im
+# ersten Chunk dieser Seite.
+RAG_FACT = "Die Kuendigungsfrist betraegt dreiundzwanzig Werktage zum Quartalsende."
+RAG_FACT_PAGE = 2
+RAG_QUESTION = "Wie lang ist die Kuendigungsfrist?"
 
-def _page(c: canvas.Canvas, lines: list[str], *, leading: int = 28) -> None:
-    c.setFont("Helvetica", 12)
+
+def _absatz(thema: str, anzahl: int, versatz: int = 0) -> list[str]:
+    """Fuellzeilen zu einem Thema - gleichmaessig lang, gut abzaehlbar."""
+    muster = [
+        f"Der Abschnitt {thema} regelt die Zusammenarbeit der Vertragsparteien.",
+        f"Zum Bereich {thema} gehoeren die nachfolgend genannten Festlegungen.",
+        f"Abweichungen im Bereich {thema} beduerfen einer gesonderten Abrede.",
+        f"Die Festlegungen zu {thema} gelten fuer die gesamte Vertragsdauer.",
+        f"Ergaenzende Regelungen zu {thema} stehen in der jeweiligen Anlage.",
+        f"Bei Unklarheiten zu {thema} entscheidet die juengere Fassung.",
+    ]
+    return [muster[(i + versatz) % len(muster)] for i in range(anzahl)]
+
+
+RAG_PAGES = [
+    [
+        "Abschnitt eins behandelt den Lieferumfang.",
+        *_absatz("Lieferumfang", 16),
+        "Der Lieferumfang umfasst die Software sowie die Dokumentation.",
+        *_absatz("Lieferumfang", 15, versatz=3),
+    ],
+    [
+        "Abschnitt zwei behandelt die Laufzeit.",
+        *_absatz("Laufzeit", 16),
+        RAG_FACT,
+        *_absatz("Laufzeit", 15, versatz=3),
+    ],
+    [
+        "Abschnitt drei behandelt die Haftung.",
+        *_absatz("Haftung", 16),
+        "Die Haftung ist auf den Auftragswert begrenzt.",
+        *_absatz("Haftung", 15, versatz=3),
+    ],
+]
+
+
+def _page(c: canvas.Canvas, lines: list[str], *, leading: int = 28, size: int = 12) -> None:
+    # Reportlab zeichnet klaglos auch unterhalb des Seitenrands. Der Text
+    # steht dann im PDF, ist aber nicht sichtbar - und die Extraktion liefert
+    # dafuer Koordinaten ausserhalb der Seite. Das ist hier schon einmal
+    # passiert und blieb zunaechst unbemerkt (F-10).
+    letzte = A4[1] - 80 - (len(lines) - 1) * leading
+    if letzte < 40:
+        raise ValueError(
+            f"{len(lines)} Zeilen bei Abstand {leading} laufen unten aus der Seite "
+            f"(letzte Grundlinie bei y={letzte:.0f})"
+        )
+
+    c.setFont("Helvetica", size)
     y = A4[1] - 80
     for line in lines:
         c.drawString(72, y, line)
@@ -60,6 +121,14 @@ def build_multipage(path: Path) -> None:
     c = canvas.Canvas(str(path), pagesize=A4)
     _page(c, [*FILLER, "Seite eins enthaelt den Begriff Alpha.", *FILLER])
     _page(c, [*FILLER, "Seite zwei enthaelt den Begriff Beta.", *FILLER])
+    c.save()
+
+
+def build_rag(path: Path) -> None:
+    """Drei Seiten mit je eigenem Thema - fuer den Durchlauf bis zur Antwort."""
+    c = canvas.Canvas(str(path), pagesize=A4)
+    for lines in RAG_PAGES:
+        _page(c, lines, leading=20, size=10)
     c.save()
 
 
@@ -118,6 +187,7 @@ def main() -> None:
     build_simple(simple)
     build_duplicate(HERE / "duplicate.pdf")
     build_multipage(HERE / "multipage.pdf")
+    build_rag(HERE / "rag.pdf")
     for angle in (90, 180, 270):
         build_rotated(simple, HERE / f"rotated_{angle}.pdf", angle)
     build_cropbox(simple, HERE / "cropbox.pdf")
