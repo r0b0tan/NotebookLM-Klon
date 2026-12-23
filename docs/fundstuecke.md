@@ -169,6 +169,58 @@ Normalfall, kein Fehler.
 
 ---
 
+## F-08 — Der Test, der die Markierung mit sich selbst verglichen hat
+
+**Symptom:** Eine Mutationsprobe deckte es auf. Verschiebt man alle Rechtecke um
+genau eine Zeile nach unten, hätte der Duplikat-Test rot werden müssen — er
+blieb grün. Dieselbe Mutation ergab in wiederholten Läufen mal 9 grün, mal 8.
+
+**Ursache:** Nach dem Klick auf „Vorkommen 2" wartete der Test auf
+`[data-testid="markierung"]`. Diese Bedingung war aber bereits durch die
+**alte** Markierung von Vorkommen 1 erfüllt. Je nach Timing maß der Test noch
+die vorherige Stelle — und verglich sie dann mit sich selbst. Profilabstand
+null, Prüfung bestanden.
+
+Nachgemessen: beide Messungen lieferten identisch `y=98`, `dunkel=844`.
+
+**Warum gefährlich:** Der Test war der einzige, der eine Verwechslung zwischen
+zwei gleichlautenden Fundstellen überhaupt erkennen kann — also die Prüfung,
+für die das Fixture eigens gebaut wurde. Und er war nicht durchgehend blind,
+sondern nur manchmal: ein flakiger Test, dessen Flakigkeit nach oben zeigte.
+
+**Behoben durch:** Die Markierung trägt die Zitat-ID
+(`data-citation`). Der Test wartet gezielt auf die Markierung der angeklickten
+Fundstelle, nicht auf irgendeine.
+
+**Zusätzlich:** Eine seitliche Verschiebung erkannte zunächst nur 1 von 9
+Tests, weil die Markierung dann immer noch auf derselben Textzeile liegt. Neu
+geprüft wird deshalb die *Abdeckung*: eine korrekt sitzende Markierung
+umschließt den Text über ihre ganze Länge. Danach erkennen 6 von 9 Tests die
+Verschiebung.
+
+**Lehre:** Ein Wartezustand, der schon vor der Aktion erfüllt ist, ist kein
+Wartezustand. Beim Wechsel zwischen gleichartigen Elementen muss die Bedingung
+das *neue* Element benennen.
+
+### Mutationsprobe als Beleg
+
+Jede Zeile ist ein absichtlich eingebauter Fehler, gegen den die unveränderte
+Suite laufen muss. Reproduzierbar, jeweils mit frisch gestartetem Dev-Server:
+
+| Eingebauter Fehler | Rote Tests |
+|---|---|
+| Komponente meldet „fertig", zeichnet aber nicht | **9 von 9** |
+| Markierung eine halbe Seite zu tief | 7 von 9 |
+| Markierung 10 % nach rechts verschoben | 6 von 9 |
+| Markierung exakt eine Zeile zu tief | 2 von 9 |
+| nichts verändert | 0 von 9 (dreimal bestätigt) |
+
+Dass der Ein-Zeilen-Versatz nur zwei Tests auffällt, ist kein Mangel: Er lässt
+sich grundsätzlich nur dort erkennen, wo der Inhalt der Nachbarzeile abweicht.
+Genau dafür gibt es das Fixture mit dem doppelten Satz.
+
+---
+
 ## Kleinkram aus Versionsunterschieden
 
 Keine Denkfehler, aber Zeitfresser — festgehalten, damit sie es nicht zweimal
@@ -186,7 +238,9 @@ sind:
 
 1. **F-02** — zeigt, warum ich einen Spike vor der Implementierung mache: ein
    Fehler, der nichts kaputt macht, sondern nur still falsche Daten erzeugt.
-2. **F-03** — zeigt, dass ich Tests misstraue, die ich selbst geschrieben habe,
-   und dass ich hinsehe statt auf Grün zu vertrauen.
+2. **F-03 und F-08** — zeigen, dass ich Tests misstraue, die ich selbst
+   geschrieben habe: einmal aufgedeckt durch einen Blick auf den Screenshot,
+   einmal durch eine Mutationsprobe. Ein Test, der nie rot war, hat nichts
+   bewiesen.
 3. **F-06** — zeigt, wie ich mit einer falschen Hypothese umgehe: nachmessen,
    korrigieren, weitermachen.

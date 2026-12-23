@@ -19,6 +19,7 @@
         <div
           class="markierung"
           data-testid="markierung"
+          [attr.data-citation]="citation()?.id"
           [attr.data-page]="page.number"
           [style.left.px]="overlay.left"
           [style.top.px]="overlay.top"

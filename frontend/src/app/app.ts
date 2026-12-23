@@ -72,7 +72,10 @@ export class App {
 
   private async load(): Promise<void> {
     try {
-      const response = await fetch('spike/spike-data.json');
+      // Cache-Buster: waehrend der Entwicklung aendern sich die Pruefdaten
+      // haeufig, und eine zwischengespeicherte Antwort fuehrt zu Messungen an
+      // Daten, die so gar nicht mehr auf der Platte stehen.
+      const response = await fetch(`spike/spike-data.json?v=${Date.now()}`);
       if (!response.ok) {
         throw new Error(String(response.status));
       }

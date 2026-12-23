@@ -17,6 +17,15 @@ import { expect, test, type Page } from '@playwright/test';
 interface InkMeasurement {
   readonly ratio: number;
   readonly profile: readonly number[];
+  /** Anteil der Laengsachse der Markierung, ueber den sich Tinte erstreckt.
+   *
+   * Eine korrekt sitzende Markierung umschliesst den zitierten Text genau:
+   * sie beginnt am ersten Buchstaben und endet am letzten, die Abdeckung
+   * liegt also nahe 1. Eine seitlich verschobene Markierung ragt ueber das
+   * Zeilenende hinaus - sie findet dort zwar noch Text, aber nicht mehr ueber
+   * ihre ganze Laenge.
+   */
+  readonly coverage: number;
 }
 
 interface CanvasState {
@@ -54,6 +63,7 @@ async function measureInkUnderHighlight(page: Page): Promise<InkMeasurement> {
 
     const { data } = context.getImageData(x, y, w, h);
     const columns = new Array<number>(w).fill(0);
+    const rows = new Array<number>(h).fill(0);
     let dark = 0;
     for (let row = 0; row < h; row++) {
       for (let col = 0; col < w; col++) {
@@ -67,10 +77,18 @@ async function measureInkUnderHighlight(page: Page): Promise<InkMeasurement> {
         if (luminance < 160) {
           dark++;
           columns[col]++;
+          rows[row]++;
         }
       }
     }
-    return { ratio: dark / (w * h), profile: columns.map((c) => c / h) };
+    // Abdeckung entlang der laengeren Achse messen: bei gedrehten Seiten
+    // steht der Text senkrecht, dann ist die Hoehe die Laengsachse.
+    const along = w >= h ? columns : rows;
+    const first = along.findIndex((v) => v > 0);
+    const last = along.length - 1 - [...along].reverse().findIndex((v) => v > 0);
+    const coverage = first === -1 ? 0 : (last - first + 1) / along.length;
+
+    return { ratio: dark / (w * h), profile: columns.map((c) => c / h), coverage };
   });
 }
 
@@ -157,6 +175,19 @@ async function openDocument(page: Page, id: string): Promise<void> {
   await waitUntilPainted(page);
 }
 
+/** Waehlt eine Fundstelle und wartet, bis *deren* Markierung im DOM steht.
+ *
+ * Auf [data-testid="markierung"] allein zu warten genuegt nicht: beim Wechsel
+ * zwischen zwei Fundstellen ist die Bedingung schon durch die alte Markierung
+ * erfuellt. Der Test misst dann die vorherige Stelle - und vergleicht sie im
+ * schlimmsten Fall mit sich selbst, was jede Abweichung unsichtbar macht.
+ */
+async function selectCitation(page: Page, id: string): Promise<void> {
+  await page.getByTestId(`cite-${id}`).click();
+  await expect(page.locator(`[data-testid="markierung"][data-citation="${id}"]`))
+    .toBeVisible();
+}
+
 async function setZoom(page: Page, zoom: number): Promise<void> {
   await page.getByTestId(`zoom-${zoom}`).click();
   // Auf die tatsaechlich gezeichnete Zoomstufe warten, nicht nur auf
@@ -177,19 +208,20 @@ test.describe('Zitat-Navigation', () => {
       await openDocument(page, 'duplicate');
       await setZoom(page, zoom);
 
-      await page.getByTestId('cite-duplicate-s1-1').click();
-      await expect(page.getByTestId('markierung')).toBeVisible();
+      await selectCitation(page, 'duplicate-s1-1');
       const first = await measureInkUnderHighlight(page);
       const firstBox = await relativeHighlightBox(page);
 
-      await page.getByTestId('cite-duplicate-s1-2').click();
-      await expect(page.getByTestId('markierung')).toBeVisible();
+      await selectCitation(page, 'duplicate-s1-2');
       const second = await measureInkUnderHighlight(page);
       const secondBox = await relativeHighlightBox(page);
 
-      // Unter beiden Markierungen steht tatsaechlich Text.
+      // Unter beiden Markierungen steht tatsaechlich Text ...
       expect(first.ratio).toBeGreaterThan(0.02);
       expect(second.ratio).toBeGreaterThan(0.02);
+      // ... und zwar ueber die gesamte Laenge der Markierung.
+      expect(first.coverage).toBeGreaterThan(0.9);
+      expect(second.coverage).toBeGreaterThan(0.9);
 
       // Es sind zwei verschiedene Stellen.
       expect(Math.abs(firstBox.y - secondBox.y)).toBeGreaterThan(0.2);
@@ -201,14 +233,12 @@ test.describe('Zitat-Navigation', () => {
 
   test('Markierung skaliert mit dem Zoom, ohne zu verrutschen', async ({ page }) => {
     await openDocument(page, 'duplicate');
-    await page.getByTestId('cite-duplicate-s1-1').click();
+    await selectCitation(page, 'duplicate-s1-1');
 
     await setZoom(page, 1);
-    await expect(page.getByTestId('markierung')).toBeVisible();
     const small = await relativeHighlightBox(page);
 
     await setZoom(page, 1.75);
-    await expect(page.getByTestId('markierung')).toBeVisible();
     const large = await relativeHighlightBox(page);
 
     // Die Seite wird groesser gerendert ...
@@ -223,11 +253,11 @@ test.describe('Zitat-Navigation', () => {
     page,
   }) => {
     await openDocument(page, 'rotated_cropbox');
-    await page.getByTestId('cite-rotated_cropbox-s1-1').click();
-    await expect(page.getByTestId('markierung')).toBeVisible();
+    await selectCitation(page, 'rotated_cropbox-s1-1');
 
     const ink = await measureInkUnderHighlight(page);
     expect(ink.ratio).toBeGreaterThan(0.02);
+    expect(ink.coverage).toBeGreaterThan(0.9);
 
     const box = await relativeHighlightBox(page);
     // Die Seite ist quer: breiter als hoch.
@@ -240,10 +270,13 @@ test.describe('Zitat-Navigation', () => {
   for (const id of ['simple', 'cropbox', 'rotated_90', 'rotated_180', 'rotated_270']) {
     test(`Markierung trifft Text in ${id}`, async ({ page }) => {
       await openDocument(page, id);
-      await page.getByTestId(`cite-${id}-s1-1`).click();
-      await expect(page.getByTestId('markierung')).toBeVisible();
+      await selectCitation(page, `${id}-s1-1`);
       const ink = await measureInkUnderHighlight(page);
       expect(ink.ratio).toBeGreaterThan(0.02);
+      expect(
+        ink.coverage,
+        'Die Markierung reicht ueber den zitierten Text hinaus',
+      ).toBeGreaterThan(0.9);
     });
   }
 });
