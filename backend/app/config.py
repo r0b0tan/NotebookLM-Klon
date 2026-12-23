@@ -23,7 +23,43 @@ class Settings(BaseSettings):
     max_upload_bytes: int = Field(default=26_214_400, alias="MAX_UPLOAD_BYTES")
     max_pages_per_pdf: int = Field(default=200, alias="MAX_PAGES_PER_PDF")
 
+    # --- Modelle ----------------------------------------------------------
+    # "openai" oder "fake". "fake" schaltet deterministische Doubles ein und
+    # erlaubt den vollstaendigen Durchlauf ohne API-Schluessel und ohne Kosten.
+    llm_provider: str = Field(default="openai", alias="LLM_PROVIDER")
+    openai_api_key: str | None = Field(default=None, alias="OPENAI_API_KEY")
+    openai_chat_model: str = Field(default="gpt-4o-mini", alias="OPENAI_CHAT_MODEL")
+    openai_embedding_model: str = Field(
+        default="text-embedding-3-small", alias="OPENAI_EMBEDDING_MODEL"
+    )
+    # Muss zur Spaltendefinition vector(1536) passen. Weicht beides
+    # voneinander ab, lehnt die Datenbank den Insert ab - laut und sofort,
+    # nicht still mit falschen Treffern.
+    embedding_dimensions: int = Field(default=1536, alias="EMBEDDING_DIMENSIONS")
+
+    # --- Zerlegung und Suche ----------------------------------------------
+    # 600 statt der zunaechst gewaehlten 1200 Zeichen. Gemessen: In einem
+    # 1200-Zeichen-Chunk geht eine einzelne Tatsachenangabe zwischen
+    # Fuelltext unter - der Chunk mit der Antwort landete nur auf Rang 3 der
+    # Suche. Bei 600 Zeichen steht er auf Rang 1, und die Markierung im PDF
+    # deckt 18 statt 39 Prozent der Seite ab. Siehe E-19.
+    chunk_max_chars: int = Field(default=600, alias="CHUNK_MAX_CHARS")
+    chunk_overlap_chars: int = Field(default=100, alias="CHUNK_OVERLAP_CHARS")
+    retrieval_top_k: int = Field(default=8, alias="RETRIEVAL_TOP_K")
+    # Unterhalb dieser Aehnlichkeit wird gar kein Modell aufgerufen: keine
+    # Antwort ohne Grundlage, und keine Kosten fuer eine Frage, zu der nichts
+    # im Dokument steht.
+    retrieval_min_similarity: float = Field(
+        default=0.25, alias="RETRIEVAL_MIN_SIMILARITY"
+    )
+    # Wie viele vorangegangene Wortmeldungen in den Prompt wandern.
+    history_turns: int = Field(default=6, alias="HISTORY_TURNS")
+
     signed_url_ttl_seconds: int = Field(default=300, alias="SIGNED_URL_TTL_SECONDS")
+
+    @property
+    def use_fake_models(self) -> bool:
+        return self.llm_provider.strip().lower() == "fake"
 
     @property
     def jwks_url(self) -> str:

@@ -283,12 +283,15 @@ def test_a_kann_quellenstatus_nicht_selbst_setzen(
 ):
     """Auch im eigenen Notebook nicht - der Status gehoert der Verarbeitung."""
     client = user_client(settings, alice.token)
+    # Geprueft wird page_count und nicht der Status: Den setzt inzwischen die
+    # Verarbeitung selbst, der Test wuerde sonst deren Ergebnis messen statt
+    # der Wirkung des Schreibversuchs. 999 Seiten hat das Fixture sicher nicht.
     assert_write_blocked(
         lambda: client.table("sources")
         .update({"status": "ready", "page_count": 999})
         .eq("id", alice_source["id"])
         .execute(),
-        lambda: _assert_status(service, alice_source["id"], "pending"),
+        lambda: _assert_page_count_not(service, alice_source["id"], 999),
     )
 
 
@@ -386,6 +389,13 @@ def _assert_count(service, table: str, expected: int) -> None:
 def _assert_status(service, source_id: str, expected: str) -> None:
     rows = service.table("sources").select("status").eq("id", source_id).execute().data
     assert rows[0]["status"] == expected
+
+
+def _assert_page_count_not(service, source_id: str, verboten: int) -> None:
+    rows = (
+        service.table("sources").select("page_count").eq("id", source_id).execute().data
+    )
+    assert rows[0]["page_count"] != verboten, "Der Schreibversuch ist durchgegangen"
 
 
 def _assert_title(service, notebook_id: str, expected: str) -> None:

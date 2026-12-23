@@ -19,13 +19,14 @@ import logging
 import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, File, UploadFile, status
+from fastapi import APIRouter, BackgroundTasks, Depends, File, UploadFile, status
 from pydantic import BaseModel
 
 from app.auth import CurrentUserDep
 from app.config import Settings, get_settings
 from app.db import service_client, user_client
 from app.errors import ErrorCode, api_error, not_found
+from app.rag.ingest import IngestionError, ingest_source
 
 logger = logging.getLogger(__name__)
 
@@ -89,6 +90,33 @@ async def _read_validated(upload: UploadFile, limit: int) -> bytes:
     return bytes(data)
 
 
+def _ingest_in_background(
+    settings: Settings, source_id: str, notebook_id: str, storage_path: str
+) -> None:
+    """Laeuft nach der Antwort auf den Upload.
+
+    Der Nutzer soll nicht auf das Einlesen warten - bei einem mehrseitigen PDF
+    dauert das Erzeugen der Embeddings laenger als ein vertretbarer
+    Request-Timeout. Der Fortschritt steht im Status der Quelle, den die
+    Oberflaeche abfragt.
+
+    Fehler duerfen hier nicht nach oben durchschlagen: Die HTTP-Antwort ist
+    laengst raus. Der Fehlercode steht danach an der Quelle.
+    """
+    try:
+        ingest_source(
+            service=service_client(settings),
+            settings=settings,
+            source_id=source_id,
+            notebook_id=notebook_id,
+            storage_path=storage_path,
+        )
+    except IngestionError as exc:
+        logger.info("Quelle %s abgewiesen: %s", source_id, exc.code)
+    except Exception:
+        logger.exception("Einlesen von %s unerwartet abgebrochen", source_id)
+
+
 @router.get("/notebooks/{notebook_id}/sources", response_model=list[SourceOut])
 def list_sources(
     notebook_id: str, user: CurrentUserDep, settings: SettingsDep
@@ -114,6 +142,7 @@ async def upload_source(
     notebook_id: str,
     user: CurrentUserDep,
     settings: SettingsDep,
+    background: BackgroundTasks,
     file: Annotated[UploadFile, File()],
 ) -> dict:
     _owned_notebook_id(notebook_id, user, settings)
@@ -153,6 +182,10 @@ async def upload_source(
         logger.exception("Quelle konnte nicht angelegt werden")
         service.storage.from_(settings.supabase_storage_bucket).remove([storage_path])
         raise api_error(ErrorCode.UPLOAD_FAILED, status.HTTP_502_BAD_GATEWAY) from None
+
+    background.add_task(
+        _ingest_in_background, settings, source_id, notebook_id, storage_path
+    )
 
     created = result.data[0]
     return {k: created.get(k) for k in SourceOut.model_fields}

@@ -1,0 +1,324 @@
+"""Fragen an ein Notizbuch stellen und den Verlauf lesen.
+
+Der Ablauf einer Frage:
+
+1. Gehoert das Notizbuch dem Nutzer? Entscheidet RLS ueber den Nutzer-Client.
+2. Gibt es ueberhaupt fertig eingelesene Quellen? Sonst eine klare Auskunft
+   statt einer Antwort ohne Grundlage.
+3. Frage einbetten und aehnliche Textstellen suchen - ebenfalls ueber den
+   Nutzer-Client, damit RLS auch die Suche begrenzt.
+4. Kein Treffer oberhalb der Mindestaehnlichkeit: Es wird **kein Modell
+   aufgerufen**. Das spart Kosten und verhindert eine erfundene Antwort.
+5. Antwort erzeugen und Belege pruefen (siehe ``app.rag.answer``).
+6. Frage, Antwort und Belege speichern - ueber den Service-Client, weil Nutzer
+   diese Tabellen nicht selbst beschreiben duerfen.
+
+Die Antwort traegt immer dieselbe Form. 'Dazu steht nichts in den Quellen' ist
+kein Fehler, sondern ein gueltiges Ergebnis: Die Frage wurde verarbeitet und
+gehoert in den Verlauf. Der Grund steht als Code daneben, damit die Oberflaeche
+ihn unterscheiden kann.
+"""
+
+from __future__ import annotations
+
+import logging
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, status
+from pydantic import BaseModel, Field
+
+from app.auth import CurrentUserDep
+from app.config import Settings, get_settings
+from app.db import service_client, user_client
+from app.errors import MESSAGES, ErrorCode, api_error, not_found
+from app.rag.answer import MAX_QUESTION_CHARS, answer_from_chunks
+from app.rag.llm import ModelConfigurationError, get_chat_model, get_embeddings
+from app.rag.retrieval import search_chunks
+
+logger = logging.getLogger(__name__)
+
+router = APIRouter(prefix="/api", tags=["chat"])
+
+SettingsDep = Annotated[Settings, Depends(get_settings)]
+
+
+class Rect(BaseModel):
+    x: float
+    y: float
+    w: float
+    h: float
+
+
+class CitationOut(BaseModel):
+    """Alles, was die Oberflaeche fuer den Sprung ins PDF braucht.
+
+    Die Rechtecke sind auf 0..1 normalisiert, CropBox-relativ, Ursprung oben
+    links, Drehung eingerechnet - der Viewer multipliziert nur noch mit der
+    gerenderten Seitengroesse.
+    """
+
+    marker: int
+    source_id: str
+    filename: str
+    page_number: int
+    rects: list[Rect]
+    quote: str | None = None
+
+
+class AnswerOut(BaseModel):
+    message_id: str | None = None
+    text: str
+    citations: list[CitationOut] = []
+    # Gesetzt, wenn keine belegte Antwort zustande kam.
+    code: str | None = None
+
+
+class MessageOut(BaseModel):
+    id: str
+    role: str
+    content: str
+    created_at: str
+    citations: list[CitationOut] = []
+
+
+class Question(BaseModel):
+    content: str = Field(min_length=1, max_length=MAX_QUESTION_CHARS)
+
+
+def _owned_notebook(notebook_id: str, user: CurrentUserDep, settings: Settings) -> None:
+    client = user_client(settings, user.token)
+    result = client.table("notebooks").select("id").eq("id", notebook_id).execute()
+    if not result.data:
+        raise not_found()
+
+
+def _citation_rows_to_out(rows: list[dict]) -> list[CitationOut]:
+    return [
+        CitationOut(
+            marker=row["marker"],
+            source_id=str(row["source_id"]) if row.get("source_id") else "",
+            filename=row.get("filename") or "",
+            page_number=row.get("page_number") or 1,
+            rects=[Rect(**r) for r in (row.get("rects") or [])],
+            quote=row.get("quote"),
+        )
+        for row in sorted(rows, key=lambda r: r["marker"])
+    ]
+
+
+@router.get("/notebooks/{notebook_id}/messages", response_model=list[MessageOut])
+def list_messages(
+    notebook_id: str, user: CurrentUserDep, settings: SettingsDep
+) -> list[MessageOut]:
+    """Gesamter Verlauf samt Belegen - die Grundlage fuer Persistenz nach Reload."""
+    _owned_notebook(notebook_id, user, settings)
+    client = user_client(settings, user.token)
+
+    result = (
+        client.table("messages")
+        .select("id, role, content, created_at, citations(marker, source_id, "
+                "filename, page_number, rects, quote)")
+        .eq("notebook_id", notebook_id)
+        .order("created_at")
+        .execute()
+    )
+
+    return [
+        MessageOut(
+            id=str(row["id"]),
+            role=row["role"],
+            content=row["content"],
+            created_at=row["created_at"],
+            citations=_citation_rows_to_out(row.get("citations") or []),
+        )
+        for row in (result.data or [])
+    ]
+
+
+@router.post(
+    "/notebooks/{notebook_id}/messages",
+    response_model=AnswerOut,
+    status_code=status.HTTP_201_CREATED,
+)
+def ask(
+    notebook_id: str,
+    frage: Question,
+    user: CurrentUserDep,
+    settings: SettingsDep,
+) -> AnswerOut:
+    _owned_notebook(notebook_id, user, settings)
+    client = user_client(settings, user.token)
+    service = service_client(settings)
+
+    inhalt = frage.content.strip()
+    if not inhalt:
+        raise api_error(ErrorCode.QUESTION_TOO_LONG, status.HTTP_422_UNPROCESSABLE_ENTITY)
+
+    hindernis = _quellenlage(client, notebook_id)
+    if hindernis is not None:
+        # Noch keine Quelle oder noch nicht fertig: kein Modellaufruf, und die
+        # Frage wandert auch nicht in den Verlauf - sie konnte gar nicht
+        # bearbeitet werden.
+        raise api_error(hindernis, status.HTTP_409_CONFLICT)
+
+    try:
+        query_vector = get_embeddings(settings).embed_query(inhalt)
+    except ModelConfigurationError:
+        logger.exception("Modellkonfiguration unbrauchbar")
+        raise api_error(ErrorCode.ANSWER_FAILED, status.HTTP_503_SERVICE_UNAVAILABLE) from None
+    except Exception:
+        logger.exception("Frage konnte nicht eingebettet werden")
+        raise api_error(ErrorCode.ANSWER_FAILED, status.HTTP_502_BAD_GATEWAY) from None
+
+    treffer = search_chunks(
+        client=client,
+        settings=settings,
+        notebook_id=notebook_id,
+        query_embedding=query_vector,
+    )
+
+    if not treffer:
+        return _speichern(
+            service,
+            notebook_id,
+            inhalt,
+            text=MESSAGES[ErrorCode.NO_RELEVANT_PASSAGE],
+            citations=(),
+            code=ErrorCode.NO_RELEVANT_PASSAGE,
+        )
+
+    verlauf = _verlauf(client, notebook_id, settings.history_turns)
+
+    try:
+        antwort = answer_from_chunks(
+            model=get_chat_model(settings),
+            question=inhalt,
+            chunks=treffer,
+            history=verlauf,
+        )
+    except ModelConfigurationError:
+        logger.exception("Modellkonfiguration unbrauchbar")
+        raise api_error(ErrorCode.ANSWER_FAILED, status.HTTP_503_SERVICE_UNAVAILABLE) from None
+    except Exception:
+        logger.exception("Antwort konnte nicht erzeugt werden")
+        raise api_error(ErrorCode.ANSWER_FAILED, status.HTTP_502_BAD_GATEWAY) from None
+
+    if not antwort.citations:
+        # Der Text des Modells wird verworfen. Eine Aussage ohne Beleg sieht
+        # aus wie eine Antwort, ist aber keine - und waere die gefaehrlichste
+        # Ausgabe, die diese Anwendung machen kann.
+        logger.info("Antwort ohne gueltigen Beleg verworfen (Notebook %s)", notebook_id)
+        return _speichern(
+            service,
+            notebook_id,
+            inhalt,
+            text=MESSAGES[ErrorCode.NO_VALID_CITATION],
+            citations=(),
+            code=ErrorCode.NO_VALID_CITATION,
+        )
+
+    return _speichern(
+        service, notebook_id, inhalt, text=antwort.text, citations=antwort.citations
+    )
+
+
+def _quellenlage(client, notebook_id: str) -> ErrorCode | None:
+    """Prueft, ob ueberhaupt durchsuchbare Quellen vorliegen."""
+    result = (
+        client.table("sources").select("status").eq("notebook_id", notebook_id).execute()
+    )
+    stati = [row["status"] for row in (result.data or [])]
+    if not stati:
+        return ErrorCode.NO_SOURCES
+    if "ready" not in stati:
+        # Alle noch in Arbeit oder alle gescheitert. Im zweiten Fall steht der
+        # Grund an der Quelle selbst.
+        return ErrorCode.SOURCES_NOT_READY
+    return None
+
+
+def _verlauf(client, notebook_id: str, turns: int) -> tuple[tuple[str, str], ...]:
+    """Die letzten Wortmeldungen, in Leserichtung.
+
+    Dient der sprachlichen Anknuepfung bei Folgefragen. Die *Suche* laeuft
+    weiterhin nur mit der aktuellen Frage - ein Umformulieren der Folgefrage zu
+    einer eigenstaendigen Suchanfrage steht noch aus (E-21).
+    """
+    if turns <= 0:
+        return ()
+    result = (
+        client.table("messages")
+        .select("role, content")
+        .eq("notebook_id", notebook_id)
+        .order("created_at", desc=True)
+        .limit(turns)
+        .execute()
+    )
+    return tuple((row["role"], row["content"]) for row in reversed(result.data or []))
+
+
+def _speichern(
+    service,
+    notebook_id: str,
+    frage: str,
+    *,
+    text: str,
+    citations: tuple,
+    code: ErrorCode | None = None,
+) -> AnswerOut:
+    """Frage, Antwort und Belege ablegen.
+
+    Scheitert das Speichern, ist die Antwort trotzdem gueltig - sie wird
+    ausgeliefert, taucht aber nach einem Reload nicht mehr auf. Das ist das
+    kleinere Uebel gegenueber einem Fehler, der die bereits bezahlte
+    Modellantwort verwirft.
+    """
+    ausgabe = AnswerOut(
+        text=text,
+        code=str(code) if code else None,
+        citations=[
+            CitationOut(
+                marker=c.marker,
+                source_id=c.source_id,
+                filename=c.filename,
+                page_number=c.page_number,
+                rects=[Rect(**r) for r in c.rects],
+                quote=c.quote,
+            )
+            for c in citations
+        ],
+    )
+
+    try:
+        service.table("messages").insert(
+            {"notebook_id": notebook_id, "role": "user", "content": frage}
+        ).execute()
+        antwort_zeile = (
+            service.table("messages")
+            .insert({"notebook_id": notebook_id, "role": "assistant", "content": text})
+            .execute()
+        )
+        message_id = str(antwort_zeile.data[0]["id"])
+        ausgabe.message_id = message_id
+
+        if citations:
+            service.table("citations").insert(
+                [
+                    {
+                        "message_id": message_id,
+                        "chunk_id": c.chunk_id,
+                        "marker": c.marker,
+                        "quote": c.quote,
+                        "source_id": c.source_id,
+                        "filename": c.filename,
+                        "page_number": c.page_number,
+                        "rects": [dict(r) for r in c.rects],
+                    }
+                    for c in citations
+                ]
+            ).execute()
+    except Exception:
+        logger.exception("Verlauf fuer Notebook %s konnte nicht gespeichert werden",
+                         notebook_id)
+
+    return ausgabe

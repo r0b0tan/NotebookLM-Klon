@@ -7,7 +7,7 @@ import logging
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
-from app.api import notebooks, sources
+from app.api import chat, notebooks, sources
 
 logger = logging.getLogger(__name__)
 
@@ -15,6 +15,7 @@ app = FastAPI(title="NotebookLM-Klon", version="0.1.0")
 
 app.include_router(notebooks.router)
 app.include_router(sources.router)
+app.include_router(chat.router)
 
 
 @app.exception_handler(Exception)

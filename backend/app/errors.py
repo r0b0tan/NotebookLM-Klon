@@ -22,6 +22,15 @@ class ErrorCode(StrEnum):
     PDF_ENCRYPTED = "pdf_encrypted"
     NO_EXTRACTABLE_TEXT = "no_extractable_text"
     UPLOAD_FAILED = "upload_failed"
+    EMBEDDING_FAILED = "embedding_failed"
+    INGESTION_FAILED = "ingestion_failed"
+    # Fragebetrieb
+    NO_SOURCES = "no_sources"
+    SOURCES_NOT_READY = "sources_not_ready"
+    NO_RELEVANT_PASSAGE = "no_relevant_passage"
+    NO_VALID_CITATION = "no_valid_citation"
+    QUESTION_TOO_LONG = "question_too_long"
+    ANSWER_FAILED = "answer_failed"
 
 
 MESSAGES: dict[ErrorCode, str] = {
@@ -37,6 +46,28 @@ MESSAGES: dict[ErrorCode, str] = {
         "Gescannte Dokumente werden nicht unterstützt."
     ),
     ErrorCode.UPLOAD_FAILED: "Die Datei konnte nicht gespeichert werden.",
+    ErrorCode.EMBEDDING_FAILED: (
+        "Das Dokument konnte nicht durchsuchbar gemacht werden. "
+        "Bitte später erneut versuchen."
+    ),
+    ErrorCode.INGESTION_FAILED: "Das Dokument konnte nicht verarbeitet werden.",
+    ErrorCode.NO_SOURCES: (
+        "Dieses Notizbuch enthält noch keine Quelle. "
+        "Bitte zuerst ein PDF hochladen."
+    ),
+    ErrorCode.SOURCES_NOT_READY: (
+        "Die Quellen werden noch verarbeitet. Bitte einen Moment warten."
+    ),
+    ErrorCode.NO_RELEVANT_PASSAGE: (
+        "Zu dieser Frage findet sich keine passende Stelle in den Quellen."
+    ),
+    ErrorCode.NO_VALID_CITATION: (
+        "Es ließ sich keine Antwort belegen, die sich auf die Quellen stützt."
+    ),
+    ErrorCode.QUESTION_TOO_LONG: "Die Frage ist zu lang.",
+    ErrorCode.ANSWER_FAILED: (
+        "Die Antwort konnte nicht erzeugt werden. Bitte später erneut versuchen."
+    ),
 }
 
 
