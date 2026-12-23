@@ -42,8 +42,26 @@ def pytest_collection_modifyitems(config, items):  # noqa: ARG001
         item.add_marker(skip)
 
 
+@pytest.fixture(scope="session", autouse=True)
+def _keine_bezahlten_aufrufe():
+    """Erzwingt die deterministischen Modell-Doubles.
+
+    Kein Test darf eine kostenpflichtige API aufrufen - weder absichtlich noch
+    weil jemand einen Schluessel in der .env stehen hat. Die Umgebung wird
+    deshalb hier gesetzt, bevor die Einstellungen das erste Mal gelesen werden.
+    """
+    import os
+
+    from app.config import get_settings
+
+    os.environ["LLM_PROVIDER"] = "fake"
+    get_settings.cache_clear()
+    yield
+    get_settings.cache_clear()
+
+
 @pytest.fixture(scope="session")
-def settings():
+def settings(_keine_bezahlten_aufrufe):
     from app.config import Settings
 
     return Settings()  # type: ignore[call-arg]
@@ -122,6 +140,24 @@ def alice_source(api, alice, alice_notebook) -> dict:
         response = api.post(
             f"/api/notebooks/{alice_notebook}/sources",
             files={"file": ("vertrag.pdf", handle, "application/pdf")},
+            headers=auth(alice),
+        )
+    assert response.status_code == 201, response.text
+    return response.json()
+
+
+@pytest.fixture
+def alice_rag_source(api, alice, alice_notebook) -> dict:
+    """Eine frisch hochgeladene, dreiseitige Quelle - fuer den Durchlauf.
+
+    Bewusst nicht wiederverwendet: Der Test soll den Weg einer *neuen* Datei
+    gehen, vom Upload bis zur Markierung im Viewer.
+    """
+    pdf = Path(__file__).parents[1] / "fixtures" / "rag.pdf"
+    with pdf.open("rb") as handle:
+        response = api.post(
+            f"/api/notebooks/{alice_notebook}/sources",
+            files={"file": ("handbuch.pdf", handle, "application/pdf")},
             headers=auth(alice),
         )
     assert response.status_code == 201, response.text

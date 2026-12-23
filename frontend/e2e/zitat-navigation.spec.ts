@@ -184,8 +184,12 @@ async function openDocument(page: Page, id: string): Promise<void> {
  */
 async function selectCitation(page: Page, id: string): Promise<void> {
   await page.getByTestId(`cite-${id}`).click();
-  await expect(page.locator(`[data-testid="markierung"][data-citation="${id}"]`))
-    .toBeVisible();
+  // .first(), weil ein Beleg aus mehreren Zeilen besteht und dann mehrere
+  // Markierungen erzeugt. Die Bedingung bleibt dieselbe: Es wird gewartet,
+  // bis mindestens eine Markierung *dieser* Fundstelle im DOM steht.
+  await expect(
+    page.locator(`[data-testid="markierung"][data-citation="${id}"]`).first(),
+  ).toBeVisible();
 }
 
 async function setZoom(page: Page, zoom: number): Promise<void> {
@@ -279,4 +283,87 @@ test.describe('Zitat-Navigation', () => {
       ).toBeGreaterThan(0.9);
     });
   }
+});
+
+/**
+ * Das letzte Glied der Kette.
+ *
+ * Die Tests oben rechnen die Rechtecke selbst aus der Extraktion aus. Sie
+ * pruefen damit den Viewer, nicht den Weg dorthin. Hier kommen die Rechtecke
+ * unveraendert aus einer echten API-Antwort: hochgeladenes PDF, eingelesen,
+ * gechunkt, eingebettet, gefragt, belegt. Erzeugt von
+ * `backend/scripts/export_pipeline_citation.py`.
+ *
+ * Geht unterwegs ein Offset verloren oder wird ein Rechteck falsch
+ * normalisiert, sitzt die Markierung hier daneben - und nur hier faellt es auf.
+ */
+test.describe('Beleg aus dem vollstaendigen Durchlauf', () => {
+  async function pipelineDocument(page: Page) {
+    const response = await page.request.get('/spike/spike-data.json');
+    expect(
+      response.ok(),
+      'spike-data.json fehlt - zuerst export_spike_data.py ausfuehren',
+    ).toBe(true);
+    const daten = (await response.json()) as {
+      documents: ReadonlyArray<{
+        id: string;
+        citations: ReadonlyArray<{ id: string; page: number; rects: unknown[] }>;
+      }>;
+    };
+    const dokument = daten.documents.find((d) => d.id === 'pipeline');
+    expect(
+      dokument,
+      'Kein Durchlauf-Dokument exportiert - zuerst ' +
+        'export_pipeline_citation.py gegen ein laufendes lokales Supabase ausfuehren',
+    ).toBeDefined();
+    return dokument!;
+  }
+
+  test('die Markierung sitzt auf dem belegten Text', async ({ page }) => {
+    const dokument = await pipelineDocument(page);
+    const beleg = dokument.citations[0];
+
+    await openDocument(page, 'pipeline');
+    await selectCitation(page, beleg.id);
+
+    const ink = await measureInkUnderHighlight(page);
+    expect(ink.ratio, 'Unter der Markierung ist kein Text').toBeGreaterThan(0.02);
+    expect(
+      ink.coverage,
+      'Die Markierung reicht ueber den belegten Text hinaus',
+    ).toBeGreaterThan(0.9);
+  });
+
+  test('die Markierung landet auf der Seite, die die API genannt hat', async ({
+    page,
+  }) => {
+    const dokument = await pipelineDocument(page);
+    const beleg = dokument.citations[0];
+    // Der Beleg des Fixtures liegt bewusst nicht auf Seite 1: Nur so faellt
+    // auf, wenn der Viewer die Markierung auf der falschen Seite zeichnet.
+    expect(beleg.page).toBeGreaterThan(1);
+
+    await openDocument(page, 'pipeline');
+    await selectCitation(page, beleg.id);
+
+    await expect(
+      page.locator(`[data-testid="markierung"][data-citation="${beleg.id}"]`).first(),
+    ).toHaveAttribute('data-page', String(beleg.page));
+  });
+
+  test('die Markierung haelt auch bei 175 Prozent', async ({ page }) => {
+    const dokument = await pipelineDocument(page);
+    const beleg = dokument.citations[0];
+
+    await openDocument(page, 'pipeline');
+    await selectCitation(page, beleg.id);
+    await setZoom(page, 1.75);
+    await expect(
+      page.locator(`[data-testid="markierung"][data-citation="${beleg.id}"]`).first(),
+    ).toBeVisible();
+
+    const ink = await measureInkUnderHighlight(page);
+    expect(ink.ratio).toBeGreaterThan(0.02);
+    expect(ink.coverage).toBeGreaterThan(0.9);
+  });
 });
