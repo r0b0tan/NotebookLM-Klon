@@ -81,12 +81,19 @@ def _make_account(settings, service) -> Account:
     /token-Endpunkt (lokal 150 Aufrufe je fuenf Minuten und IP). Eine Suite,
     die mehrfach hintereinander laeuft, kommt dem nahe - und dann scheitert
     nicht ein Test, sondern die Fixture, was sich als Dutzende
-    nichtssagender Fehler zeigt (F-11).
+    nichtssagender Fehler zeigt.
 
     Der Wiederholungsversuch gilt der Infrastruktur, nicht dem Pruefgegenstand:
     Geprueft wird Row Level Security, nicht die Ratenbegrenzung von GoTrue.
     Schlaegt es erneut fehl, bricht der Lauf mit der urspruenglichen Ursache im
     Klartext ab.
+
+    **Nicht zu verwechseln mit F-11**, auch wenn es gleich aussieht. Dort war
+    die Anmeldung mit `200 OK` durch und erst die *eigene* API lehnte das
+    Token ab, weil dessen `iat` aus ihrer Sicht in der Zukunft lag. Dagegen
+    half kein Wiederholen - das zweite Token traegt dieselbe Uhrzeit. Behoben
+    wurde das in `app.auth`, nicht hier. Diese Wiederholung greift nur, wenn
+    `sign_in_with_password` selbst fehlschlaegt.
     """
     import time
 

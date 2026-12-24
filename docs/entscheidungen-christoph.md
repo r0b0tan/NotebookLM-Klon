@@ -700,6 +700,37 @@ Sicherheitsproblem gemacht. Ein Client je Token kann das nicht: Sein
 
 ---
 
+## E-26 — Der Ausstellungszeitpunkt eines Tokens wird nicht geprueft
+
+**Status:** entschieden am 2026-12-24
+
+**Lage:** Supabase stempelt `iat` mit der Uhr seines Containers, geprueft wurde
+es gegen die Uhr des API-Prozesses. Stehen die beiden auseinander — unter WSL2
+springt die Uhr sogar rueckwaerts —, dann gilt ein gerade erst ausgestelltes
+Token als „noch nicht gueltig". Beobachtet wurde das nicht nur im Testlauf: Im
+Browser kam nach erfolgreicher Anmeldung dreimal `401` zurueck, und die Seite
+zeigte „Nicht angemeldet." auf einem Notizbuch des angemeldeten Nutzers. Das
+kann einem Pruefenden genauso passieren. Hergang in F-11.
+
+**Entscheidung:** `verify_iat` aus. `iat` sagt nur, *wann* das Token entstanden
+ist, nicht wie lange es gilt. Dass es echt ist, sagt die Signatur; wie lange es
+gilt, sagen `exp` und `nbf`; fuer wen es gilt, sagen `aud` und `iss`. Alle vier
+bleiben geprueft, ebenso bleibt `exp` Pflichtfeld.
+
+**Ausdruecklich verworfen:** Ein pauschales `leeway`. Es haette dieselbe
+Toleranz auch auf `exp` gelegt und damit abgelaufene Token verlaengert — aus
+einem Uhrenproblem waere ein Sicherheitsproblem geworden. Das ist keine
+Mutmassung: Setzt man `leeway=600` statt der Option, wird
+`test_abgelaufenes_token_ergibt_401` rot, ein Test, der vorher schon da war.
+
+**Was dagegen *nicht* folgt:** Dass Zeitpruefungen generell weicher werden
+duerfen. Zwei der drei neuen Tests grenzen nach oben ab, damit die Lockerung
+genau an dieser einen Stelle bleibt.
+
+**Im Video in einem Satz:** _(von mir)_
+
+---
+
 ## Was ich bewusst *nicht* getan habe
 
 Für das Gespräch oft wertvoller als die Liste dessen, was ich gebaut habe:

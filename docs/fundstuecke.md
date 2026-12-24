@@ -403,11 +403,29 @@ Notizbuch, das dem angemeldeten Nutzer gehört. Genau der Ablauf, der einem
 Prüfenden passieren kann. Dass der Mitschnitt das in einer Minute zeigt statt
 in einem Nachmittag, ist der Ertrag von F-18.
 
-**Noch nicht behoben, bewusst.** Der naheliegende Weg ist, die `iat`-Prüfung
-abzuschalten (`options={"verify_iat": False}`): `iat` trägt keine
-Sicherheitsaussage, das tun Signatur und `exp`. Die Alternative wäre eine
-pauschale `leeway`, die aber auch `exp` aufweicht. Weil das die
-Tokenprüfung betrifft, steht die Entscheidung bei Christoph und nicht bei mir.
+**Behoben, nach Freigabe.** Weil es die Tokenprüfung betrifft, lag die
+Entscheidung bei Christoph; sie fiel auf `options={"verify_iat": False}` in
+`decode_token`. Die Begründung steht als Kommentar an der Option selbst: `iat`
+sagt nur, *wann* das Token entstanden ist, nicht wie lange es gilt. Dass es
+echt ist, sagt die Signatur; wie lange es gilt, sagen `exp` und `nbf`; für wen
+es gilt, sagen `aud` und `iss`. Alle vier bleiben scharf.
+
+Drei Tests halten das fest, und zwei davon grenzen nach oben ab — die Prüfung
+soll ja nicht einfach weicher werden, sondern genau an dieser einen Stelle:
+
+| Test | sichert |
+|---|---|
+| `test_token_mit_iat_in_der_zukunft_wird_angenommen` | eine vorgehende Uhr bei Supabase meldet niemanden mehr ab |
+| `test_abgelaufenes_token_bleibt_abgelehnt_trotz_iat_in_der_zukunft` | `exp` gilt weiterhin, auch bei widersprüchlichen Zeitstempeln |
+| `test_nbf_in_der_zukunft_bleibt_abgelehnt` | die Zusage „gilt erst ab" bleibt bindend |
+
+**Die Gegenprobe ist hier das Interessante.** Baut man die Option wieder aus,
+wird genau ein Test rot — der erste. Setzt man stattdessen die naheliegende
+Alternative ein, ein pauschales `leeway=600`, werden **zwei** Tests rot, und
+einer davon ist `test_abgelaufenes_token_ergibt_401`, der schon vorher da war:
+`leeway` hätte ein seit einer Minute abgelaufenes Token wieder gültig gemacht.
+Dass der schlechtere der beiden Wege einen bestehenden Sicherheitstest kippt,
+ist der beste Beleg dafür, dass die Tests an der richtigen Stelle greifen.
 
 **Lehre, zum zweiten Mal an derselben Stelle:** Ich hatte hier eine Vermutung
 als wahrscheinliche Ursache notiert und sie dreimal zitiert, ohne sie je zu

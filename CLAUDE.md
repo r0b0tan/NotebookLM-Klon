@@ -75,6 +75,11 @@ dort nicht hingehoert.
 - **Ein nicht erreichbarer Schluesselendpunkt ist kein 401.** Das Token ist in
   Ordnung, nur ungeprueft. 401 wuerde den Nutzer abmelden; richtig ist 503.
   Siehe F-11.
-- **Die Integrationssuite oft hintereinander laufen zu lassen, kann in die
-  Ratenbegrenzung von GoTrue laufen** (150 Anmeldungen je fuenf Minuten).
-  Zeigt sich als Dutzende Fixture-Fehler. Dann kurz warten.
+- **Dutzende Fixture-Fehler auf einmal haben zwei verschiedene Ursachen, und
+  die naheliegende war die falsche.** Erst im Log nachsehen, nicht raten:
+  - `Token abgelehnt: The token is not yet valid (iat)` — die Uhren von
+    GoTrue und des Python-Prozesses stehen auseinander. Das ist abgestellt
+    (`verify_iat` aus, siehe F-11); taucht es wieder auf, ist die Option weg.
+  - Die Anmeldung selbst scheitert (`sign_in_with_password`) — *dann* kann es
+    die Ratenbegrenzung von GoTrue sein (150 Aufrufe je fuenf Minuten) und
+    kurz warten hilft. Die Fixture sagt das in ihrer Abbruchmeldung.
