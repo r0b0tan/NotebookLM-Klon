@@ -1,0 +1,192 @@
+h1 {
+  font-size: 1.25rem;
+  margin: 0 0 0.75rem;
+}
+
+h2 {
+  font-size: 0.8125rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--gedaempft);
+  margin: 0 0 0.5rem;
+}
+
+.raster {
+  display: grid;
+  /* minmax(0, ...) statt 1fr: Die Grundeinstellung einer Grid-Spalte ist
+     min-content breit. Eine gerenderte PDF-Seite ist rund 650 Pixel breit und
+     zog damit das gesamte Raster auseinander - auf dem Telefon lief die Seite
+     seitlich aus dem Bild, und zwar erst nach dem Klick auf ein Zitat. Mit 0
+     als Untergrenze darf die Spalte schmaler werden als ihr Inhalt, und der
+     Viewer scrollt in sich selbst. Siehe F-12. */
+  grid-template-columns: minmax(0, 16rem) minmax(0, 1fr) minmax(0, 1.2fr);
+  gap: 1rem;
+  align-items: start;
+}
+
+section {
+  border: 1px solid var(--rand);
+  border-radius: 8px;
+  background: var(--flaeche);
+  padding: 0.75rem;
+  /* Aus demselben Grund: Ein Grid-Element schrumpft sonst nicht unter die
+     Breite seines Inhalts. */
+  min-width: 0;
+}
+
+/* --- Quellen --- */
+
+.quellen ul {
+  list-style: none;
+  margin: 0.5rem 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.quellen li {
+  display: flex;
+  flex-direction: column;
+  font-size: 0.875rem;
+  padding: 0.4rem 0.5rem;
+  border-radius: 5px;
+  background: var(--grund);
+}
+
+.quellen .name {
+  overflow-wrap: anywhere;
+}
+
+.quellen .status {
+  color: var(--gedaempft);
+  font-size: 0.8125rem;
+}
+
+/* --- Unterhaltung --- */
+
+.verlauf {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  max-height: 60vh;
+  overflow-y: auto;
+  margin-bottom: 0.75rem;
+}
+
+.wortmeldung {
+  padding: 0.55rem 0.7rem;
+  border-radius: 8px;
+  background: var(--grund);
+}
+
+.wortmeldung.eigen {
+  background: var(--eigen);
+}
+
+.wortmeldung p {
+  margin: 0;
+  line-height: 1.5;
+  white-space: pre-wrap;
+}
+
+.beleg {
+  /* Sieht aus wie Text, verhaelt sich wie ein Knopf. Ein <span> mit
+     Klick-Handler waere mit der Tastatur nicht erreichbar. */
+  display: inline;
+  padding: 0 0.15rem;
+  border: none;
+  background: none;
+  color: var(--betont);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.beleg:hover,
+.beleg:focus-visible {
+  text-decoration: underline;
+}
+
+.beleg.aktiv {
+  background: var(--markierung);
+  border-radius: 3px;
+}
+
+.belegliste {
+  list-style: none;
+  margin: 0.5rem 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+
+.belegliste button {
+  background: none;
+  border: none;
+  padding: 0;
+  font-size: 0.8125rem;
+  color: var(--gedaempft);
+  cursor: pointer;
+  text-align: left;
+}
+
+.belegliste button:hover {
+  color: var(--betont);
+  text-decoration: underline;
+}
+
+.frageform {
+  display: flex;
+  gap: 0.5rem;
+  align-items: flex-end;
+}
+
+.frageform textarea {
+  flex: 1;
+  resize: vertical;
+  font: inherit;
+}
+
+/* --- Dokument --- */
+
+.dokument app-pdf-viewer {
+  display: block;
+  max-width: 100%;
+  max-height: 70vh;
+  /* Breite Seiten scrollen hier und nicht im Browserfenster. */
+  overflow: auto;
+}
+
+.leer,
+.hinweis {
+  color: var(--gedaempft);
+  font-size: 0.875rem;
+  margin: 0.5rem 0 0;
+}
+
+/* --- Schmale Geräte ---
+   Eine Spalte, Reihenfolge nach Arbeitsablauf: erst hochladen, dann fragen,
+   dann die Fundstelle ansehen. */
+
+@media (max-width: 1100px) {
+  .raster {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .verlauf {
+    max-height: none;
+  }
+}
+
+.quellen .erneut {
+  margin-top: 0.25rem;
+  padding: 0.15rem 0.5rem;
+  font-size: 0.75rem;
+  border: 1px solid var(--rand);
+  border-radius: 4px;
+  background: var(--flaeche);
+  color: inherit;
+  cursor: pointer;
+}

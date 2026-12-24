@@ -1,5 +1,14 @@
 import { defineConfig, devices } from '@playwright/test';
 
+/**
+ * Zwei Server, weil die Anwendung aus zwei Teilen besteht: Angular liefert die
+ * Oberflaeche, FastAPI die API. Der Dev-Server leitet /api an das Backend
+ * weiter (proxy.conf.json), damit im Browser alles von einem Ursprung kommt.
+ *
+ * Das Backend braucht eine laufende lokale Supabase-Instanz. Fehlt sie,
+ * scheitert es beim Start - nicht erst mitten im Test mit einem
+ * Verbindungsfehler.
+ */
 export default defineConfig({
   testDir: './e2e',
   fullyParallel: false,
@@ -11,10 +20,20 @@ export default defineConfig({
     trace: 'retain-on-failure',
   },
   projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
-  webServer: {
-    command: 'npm start -- --port 4200 --host 127.0.0.1',
-    url: 'http://127.0.0.1:4200',
-    reuseExistingServer: !process.env['CI'],
-    timeout: 180_000,
-  },
+  webServer: [
+    {
+      command:
+        'bash -c "set -a; source ../.env; set +a; cd ../backend && ' +
+        '../.venv/bin/python -m uvicorn app.main:app --host 127.0.0.1 --port 8000"',
+      url: 'http://127.0.0.1:8000/api/health',
+      reuseExistingServer: !process.env['CI'],
+      timeout: 60_000,
+    },
+    {
+      command: 'npm start -- --port 4200 --host 127.0.0.1',
+      url: 'http://127.0.0.1:4200',
+      reuseExistingServer: !process.env['CI'],
+      timeout: 180_000,
+    },
+  ],
 });

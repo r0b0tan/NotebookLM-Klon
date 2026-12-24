@@ -1,0 +1,70 @@
+/** Die Datenformen, die die API liefert.
+ *
+ * Bewusst in snake_case belassen, genau wie das Backend sie schickt. Eine
+ * Umbenennungsschicht waere eine weitere Stelle, an der Feldnamen auseinander
+ * laufen koennen - und die Markierungsdaten vertragen keinen stillen
+ * Namensfehler.
+ */
+
+export type SourceStatus = 'pending' | 'processing' | 'ready' | 'failed';
+
+export interface Notebook {
+  readonly id: string;
+  readonly title: string;
+  readonly created_at: string;
+  readonly updated_at: string;
+}
+
+export interface Source {
+  readonly id: string;
+  readonly notebook_id: string;
+  readonly filename: string;
+  readonly status: SourceStatus;
+  readonly error_code: string | null;
+  readonly page_count: number | null;
+  readonly byte_size: number | null;
+  readonly created_at: string;
+}
+
+export interface ApiRect {
+  readonly x: number;
+  readonly y: number;
+  readonly w: number;
+  readonly h: number;
+}
+
+/** Ein geprueftes Zitat. Seite und Rechtecke kommen aus der Datenbank. */
+export interface ApiCitation {
+  readonly marker: number;
+  readonly source_id: string;
+  readonly filename: string;
+  readonly page_number: number;
+  readonly rects: readonly ApiRect[];
+  readonly quote: string | null;
+}
+
+export interface Message {
+  readonly id: string;
+  readonly role: 'user' | 'assistant';
+  readonly content: string;
+  readonly created_at: string;
+  readonly citations: readonly ApiCitation[];
+}
+
+export interface Answer {
+  readonly message_id: string | null;
+  readonly text: string;
+  readonly citations: readonly ApiCitation[];
+  /** Gesetzt, wenn keine belegte Antwort zustande kam. */
+  readonly code: string | null;
+}
+
+export interface SignedUrl {
+  readonly url: string;
+  readonly expires_in: number;
+}
+
+export interface PublicConfig {
+  readonly supabase_url: string;
+  readonly supabase_anon_key: string;
+}

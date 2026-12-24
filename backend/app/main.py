@@ -3,11 +3,14 @@
 from __future__ import annotations
 
 import logging
+from typing import Annotated
 
-from fastapi import FastAPI, Request
+from fastapi import Depends, FastAPI, Request
 from fastapi.responses import JSONResponse
+from pydantic import BaseModel
 
 from app.api import chat, notebooks, sources
+from app.config import Settings, get_settings
 
 logger = logging.getLogger(__name__)
 
@@ -35,3 +38,28 @@ async def unhandled_exception(request: Request, exc: Exception) -> JSONResponse:
 @app.get("/api/health", tags=["meta"])
 def health() -> dict[str, str]:
     return {"status": "ok"}
+
+
+class PublicConfig(BaseModel):
+    """Die oeffentlichen Supabase-Werte fuer das Frontend.
+
+    Beide sind per Definition oeffentlich: Die URL steht in jeder Anfrage, und
+    der Anon-Key ist dafuer gemacht, im Browser zu liegen - er gewaehrt ohne
+    gueltiges Nutzer-Token nichts, weil Row Level Security dahinter steht. Der
+    Service-Role-Key taucht hier **nicht** auf und darf es nie.
+
+    Warum ueberhaupt ein Endpunkt und keine Konstante im Bundle: Sonst muesste
+    das Frontend je Umgebung neu gebaut werden, und die Werte lagen doppelt im
+    Repository. So gibt es eine Quelle - die .env des Backends.
+    """
+
+    supabase_url: str
+    supabase_anon_key: str
+
+
+@app.get("/api/config", response_model=PublicConfig, tags=["meta"])
+def public_config(settings: Annotated[Settings, Depends(get_settings)]) -> PublicConfig:
+    return PublicConfig(
+        supabase_url=settings.supabase_url,
+        supabase_anon_key=settings.supabase_anon_key,
+    )

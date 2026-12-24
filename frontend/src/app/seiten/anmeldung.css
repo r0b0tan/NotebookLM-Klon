@@ -1,0 +1,21 @@
+.anmeldung {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  max-width: 22rem;
+  margin: 3rem auto;
+}
+
+h1 {
+  font-size: 1.25rem;
+  margin: 0 0 0.5rem;
+}
+
+label {
+  font-size: 0.875rem;
+  color: var(--gedaempft);
+}
+
+button {
+  margin-top: 1rem;
+}

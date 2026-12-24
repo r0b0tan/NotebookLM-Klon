@@ -1,0 +1,388 @@
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  effect,
+  inject,
+  input,
+  signal,
+} from '@angular/core';
+import { FormsModule } from '@angular/forms';
+
+import { Api } from '../core/api';
+import type { ApiCitation, Message, Notebook, Source } from '../core/api-model';
+import type { Citation } from '../pdf/citation';
+import { PdfViewer } from '../pdf/pdf-viewer';
+
+/** Ein Stück Antworttext: entweder Fließtext oder eine anklickbare Belegziffer. */
+interface Teil {
+  readonly text: string;
+  readonly beleg: ApiCitation | null;
+}
+
+interface Wortmeldung {
+  readonly id: string;
+  readonly rolle: 'user' | 'assistant';
+  readonly teile: readonly Teil[];
+  readonly belege: readonly ApiCitation[];
+}
+
+/** Zustandstexte der Quellen - dieselbe Sprache wie die Fehlermeldungen. */
+const STATUS_TEXT: Record<string, string> = {
+  pending: 'wartet',
+  processing: 'wird verarbeitet …',
+  ready: 'bereit',
+  failed: 'fehlgeschlagen',
+};
+
+const FEHLER_TEXT: Record<string, string> = {
+  not_a_pdf: 'Keine PDF-Datei.',
+  file_too_large: 'Datei zu groß.',
+  empty_file: 'Datei ist leer.',
+  too_many_pages: 'Zu viele Seiten.',
+  pdf_unreadable: 'Datei konnte nicht gelesen werden.',
+  pdf_encrypted: 'PDF ist passwortgeschützt.',
+  no_extractable_text: 'Kein auslesbarer Text — gescannte PDFs werden nicht unterstützt.',
+  embedding_failed: 'Konnte nicht durchsuchbar gemacht werden.',
+  ingestion_failed: 'Verarbeitung fehlgeschlagen.',
+  ingestion_interrupted: 'Verarbeitung wurde unterbrochen.',
+  upload_failed: 'Datei konnte nicht gespeichert werden.',
+};
+
+/** Wie lange eine Signed URL wiederverwendet wird.
+ *
+ * Deutlich unter SIGNED_URL_TTL_SECONDS (300) des Backends, damit eine URL
+ * nicht mitten im Laden ablaeuft.
+ */
+const URL_GUELTIG_MS = 200_000;
+
+/** Wie lange nach dem Hochladen auf das Ende der Verarbeitung gewartet wird. */
+const POLL_MS = 1000;
+/** So viele misslungene Abrufe hintereinander, bevor aufgegeben wird. */
+const POLL_FEHLER_MAX = 3;
+const POLL_MAX = 90;
+
+/**
+ * Ein Notizbuch: Quellen links, Unterhaltung in der Mitte, PDF rechts.
+ *
+ * Der gesamte Zustand wird beim Betreten aus der API geladen - Notizbuch,
+ * Quellen und Verlauf. Deshalb ueberlebt alles das Neuladen der Seite, ohne
+ * dass hier etwas zwischengespeichert wird.
+ */
+@Component({
+  selector: 'app-notizbuch',
+  imports: [FormsModule, PdfViewer],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  templateUrl: './notizbuch.html',
+  styleUrl: './notizbuch.css',
+})
+export class Notizbuch {
+  /** Kommt aus der Route (withComponentInputBinding). */
+  readonly id = input.required<string>();
+
+  private readonly api = inject(Api);
+
+  protected readonly notebook = signal<Notebook | null>(null);
+  protected readonly sources = signal<readonly Source[]>([]);
+  protected readonly verlauf = signal<readonly Wortmeldung[]>([]);
+  protected readonly laedt = signal(true);
+  protected readonly fehler = signal<string | null>(null);
+  protected readonly fragt = signal(false);
+  protected readonly laedtHoch = signal(false);
+
+  protected readonly pdfUrl = signal<string | null>(null);
+  protected readonly citation = signal<Citation | null>(null);
+  protected readonly aktiverBeleg = signal<string | null>(null);
+  protected frage = '';
+
+  protected readonly bereiteQuellen = computed(
+    () => this.sources().filter((q) => q.status === 'ready').length,
+  );
+  protected readonly kannFragen = computed(() => this.bereiteQuellen() > 0 && !this.fragt());
+
+  constructor() {
+    // Effekt statt Konstruktor: Routen-Eingaben sind im Konstruktor noch nicht
+    // gesetzt, `this.id()` liefert dort nichts. Der Effekt laeuft, sobald die
+    // Eingabe steht - und erneut, wenn in ein anderes Notizbuch gewechselt
+    // wird, ohne dass die Komponente dafuer neu erzeugt werden muss.
+    effect(() => {
+      const id = this.id();
+      this.zuruecksetzen();
+      void this.laden(id);
+    });
+  }
+
+  /** Alles verwerfen, was zum vorherigen Notizbuch gehoerte. */
+  private zuruecksetzen(): void {
+    this.notebook.set(null);
+    this.sources.set([]);
+    this.verlauf.set([]);
+    this.pdfUrl.set(null);
+    this.citation.set(null);
+    this.aktiverBeleg.set(null);
+    this.fehler.set(null);
+  }
+
+  // --- Laden ---------------------------------------------------------------
+
+  private async laden(id: string): Promise<void> {
+    this.laedt.set(true);
+    try {
+      const [notebook, sources, messages] = await Promise.all([
+        this.api.notebook(id),
+        this.api.sources(id),
+        this.api.messages(id),
+      ]);
+      this.notebook.set(notebook);
+      this.sources.set(sources);
+      this.verlauf.set(messages.map((m) => this.zuWortmeldung(m)));
+      this.fehler.set(null);
+    } catch (fehler) {
+      this.fehler.set(this.text(fehler));
+    } finally {
+      this.laedt.set(false);
+    }
+
+    // Nach einem Neuladen laeuft das Einlesen im Backend weiter, die
+    // Oberflaeche wusste davon aber nichts mehr: Das Abfragen haengte am
+    // Upload-Vorgang, und den gab es in dieser Sitzung nicht. Die Quelle stand
+    // dann dauerhaft auf "wird verarbeitet", bis jemand von sich aus noch
+    // einmal neu lud.
+    for (const quelle of this.sources()) {
+      if (quelle.status === 'pending' || quelle.status === 'processing') {
+        void this.verarbeitungAbwarten(quelle.id);
+      }
+    }
+  }
+
+  /** Liest eine gescheiterte Quelle erneut ein.
+   *
+   * Die Datei liegt im Storage, ein erneuter Upload waere unnoetig - und bei
+   * einem Prozessabbruch waere es unzumutbar, dem Nutzer die Schuld in Form
+   * einer erneuten Dateiauswahl zu geben.
+   */
+  protected async erneutVerarbeiten(sourceId: string): Promise<void> {
+    this.fehler.set(null);
+    try {
+      const quelle = await this.api.quelleErneutVerarbeiten(sourceId);
+      this.sources.set(this.sources().map((q) => (q.id === sourceId ? quelle : q)));
+      await this.verarbeitungAbwarten(sourceId);
+    } catch (fehler) {
+      this.fehler.set(this.text(fehler));
+    }
+  }
+
+  private zuWortmeldung(nachricht: Message): Wortmeldung {
+    return {
+      id: nachricht.id,
+      rolle: nachricht.role,
+      teile: zerlegen(nachricht.content, nachricht.citations),
+      belege: nachricht.citations,
+    };
+  }
+
+  // --- Quellen -------------------------------------------------------------
+
+  protected async hochladen(ereignis: Event): Promise<void> {
+    const eingabe = ereignis.target as HTMLInputElement;
+    const datei = eingabe.files?.[0];
+    if (!datei) {
+      return;
+    }
+    this.laedtHoch.set(true);
+    this.fehler.set(null);
+    try {
+      const quelle = await this.api.quelleHochladen(this.id(), datei);
+      this.sources.set([...this.sources(), quelle]);
+      await this.verarbeitungAbwarten(quelle.id);
+    } catch (fehler) {
+      this.fehler.set(this.text(fehler));
+    } finally {
+      this.laedtHoch.set(false);
+      eingabe.value = '';
+    }
+  }
+
+  /** Fragt den Status, bis die Verarbeitung durch ist.
+   *
+   * Das Einlesen laeuft im Backend als Hintergrundaufgabe; der Status der
+   * Quelle ist die einzige Verbindung dorthin. Nach POLL_MAX Versuchen wird
+   * aufgehoert - sonst fragte die Seite bei einer haengengebliebenen Quelle
+   * endlos weiter.
+   */
+  private async verarbeitungAbwarten(sourceId: string): Promise<void> {
+    // Ohne diese Sperre fragten nach einem Neuladen waehrend eines Uploads
+    // zwei Schleifen dieselbe Quelle ab.
+    if (this.wirdAbgefragt.has(sourceId)) {
+      return;
+    }
+    this.wirdAbgefragt.add(sourceId);
+    try {
+      await this.abfrageschleife(sourceId);
+    } finally {
+      this.wirdAbgefragt.delete(sourceId);
+    }
+  }
+
+  private readonly wirdAbgefragt = new Set<string>();
+
+  private async abfrageschleife(sourceId: string): Promise<void> {
+    let fehlschlaege = 0;
+
+    for (let versuch = 0; versuch < POLL_MAX; versuch++) {
+      try {
+        const quelle = await this.api.source(sourceId);
+        fehlschlaege = 0;
+        this.sources.set(this.sources().map((q) => (q.id === sourceId ? quelle : q)));
+        if (quelle.status === 'ready' || quelle.status === 'failed') {
+          return;
+        }
+      } catch (fehler) {
+        // Ein einzelner misslungener Abruf darf die Schleife nicht beenden.
+        //
+        // Vorher tat er genau das: Ein 401 auf *einen* Statusabruf liess die
+        // Schleife als unbehandelte Rejection enden. Die Quelle war im Backend
+        // laengst fertig, die Oberflaeche zeigte 90 Sekunden lang "wird
+        // verarbeitet" und fragte nie wieder nach. Ein Fehler, dessen Symptom
+        // ("haengt") nichts mit seiner Ursache ("ein Abruf ging daneben") zu
+        // tun hat.
+        //
+        // Dauerhaft weiterfragen ist aber auch falsch: Ist die Sitzung wirklich
+        // zu Ende, fragte die Seite im Minutentakt gegen eine Wand. Deshalb
+        // nach drei Fehlschlaegen hintereinander aufgeben und es sagen.
+        fehlschlaege++;
+        if (fehlschlaege >= POLL_FEHLER_MAX) {
+          this.fehler.set(this.text(fehler));
+          return;
+        }
+      }
+      await new Promise((fertig) => setTimeout(fertig, POLL_MS));
+    }
+    this.fehler.set(
+      'Die Verarbeitung dauert ungewöhnlich lange. Bitte die Seite später neu laden.',
+    );
+  }
+
+  protected statusText(quelle: Source): string {
+    if (quelle.status === 'failed') {
+      return FEHLER_TEXT[quelle.error_code ?? ''] ?? 'Verarbeitung fehlgeschlagen.';
+    }
+    const text = STATUS_TEXT[quelle.status] ?? quelle.status;
+    return quelle.status === 'ready' && quelle.page_count
+      ? `${text} · ${quelle.page_count} Seiten`
+      : text;
+  }
+
+  // --- Fragen --------------------------------------------------------------
+
+  protected async fragen(): Promise<void> {
+    const inhalt = this.frage.trim();
+    if (!inhalt || !this.kannFragen()) {
+      return;
+    }
+    this.fragt.set(true);
+    this.fehler.set(null);
+
+    // Die eigene Frage sofort anzeigen, damit die Oberflaeche nicht fuer die
+    // Dauer des Modellaufrufs stumm wirkt. Die endgueltige Fassung kommt
+    // gleich darauf vom Server.
+    const vorlaeufig: Wortmeldung = {
+      id: `vorlaeufig-${Date.now()}`,
+      rolle: 'user',
+      teile: [{ text: inhalt, beleg: null }],
+      belege: [],
+    };
+    this.verlauf.set([...this.verlauf(), vorlaeufig]);
+    this.frage = '';
+
+    try {
+      await this.api.fragen(this.id(), inhalt);
+      // Verlauf vom Server holen statt lokal zusammenzusetzen: Dann steht hier
+      // genau das, was nach einem Neuladen auch wieder erscheint. Ein lokal
+      // gepflegter Verlauf koennte davon abweichen, ohne dass es auffaellt.
+      const messages = await this.api.messages(this.id());
+      this.verlauf.set(messages.map((m) => this.zuWortmeldung(m)));
+    } catch (fehler) {
+      this.verlauf.set(this.verlauf().filter((w) => w.id !== vorlaeufig.id));
+      this.frage = inhalt;
+      this.fehler.set(this.text(fehler));
+    } finally {
+      this.fragt.set(false);
+    }
+  }
+
+  // --- Beleg anspringen ----------------------------------------------------
+
+  /** Gemerkte Signed URLs je Quelle, solange sie gelten.
+   *
+   * Ohne das holte jeder Belegklick eine neue URL. Eine neue URL ist fuer den
+   * Betrachter ein neues Dokument: Er laedt die Datei erneut herunter und
+   * liest sie erneut ein. Bei einem Dokument mit 200 Seiten macht das den
+   * Gewinn des bedarfsweisen Renderns wieder zunichte - gespart wurde dann das
+   * Zeichnen, bezahlt weiterhin der vollstaendige Download.
+   *
+   * Nachgeholt wird vor Ablauf, nicht erst danach: Eine URL, die waehrend des
+   * Ladens ablaeuft, ergibt einen Fehler, den niemand erwartet.
+   */
+  private readonly dateiUrls = new Map<string, { url: string; gueltigBis: number }>();
+
+  private async dateiUrl(sourceId: string): Promise<string> {
+    const gemerkt = this.dateiUrls.get(sourceId);
+    if (gemerkt && gemerkt.gueltigBis > Date.now()) {
+      return gemerkt.url;
+    }
+    const { url } = await this.api.dateiUrl(sourceId);
+    this.dateiUrls.set(sourceId, { url, gueltigBis: Date.now() + URL_GUELTIG_MS });
+    return url;
+  }
+
+  protected async belegOeffnen(beleg: ApiCitation, wortmeldungId: string): Promise<void> {
+    const id = `${wortmeldungId}-${beleg.marker}`;
+    this.aktiverBeleg.set(id);
+    try {
+      this.pdfUrl.set(await this.dateiUrl(beleg.source_id));
+      this.citation.set({
+        id,
+        page: beleg.page_number,
+        quote: beleg.quote ?? '',
+        rects: beleg.rects,
+      });
+    } catch (fehler) {
+      this.fehler.set(this.text(fehler));
+    }
+  }
+
+  private text(fehler: unknown): string {
+    return fehler instanceof Error ? fehler.message : 'Unerwarteter Fehler.';
+  }
+}
+
+/** Zerlegt den Antworttext an den Belegziffern.
+ *
+ * Nur Ziffern, zu denen es auch einen Beleg gibt, werden anklickbar. Das
+ * Backend entfernt erfundene Ziffern bereits - hier wird nicht darauf
+ * vertraut, sondern noch einmal abgeglichen. Eine Ziffer ohne Beleg bliebe
+ * sonst als toter Verweis stehen.
+ */
+export function zerlegen(text: string, belege: readonly ApiCitation[]): readonly Teil[] {
+  const nachNummer = new Map(belege.map((b) => [b.marker, b]));
+  const teile: Teil[] = [];
+  const muster = /\[(\d+)\]/g;
+  let zuletzt = 0;
+
+  for (let treffer = muster.exec(text); treffer; treffer = muster.exec(text)) {
+    const beleg = nachNummer.get(Number(treffer[1]));
+    if (!beleg) {
+      continue;
+    }
+    if (treffer.index > zuletzt) {
+      teile.push({ text: text.slice(zuletzt, treffer.index), beleg: null });
+    }
+    teile.push({ text: treffer[0], beleg });
+    zuletzt = treffer.index + treffer[0].length;
+  }
+  if (zuletzt < text.length) {
+    teile.push({ text: text.slice(zuletzt), beleg: null });
+  }
+  return teile;
+}

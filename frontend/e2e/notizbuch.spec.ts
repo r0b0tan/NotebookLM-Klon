@@ -1,0 +1,389 @@
+import { expect, test, type Page } from '@playwright/test';
+
+import { KONTEN } from './konten';
+
+/**
+ * Der Weg, den ein Pruefer geht: anmelden, PDF hochladen, fragen, aufs Zitat
+ * klicken, nachhaken, neu laden.
+ *
+ * Bewusst am Stueck und durch die Oberflaeche. Die Backend-Tests sichern die
+ * Kette bis zum Zitat; ob daraus eine bedienbare Anwendung wird, zeigt erst
+ * dieser Weg. Jeder Test legt sein eigenes Notizbuch an und raeumt es wieder
+ * weg, damit Laeufe sich nicht gegenseitig beeinflussen.
+ */
+
+const FIXTURE = '../backend/tests/fixtures/rag.pdf';
+const OHNE_TEXT = '../backend/tests/fixtures/no_text.pdf';
+const GROSS = '../backend/tests/fixtures/gross.pdf';
+const GROSS_FRAGE = 'Wie lautet die Notfallkennung?';
+const GROSS_SEITE = 180;
+const ZWEITE_FRAGE = 'Was regelt Anhang 42?';
+const ZWEITE_SEITE = 42;
+const FRAGE = 'Wie lang ist die Kuendigungsfrist?';
+
+/** Meldet ab und wartet, bis die Abmeldung wirklich durch ist.
+ *
+ * Das Warten ist nicht kosmetisch: Wer direkt nach dem Klick navigiert,
+ * ueberholt die Abmeldung. Die Wache sieht dann noch eine gueltige Sitzung,
+ * laesst den Aufruf durch - und das Anmeldeformular erscheint nie.
+ */
+async function abmelden(page: Page): Promise<void> {
+  await page.getByTestId('abmelden').click();
+  await expect(page.getByTestId('anmeldeformular')).toBeVisible({ timeout: 20_000 });
+}
+
+async function anmelden(page: Page, konto = KONTEN.eins): Promise<void> {
+  await page.goto('/');
+  await expect(page.getByTestId('anmeldeformular')).toBeVisible();
+  await page.getByTestId('email').fill(konto.email);
+  await page.getByTestId('passwort').fill(konto.passwort);
+  await page.getByTestId('anmelden').click();
+  await expect(page.getByTestId('neuer-titel')).toBeVisible({ timeout: 20_000 });
+}
+
+/** Haengt die Fehlermeldung der Seite an einen Fehlschlag an.
+ *
+ * Ohne das steht im Protokoll nur "Erwartet: 'Privat 1798...', Erhalten: ''" --
+ * die Seite hat die Meldung dann zwar angezeigt, aber niemand liest sie. Genau
+ * diese Luecke hat bei F-11 gefehlt: Der Fehlschlag war da, die Ursache nicht
+ * zu sehen.
+ */
+async function mitSeitenfehler<T>(page: Page, was: () => Promise<T>): Promise<T> {
+  try {
+    return await was();
+  } catch (fehler) {
+    const feld = page.getByTestId('seitenfehler');
+    const meldung = (await feld.count()) ? await feld.first().innerText() : null;
+    const adresse = page.url();
+    throw new Error(
+      `${(fehler as Error).message}\n\n` +
+        `Meldung der Seite: ${meldung ?? '(keine)'}\n` +
+        `Adresse: ${adresse}`,
+    );
+  }
+}
+
+/** Legt ein Notizbuch mit eindeutigem Titel an und oeffnet es. */
+async function notizbuchAnlegen(page: Page, zweck: string): Promise<string> {
+  const titel = `${zweck} ${Date.now()}`;
+  await page.getByTestId('neuer-titel').fill(titel);
+  await page.getByTestId('anlegen').click();
+  await page.getByRole('link', { name: titel }).click();
+  await mitSeitenfehler(page, () =>
+    expect(page.getByTestId('notizbuch-titel')).toHaveText(titel, { timeout: 20_000 }),
+  );
+  return titel;
+}
+
+async function hochladen(page: Page, datei: string): Promise<void> {
+  await page.getByTestId('datei').setInputFiles(datei);
+  // Auf den Endzustand warten, nicht auf eine feste Zeit: Das Einlesen laeuft
+  // im Backend als Hintergrundaufgabe.
+  await expect(page.locator('[data-testid^="quelle-"]').first()).not.toHaveAttribute(
+    'data-status',
+    /pending|processing/,
+    { timeout: 90_000 },
+  );
+}
+
+async function aufraeumen(page: Page, titel: string): Promise<void> {
+  page.once('dialog', (dialog) => void dialog.accept());
+  await page.goto('/notizbuecher');
+  const zeile = page.locator('li').filter({ hasText: titel });
+  if (await zeile.count()) {
+    await zeile.getByTestId('loeschen').click();
+    await expect(zeile).toHaveCount(0);
+  }
+}
+
+test.describe('Ein Notizbuch benutzen', () => {
+  /* Antworten der API mit Fehlerstatus mitschreiben.
+   *
+   * Die Oberflaeche faengt Fehler ab und zeigt eine Meldung -- aus Sicht des
+   * Tests bleibt dann nur ein leeres Feld. Welcher Aufruf mit welchem Status
+   * gescheitert ist, steht sonst nirgends. Bei F-11 war genau das das Problem:
+   * Der Fehlschlag war reproduzierbar genug, um zu nerven, und zu selten, um
+   * ihn zu sehen.
+   */
+  test.beforeEach(async ({ page }, testInfo) => {
+    page.on('response', (antwort) => {
+      if (antwort.url().includes('/api/') && antwort.status() >= 400) {
+        testInfo.annotations.push({
+          type: 'api-fehler',
+          description: `${antwort.status()} ${antwort.request().method()} ${antwort.url()}`,
+        });
+        console.log(`[api] ${antwort.status()} ${antwort.request().method()} ${antwort.url()}`);
+      }
+    });
+    page.on('console', (nachricht) => {
+      if (nachricht.type() === 'error') {
+        console.log(`[browser] ${nachricht.text()}`);
+      }
+    });
+  });
+
+  test('von der Anmeldung bis zur Fundstelle und zurueck nach dem Neuladen', async ({ page }) => {
+    await anmelden(page);
+    const titel = await notizbuchAnlegen(page, 'Durchklicken');
+
+    try {
+      // --- PDF hochladen ---
+      await expect(page.getByTestId('keine-quellen')).toBeVisible();
+      await hochladen(page, FIXTURE);
+      await expect(page.locator('[data-testid^="quelle-"]').first()).toHaveAttribute(
+        'data-status',
+        'ready',
+      );
+
+      // --- Frage stellen ---
+      await page.getByTestId('frage').fill(FRAGE);
+      await page.getByTestId('absenden').click();
+      await expect(page.locator('[data-rolle="assistant"]')).toHaveCount(1, {
+        timeout: 30_000,
+      });
+
+      const antwort = page.locator('[data-rolle="assistant"]').first();
+      await expect(antwort).toContainText('Kuendigungsfrist');
+      // Die Belegziffer muss anklickbar sein, nicht nur dastehen.
+      await expect(antwort.getByTestId('beleg-1')).toBeVisible();
+      await expect(antwort).toContainText('Seite 2');
+
+      // --- Aufs Zitat klicken ---
+      await antwort.getByTestId('beleg-1').click();
+      await expect(page.getByTestId('pdf-viewer')).toHaveAttribute('data-painted', 'true', {
+        timeout: 30_000,
+      });
+      const markierung = page.locator('[data-testid="markierung"]').first();
+      await expect(markierung).toBeVisible();
+      // Die Markierung muss auf der Seite liegen, die der Beleg nennt.
+      await expect(markierung).toHaveAttribute('data-page', '2');
+
+      // --- Nachhaken ---
+      await page.getByTestId('frage').fill('Und wie ist die Haftung geregelt?');
+      await page.getByTestId('absenden').click();
+      await expect(page.locator('[data-rolle="assistant"]')).toHaveCount(2, {
+        timeout: 30_000,
+      });
+      await expect(page.locator('.wortmeldung')).toHaveCount(4);
+
+      // --- Neu laden ---
+      await page.reload();
+      await expect(page.getByTestId('notizbuch-titel')).toHaveText(titel, {
+        timeout: 20_000,
+      });
+      await expect(page.locator('.wortmeldung')).toHaveCount(4);
+      await expect(page.locator('[data-rolle="user"]').first()).toContainText(FRAGE);
+
+      // Und der Sprung funktioniert danach weiterhin - Seite und Rechtecke
+      // haengen am gespeicherten Zitat, nicht nur an der Antwort von vorhin.
+      await page.locator('[data-rolle="assistant"]').first().getByTestId('beleg-1').click();
+      await expect(page.getByTestId('pdf-viewer')).toHaveAttribute('data-painted', 'true', {
+        timeout: 30_000,
+      });
+      await expect(page.locator('[data-testid="markierung"]').first()).toHaveAttribute(
+        'data-page',
+        '2',
+      );
+    } finally {
+      await aufraeumen(page, titel);
+    }
+  });
+
+  test('ohne Quelle laesst sich nichts fragen', async ({ page }) => {
+    await anmelden(page);
+    const titel = await notizbuchAnlegen(page, 'Leer');
+    try {
+      await expect(page.getByTestId('absenden')).toBeDisabled();
+      await expect(page.getByTestId('keine-bereite-quelle')).toBeVisible();
+    } finally {
+      await aufraeumen(page, titel);
+    }
+  });
+
+  test('ein PDF ohne Text sagt, woran es lag', async ({ page }) => {
+    await anmelden(page);
+    const titel = await notizbuchAnlegen(page, 'Gescannt');
+    try {
+      await hochladen(page, OHNE_TEXT);
+      const quelle = page.locator('[data-testid^="quelle-"]').first();
+      await expect(quelle).toHaveAttribute('data-status', 'failed');
+      await expect(quelle).toContainText('Kein auslesbarer Text');
+      // Und die Oberflaeche laesst dann auch keine Frage zu.
+      await expect(page.getByTestId('absenden')).toBeDisabled();
+    } finally {
+      await aufraeumen(page, titel);
+    }
+  });
+
+  test('das zweite Konto sieht das Notizbuch des ersten nicht', async ({ page }) => {
+    await anmelden(page);
+    const titel = await notizbuchAnlegen(page, 'Privat');
+    const adresse = page.url();
+
+    try {
+      await abmelden(page);
+      await anmelden(page, KONTEN.zwei);
+      await expect(page.getByTestId('notizbuecher').getByText(titel)).toHaveCount(0);
+
+      // Auch der direkte Aufruf der Adresse hilft nicht.
+      await page.goto(adresse);
+      await expect(page.getByTestId('seitenfehler')).toContainText('Nicht gefunden', {
+        timeout: 20_000,
+      });
+
+      await abmelden(page);
+      await anmelden(page);
+    } finally {
+      await aufraeumen(page, titel);
+    }
+  });
+
+  test('ein Zitat auf Seite 180 rendert genau diese Seite', async ({ page }) => {
+    /*
+     * E-18 am echten Fall des Auftraggebers.
+     *
+     * Das Dokument hat 200 Seiten, die gesuchte Stelle steht auf Seite 180.
+     * Geprueft wird nicht nur, dass die Markierung richtig sitzt, sondern dass
+     * der Betrachter *nur diese eine Seite* gezeichnet hat: Genau ein Canvas im
+     * DOM, und zwar das der Seite 180. Rendert er alle Seiten, kostet dieser
+     * Klick bei einem echten Dokument Sekunden und hunderte Megabyte - fuer 179
+     * Seiten, die niemand ansieht.
+     */
+    // 200 Seiten einlesen, zwei Fragen, zwei Seitenwechsel: Das dauert laenger
+    // als die uebliche Grenze.
+    test.setTimeout(180_000);
+
+    await anmelden(page);
+    const titel = await notizbuchAnlegen(page, 'Grosses Dokument');
+
+    try {
+      await hochladen(page, GROSS);
+      await expect(page.locator('[data-testid^="quelle-"]').first()).toHaveAttribute(
+        'data-status',
+        'ready',
+      );
+      await expect(page.locator('[data-testid^="quelle-"]').first()).toContainText('200 Seiten');
+
+      await page.getByTestId('frage').fill(GROSS_FRAGE);
+      await page.getByTestId('absenden').click();
+      await expect(page.locator('[data-rolle="assistant"]')).toHaveCount(1, {
+        timeout: 60_000,
+      });
+
+      const antwort = page.locator('[data-rolle="assistant"]').first();
+      await expect(antwort).toContainText(`Seite ${GROSS_SEITE}`);
+
+      await antwort.getByTestId('beleg-1').click();
+      const viewer = page.getByTestId('pdf-viewer');
+      await expect(viewer).toHaveAttribute('data-painted', 'true', { timeout: 60_000 });
+
+      // Die Komponente behauptet, Seite 180 gezeichnet zu haben ...
+      await expect(viewer).toHaveAttribute('data-rendered-page', String(GROSS_SEITE));
+      await expect(viewer).toHaveAttribute('data-page-count', '200');
+
+      // ... und genau das steht auch im DOM, nur das.
+      await expect(page.locator('canvas[data-page]')).toHaveCount(1);
+      await expect(page.locator(`canvas[data-page="${GROSS_SEITE}"]`)).toBeVisible();
+      await expect(page.locator('canvas[data-page="1"]')).toHaveCount(0);
+
+      // Die Markierung sitzt auf dieser Seite und ist nicht seitenfuellend.
+      const markierung = page.getByTestId('markierung').first();
+      await expect(markierung).toHaveAttribute('data-page', String(GROSS_SEITE));
+
+      const anteil = await page.evaluate((seite) => {
+        const canvas = document.querySelector<HTMLCanvasElement>(`canvas[data-page="${seite}"]`);
+        const marken = [...document.querySelectorAll<HTMLElement>('[data-testid="markierung"]')];
+        if (!canvas || marken.length === 0) {
+          throw new Error('Canvas oder Markierung fehlt');
+        }
+        const hoehe = marken.reduce((summe, m) => summe + m.offsetHeight, 0);
+        return hoehe / canvas.height;
+      }, GROSS_SEITE);
+      expect(anteil, 'Markierung deckt die halbe Seite oder mehr').toBeLessThan(0.5);
+      expect(anteil, 'Markierung ist unsichtbar klein').toBeGreaterThan(0.01);
+
+      // Und die Seite ist wirklich bemalt, nicht nur bemasst (F-03).
+      const gezeichnet = await page.evaluate((seite) => {
+        const canvas = document.querySelector<HTMLCanvasElement>(`canvas[data-page="${seite}"]`);
+        const kontext = canvas?.getContext('2d', { willReadFrequently: true });
+        if (!canvas || !kontext) {
+          throw new Error('Kein Canvas');
+        }
+        const { data } = kontext.getImageData(0, 0, canvas.width, canvas.height);
+        let deckend = 0;
+        for (let i = 3; i < data.length; i += 4) {
+          if (data[i] >= 250) {
+            deckend++;
+          }
+        }
+        return { breite: canvas.width, deckend: deckend / (canvas.width * canvas.height) };
+      }, GROSS_SEITE);
+      expect(gezeichnet.breite).toBeGreaterThan(300);
+      expect(gezeichnet.deckend).toBeGreaterThan(0.95);
+
+      /*
+       * Zweite Frage, andere Seite, dasselbe Dokument.
+       *
+       * Ohne diesen Teil war der Test aus dem falschen Grund gruen: Beim
+       * *Laden* eines Dokuments bestimmt die anliegende Fundstelle die
+       * Startseite, dafuer braucht es keinen Seitenwechsel. Erst der Sprung
+       * von 180 nach 42 im bereits geladenen Dokument prueft, dass eine neue
+       * Fundstelle die gerenderte Seite wirklich umstellt. Eine Gegenprobe,
+       * die den Zusammenhang kappt, laesst diesen Teil rot werden - den
+       * vorherigen nicht.
+       */
+      await page.getByTestId('frage').fill(ZWEITE_FRAGE);
+      await page.getByTestId('absenden').click();
+      await expect(page.locator('[data-rolle="assistant"]')).toHaveCount(2, {
+        timeout: 60_000,
+      });
+
+      const zweite = page.locator('[data-rolle="assistant"]').nth(1);
+      await expect(zweite).toContainText(`Seite ${ZWEITE_SEITE}`);
+      await zweite.getByTestId('beleg-1').click();
+
+      await expect(viewer).toHaveAttribute('data-rendered-page', String(ZWEITE_SEITE), {
+        timeout: 30_000,
+      });
+      await expect(page.locator('canvas[data-page]')).toHaveCount(1);
+      await expect(page.locator(`canvas[data-page="${GROSS_SEITE}"]`)).toHaveCount(0);
+      await expect(page.getByTestId('markierung').first()).toHaveAttribute(
+        'data-page',
+        String(ZWEITE_SEITE),
+      );
+    } finally {
+      await aufraeumen(page, titel);
+    }
+  });
+
+  test('auf einem schmalen Geraet bleibt alles erreichbar', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await anmelden(page);
+    const titel = await notizbuchAnlegen(page, 'Mobil');
+    try {
+      await hochladen(page, FIXTURE);
+      await page.getByTestId('frage').fill(FRAGE);
+      await page.getByTestId('absenden').click();
+      await expect(page.locator('[data-rolle="assistant"]')).toHaveCount(1, {
+        timeout: 30_000,
+      });
+
+      const beleg = page.locator('[data-rolle="assistant"]').first().getByTestId('beleg-1');
+      await beleg.scrollIntoViewIfNeeded();
+      await expect(beleg).toBeVisible();
+      await beleg.click();
+      await expect(page.getByTestId('pdf-viewer')).toHaveAttribute('data-painted', 'true', {
+        timeout: 30_000,
+      });
+
+      // Nichts darf seitlich aus dem Bild laufen - sonst ist die Seite auf dem
+      // Telefon nur mit horizontalem Scrollen bedienbar.
+      const ueberbreite = await page.evaluate(
+        () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      );
+      expect(ueberbreite, 'Die Seite ist breiter als das Gerät').toBeLessThanOrEqual(1);
+    } finally {
+      await aufraeumen(page, titel);
+    }
+  });
+});

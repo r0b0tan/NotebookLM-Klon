@@ -177,7 +177,9 @@ async function waitUntilPainted(page: Page): Promise<void> {
 }
 
 async function openDocument(page: Page, id: string): Promise<void> {
-  await page.goto('/');
+  // Die Pruefseite liegt unter /pruefseite; die Wurzel gehoert jetzt der
+  // Anwendung selbst.
+  await page.goto('/pruefseite');
   await page.getByTestId(`doc-${id}`).click();
   await expect(page.locator('canvas[data-page="1"]')).toBeVisible();
   await waitUntilPainted(page);

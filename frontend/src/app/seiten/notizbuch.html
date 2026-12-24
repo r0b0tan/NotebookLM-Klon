@@ -1,0 +1,143 @@
+@if (laedt()) {
+  <p role="status">Wird geladen …</p>
+} @else {
+  <h1 data-testid="notizbuch-titel">{{ notebook()?.title }}</h1>
+
+  @if (fehler()) {
+    <p class="fehler" role="alert" data-testid="seitenfehler">{{ fehler() }}</p>
+  }
+
+  <div class="raster">
+    <!-- Quellen -->
+    <section class="quellen" aria-labelledby="quellen-titel">
+      <h2 id="quellen-titel">Quellen</h2>
+
+      <label class="hochladen">
+        <input
+          type="file"
+          accept="application/pdf"
+          data-testid="datei"
+          [disabled]="laedtHoch()"
+          (change)="hochladen($event)"
+        />
+      </label>
+      @if (laedtHoch()) {
+        <p class="hinweis" role="status" data-testid="upload-laeuft">
+          Wird hochgeladen und verarbeitet …
+        </p>
+      }
+
+      @if (sources().length === 0) {
+        <p class="leer" data-testid="keine-quellen">Noch kein PDF hochgeladen.</p>
+      } @else {
+        <ul data-testid="quellenliste">
+          @for (quelle of sources(); track quelle.id) {
+            <li [attr.data-status]="quelle.status" [attr.data-testid]="'quelle-' + quelle.id">
+              <span class="name">{{ quelle.filename }}</span>
+              <span class="status" [class.fehler]="quelle.status === 'failed'">
+                {{ statusText(quelle) }}
+              </span>
+              @if (quelle.status === 'failed') {
+                <button
+                  type="button"
+                  class="erneut"
+                  [attr.data-testid]="'erneut-' + quelle.id"
+                  (click)="erneutVerarbeiten(quelle.id)"
+                >
+                  Erneut verarbeiten
+                </button>
+              }
+            </li>
+          }
+        </ul>
+      }
+    </section>
+
+    <!-- Unterhaltung -->
+    <section class="unterhaltung" aria-labelledby="chat-titel">
+      <h2 id="chat-titel">Fragen</h2>
+
+      <div class="verlauf" data-testid="verlauf">
+        @for (wortmeldung of verlauf(); track wortmeldung.id) {
+          <article
+            class="wortmeldung"
+            [class.eigen]="wortmeldung.rolle === 'user'"
+            [attr.data-rolle]="wortmeldung.rolle"
+            [attr.data-testid]="'wortmeldung-' + wortmeldung.rolle"
+          >
+            <p>
+              @for (teil of wortmeldung.teile; track $index) {
+                @if (teil.beleg) {
+                  <button
+                    type="button"
+                    class="beleg"
+                    [class.aktiv]="aktiverBeleg() === wortmeldung.id + '-' + teil.beleg.marker"
+                    [attr.data-testid]="'beleg-' + teil.beleg.marker"
+                    [attr.title]="teil.beleg.filename + ', Seite ' + teil.beleg.page_number"
+                    (click)="belegOeffnen(teil.beleg, wortmeldung.id)"
+                  >
+                    {{ teil.text }}
+                  </button>
+                } @else {
+                  <span>{{ teil.text }}</span>
+                }
+              }
+            </p>
+
+            @if (wortmeldung.belege.length) {
+              <ul class="belegliste">
+                @for (beleg of wortmeldung.belege; track beleg.marker) {
+                  <li>
+                    <button
+                      type="button"
+                      [attr.data-testid]="'belegquelle-' + beleg.marker"
+                      (click)="belegOeffnen(beleg, wortmeldung.id)"
+                    >
+                      [{{ beleg.marker }}] {{ beleg.filename }}, Seite {{ beleg.page_number }}
+                    </button>
+                  </li>
+                }
+              </ul>
+            }
+          </article>
+        } @empty {
+          <p class="leer" data-testid="kein-verlauf">Noch keine Frage gestellt.</p>
+        }
+
+        @if (fragt()) {
+          <p class="hinweis" role="status" data-testid="antwort-laeuft">Antwort wird gesucht …</p>
+        }
+      </div>
+
+      <form class="frageform" (ngSubmit)="fragen()">
+        <textarea
+          name="frage"
+          rows="2"
+          aria-label="Frage an die Quellen"
+          placeholder="Frage zu den hochgeladenen PDFs"
+          data-testid="frage"
+          [(ngModel)]="frage"
+          [disabled]="fragt()"
+        ></textarea>
+        <button type="submit" data-testid="absenden" [disabled]="!kannFragen()">Fragen</button>
+      </form>
+      @if (bereiteQuellen() === 0) {
+        <p class="hinweis" data-testid="keine-bereite-quelle">
+          Erst ein PDF hochladen und die Verarbeitung abwarten.
+        </p>
+      }
+    </section>
+
+    <!-- Dokument -->
+    <section class="dokument" aria-labelledby="dokument-titel">
+      <h2 id="dokument-titel">Fundstelle</h2>
+      @if (pdfUrl(); as url) {
+        <app-pdf-viewer [src]="url" [citation]="citation()" />
+      } @else {
+        <p class="leer" data-testid="kein-dokument">
+          Auf eine Belegziffer in der Antwort klicken, um die Stelle im PDF zu sehen.
+        </p>
+      }
+    </section>
+  </div>
+}

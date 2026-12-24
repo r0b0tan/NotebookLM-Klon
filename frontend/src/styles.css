@@ -1,1 +1,120 @@
-/* You can add global styles to this file, and also import other style files */
+/* Grundgestaltung.
+ *
+ * Bewusst schlicht und ohne CSS-Framework: Die Aufgabe verlangt eine
+ * bedienbare Oberflaeche, nicht ein Designsystem. Alles, was hier steht,
+ * wird auch gebraucht.
+ *
+ * Die Farben liegen als Variablen vor, damit die dunkle Fassung nur deren
+ * Werte austauscht und nicht jede Regel doppelt existiert.
+ */
+
+:root {
+  --grund: #f6f7f9;
+  --flaeche: #ffffff;
+  --rand: #d8dce2;
+  --text: #1b1f24;
+  --gedaempft: #5c6773;
+  --betont: #1457b8;
+  --eigen: #e7eefb;
+  --markierung: #ffe9a8;
+  --gefahr: #a51d2d;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --grund: #15181c;
+    --flaeche: #1d2126;
+    --rand: #333a42;
+    --text: #e8eaed;
+    --gedaempft: #9aa4b0;
+    --betont: #74a9ff;
+    --eigen: #22303f;
+    --markierung: #6b5a1f;
+    --gefahr: #ff8a8a;
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  background: var(--grund);
+  color: var(--text);
+  font-family:
+    system-ui,
+    -apple-system,
+    'Segoe UI',
+    Roboto,
+    sans-serif;
+  font-size: 16px;
+  line-height: 1.45;
+}
+
+a {
+  color: var(--betont);
+}
+
+input,
+textarea,
+button {
+  font: inherit;
+  color: inherit;
+}
+
+input,
+textarea {
+  padding: 0.45rem 0.6rem;
+  border: 1px solid var(--rand);
+  border-radius: 6px;
+  background: var(--flaeche);
+}
+
+input[type='file'] {
+  padding: 0.3rem;
+  width: 100%;
+}
+
+button {
+  padding: 0.45rem 0.8rem;
+  border: 1px solid var(--rand);
+  border-radius: 6px;
+  background: var(--flaeche);
+  cursor: pointer;
+}
+
+button:hover:not(:disabled) {
+  border-color: var(--betont);
+}
+
+button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+button.gefahr {
+  color: var(--gefahr);
+}
+
+/* Sichtbarer Fokus bleibt erhalten - Tastaturbedienung ist kein Zusatz. */
+:focus-visible {
+  outline: 2px solid var(--betont);
+  outline-offset: 2px;
+}
+
+.fehler {
+  color: var(--gefahr);
+}
+
+p.fehler {
+  padding: 0.5rem 0.7rem;
+  border: 1px solid var(--gefahr);
+  border-radius: 6px;
+  background: var(--flaeche);
+}

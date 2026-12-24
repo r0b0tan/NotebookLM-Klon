@@ -1,84 +1,41 @@
-main {
-  max-width: 68rem;
-  margin: 0 auto;
-  padding: 1.5rem 1rem 3rem;
-  font: 1rem/1.5 system-ui, sans-serif;
-}
-
-h1 {
-  font-size: 1.3rem;
-  margin: 0 0 1rem;
-}
-
-.steuerung {
+.kopf {
   display: flex;
-  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
   gap: 1rem;
-  margin-bottom: 1rem;
-}
-
-fieldset {
-  border: 1px solid #ccc;
-  border-radius: 6px;
-  padding: 0.5rem 0.75rem 0.75rem;
-  margin: 0;
-  display: flex;
   flex-wrap: wrap;
-  gap: 0.4rem;
+  padding: 0.75rem 1rem;
+  border-bottom: 1px solid var(--rand);
+  background: var(--flaeche);
 }
 
-legend {
-  font-size: 0.8rem;
-  color: #555;
-  padding: 0 0.3rem;
+.marke {
+  font-weight: 600;
+  color: inherit;
+  text-decoration: none;
 }
 
-button {
-  font: inherit;
-  font-size: 0.85rem;
-  padding: 0.35rem 0.6rem;
-  border: 1px solid #bbb;
-  border-radius: 5px;
-  background: #fff;
-  cursor: pointer;
+.konto {
   display: flex;
-  flex-direction: column;
-  align-items: flex-start;
+  align-items: center;
+  gap: 0.75rem;
 }
 
-button small {
-  color: #777;
-  font-size: 0.7rem;
+.email {
+  color: var(--gedaempft);
+  font-size: 0.875rem;
+  /* Auf schmalen Geräten sonst der Grund, warum die Kopfzeile umbricht. */
+  overflow-wrap: anywhere;
 }
 
-button.aktiv {
-  border-color: #1d4ed8;
-  background: #eef3ff;
+main {
+  padding: 1rem;
+  max-width: 1400px;
+  margin: 0 auto;
 }
 
-button:focus-visible {
-  outline: 2px solid #1d4ed8;
-  outline-offset: 2px;
-}
-
-.zitat {
-  margin: 0 0 0.75rem;
-  font-size: 0.9rem;
-  color: #333;
-}
-
-.fehler {
-  color: #a4232a;
-}
-
-.leer {
-  margin: 0;
-  font-size: 0.85rem;
-  color: #777;
-}
-
-@media (max-width: 40rem) {
-  .steuerung {
-    flex-direction: column;
+@media (max-width: 600px) {
+  .email {
+    display: none;
   }
 }

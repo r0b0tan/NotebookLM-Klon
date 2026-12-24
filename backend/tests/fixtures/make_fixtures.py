@@ -47,6 +47,36 @@ RAG_FACT_PAGE = 2
 RAG_QUESTION = "Wie lang ist die Kuendigungsfrist?"
 
 
+# Fuer den Versuch zu Folgefragen (E-21).
+#
+# Drei Bauteile, jedes mit eigenem Wartungsintervall und eigenem Preis. Die
+# Preissaetze sind absichtlich bis aufs Bauteil gleich formuliert: "Der
+# Austausch ... kostet ... Euro." Damit entscheidet allein der Bauteilname,
+# welcher Abschnitt gemeint ist - und genau der fehlt in einer Folgefrage wie
+# "Und was kostet der Austausch?".
+BAUTEILE = [
+    ("Druckventil", "des Druckventils", "480", "alle zwoelf Monate"),
+    ("Steuerplatine", "der Steuerplatine", "1250", "alle drei Jahre"),
+    ("Filtereinsatz", "des Filtereinsatzes", "95", "alle sechs Wochen"),
+]
+
+FOLGEFRAGE_THEMA = "Druckventil"
+FOLGEFRAGE_ERSTE = "Wie oft muss das Druckventil gewartet werden?"
+FOLGEFRAGE_ZWEITE = "Und was kostet der Austausch?"
+FOLGEFRAGE_PREIS = "480"
+
+
+def _bauteilseite(name: str, genitiv: str, preis: str, intervall: str) -> list[str]:
+    return [
+        f"Abschnitt {name}.",
+        f"Das {name} ist ein Bestandteil der Anlage.",
+        f"Die Wartung {genitiv} erfolgt {intervall}.",
+        *_absatz(name, 12),
+        f"Der Austausch {genitiv} kostet {preis} Euro.",
+        *_absatz(name, 12, versatz=3),
+    ]
+
+
 def _absatz(thema: str, anzahl: int, versatz: int = 0) -> list[str]:
     """Fuellzeilen zu einem Thema - gleichmaessig lang, gut abzaehlbar."""
     muster = [
@@ -143,6 +173,14 @@ def build_rag(path: Path) -> None:
     c = canvas.Canvas(str(path), pagesize=A4)
     for lines in RAG_PAGES:
         _page(c, lines, leading=20, size=10)
+    c.save()
+
+
+def build_folgefrage(path: Path) -> None:
+    """Ein Bauteil je Seite - fuer den Versuch mit Folgefragen."""
+    c = canvas.Canvas(str(path), pagesize=A4)
+    for name, genitiv, preis, intervall in BAUTEILE:
+        _page(c, _bauteilseite(name, genitiv, preis, intervall), leading=20, size=10)
     c.save()
 
 
@@ -254,6 +292,7 @@ def main() -> None:
     build_duplicate(HERE / "duplicate.pdf")
     build_multipage(HERE / "multipage.pdf")
     build_rag(HERE / "rag.pdf")
+    build_folgefrage(HERE / "folgefrage.pdf")
     build_gross(HERE / "gross.pdf")
     for angle in (90, 180, 270):
         build_rotated(simple, HERE / f"rotated_{angle}.pdf", angle)
