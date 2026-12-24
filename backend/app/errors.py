@@ -29,7 +29,9 @@ class ErrorCode(StrEnum):
     SOURCES_NOT_READY = "sources_not_ready"
     NO_RELEVANT_PASSAGE = "no_relevant_passage"
     NO_VALID_CITATION = "no_valid_citation"
+    QUESTION_EMPTY = "question_empty"
     QUESTION_TOO_LONG = "question_too_long"
+    QUESTION_LIMIT_REACHED = "question_limit_reached"
     ANSWER_FAILED = "answer_failed"
 
 
@@ -64,17 +66,26 @@ MESSAGES: dict[ErrorCode, str] = {
     ErrorCode.NO_VALID_CITATION: (
         "Es ließ sich keine Antwort belegen, die sich auf die Quellen stützt."
     ),
+    ErrorCode.QUESTION_EMPTY: "Bitte eine Frage eingeben.",
     ErrorCode.QUESTION_TOO_LONG: "Die Frage ist zu lang.",
+    ErrorCode.QUESTION_LIMIT_REACHED: (
+        "Das Fragenkontingent für heute ist aufgebraucht. Bitte später erneut versuchen."
+    ),
     ErrorCode.ANSWER_FAILED: (
         "Die Antwort konnte nicht erzeugt werden. Bitte später erneut versuchen."
     ),
 }
 
 
-def api_error(code: ErrorCode, http_status: int, **extra: object) -> HTTPException:
+def api_error(
+    code: ErrorCode,
+    http_status: int,
+    headers: dict[str, str] | None = None,
+    **extra: object,
+) -> HTTPException:
     detail: dict[str, object] = {"code": str(code), "message": MESSAGES[code]}
     detail.update(extra)
-    return HTTPException(status_code=http_status, detail=detail)
+    return HTTPException(status_code=http_status, detail=detail, headers=headers)
 
 
 def not_found() -> HTTPException:

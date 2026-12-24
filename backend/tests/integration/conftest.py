@@ -148,6 +148,17 @@ def mallory(settings, service) -> Account:
 
 
 @pytest.fixture(scope="session")
+def doris(settings, service) -> Account:
+    """Ein drittes Konto, dessen Verlauf kein anderer Test fuellt.
+
+    Noetig fuer das Fragenkontingent: Es zaehlt ueber alle Notizbuecher eines
+    Nutzers. Mit alices Verlauf haenge der Zaehlerstand von der Reihenfolge der
+    Tests ab - und der Test waere je nach Lauf gruen oder rot.
+    """
+    return _make_account(settings, service)
+
+
+@pytest.fixture(scope="session")
 def api():
     from fastapi.testclient import TestClient
 

@@ -3,14 +3,17 @@
 Der Ablauf einer Frage:
 
 1. Gehoert das Notizbuch dem Nutzer? Entscheidet RLS ueber den Nutzer-Client.
-2. Gibt es ueberhaupt fertig eingelesene Quellen? Sonst eine klare Auskunft
+2. Ist das Fragenkontingent dieses Nutzers aufgebraucht? Die Pruefung steht
+   bewusst *vor* dem Einbetten der Frage - auch das Embedding ist ein
+   bezahlter Aufruf.
+3. Gibt es ueberhaupt fertig eingelesene Quellen? Sonst eine klare Auskunft
    statt einer Antwort ohne Grundlage.
-3. Frage einbetten und aehnliche Textstellen suchen - ebenfalls ueber den
+4. Frage einbetten und aehnliche Textstellen suchen - ebenfalls ueber den
    Nutzer-Client, damit RLS auch die Suche begrenzt.
-4. Kein Treffer oberhalb der Mindestaehnlichkeit: Es wird **kein Modell
+5. Kein Treffer oberhalb der Mindestaehnlichkeit: Es wird **kein Modell
    aufgerufen**. Das spart Kosten und verhindert eine erfundene Antwort.
-5. Antwort erzeugen und Belege pruefen (siehe ``app.rag.answer``).
-6. Frage, Antwort und Belege speichern - ueber den Service-Client, weil Nutzer
+6. Antwort erzeugen und Belege pruefen (siehe ``app.rag.answer``).
+7. Frage, Antwort und Belege speichern - ueber den Service-Client, weil Nutzer
    diese Tabellen nicht selbst beschreiben duerfen.
 
 Die Antwort traegt immer dieselbe Form. 'Dazu steht nichts in den Quellen' ist
@@ -22,6 +25,7 @@ ihn unterscheiden kann.
 from __future__ import annotations
 
 import logging
+from datetime import UTC, datetime, timedelta
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, status
@@ -82,7 +86,10 @@ class MessageOut(BaseModel):
 
 
 class Question(BaseModel):
-    content: str = Field(min_length=1, max_length=MAX_QUESTION_CHARS)
+    # Die Laenge wird im Handler geprueft, nicht hier: Pydantic antwortet mit
+    # seinem eigenen Fehlerformat, die Oberflaeche erwartet aber ueberall
+    # dieselbe Form mit Code und Meldung.
+    content: str = Field(min_length=1)
 
 
 def _owned_notebook(notebook_id: str, user: CurrentUserDep, settings: Settings) -> None:
@@ -116,8 +123,10 @@ def list_messages(
 
     result = (
         client.table("messages")
-        .select("id, role, content, created_at, citations(marker, source_id, "
-                "filename, page_number, rects, quote)")
+        .select(
+            "id, role, content, created_at, citations(marker, source_id, "
+            "filename, page_number, rects, quote)"
+        )
         .eq("notebook_id", notebook_id)
         .order("created_at")
         .execute()
@@ -152,7 +161,19 @@ def ask(
 
     inhalt = frage.content.strip()
     if not inhalt:
-        raise api_error(ErrorCode.QUESTION_TOO_LONG, status.HTTP_422_UNPROCESSABLE_ENTITY)
+        # Pydantic prueft die Rohlaenge, nicht den Inhalt: Ein einzelnes
+        # Leerzeichen kommt durch. "Die Frage ist zu lang" waere hier eine
+        # bemerkenswerte Diagnose.
+        raise api_error(ErrorCode.QUESTION_EMPTY, status.HTTP_422_UNPROCESSABLE_ENTITY)
+    if len(inhalt) > MAX_QUESTION_CHARS:
+        raise api_error(
+            ErrorCode.QUESTION_TOO_LONG,
+            status.HTTP_422_UNPROCESSABLE_ENTITY,
+            limit=MAX_QUESTION_CHARS,
+        )
+
+    # Vor dem Einbetten: Das Embedding ist bereits ein bezahlter Aufruf.
+    _tageslimit_pruefen(client, settings)
 
     hindernis = _quellenlage(client, notebook_id)
     if hindernis is not None:
@@ -217,16 +238,62 @@ def ask(
             code=ErrorCode.NO_VALID_CITATION,
         )
 
-    return _speichern(
-        service, notebook_id, inhalt, text=antwort.text, citations=antwort.citations
+    return _speichern(service, notebook_id, inhalt, text=antwort.text, citations=antwort.citations)
+
+
+def _tageslimit_pruefen(client, settings: Settings) -> None:
+    """Begrenzt die Fragen je Nutzer - bevor irgendein Modell aufgerufen wird.
+
+    Gezaehlt wird ueber ein gleitendes Fenster von 24 Stunden, nicht ab
+    Mitternacht. Sonst waeren um 23:59 und um 00:01 zusammen das Doppelte des
+    Limits moeglich, in zwei Minuten - genau der Fall, gegen den die Grenze
+    schuetzen soll.
+
+    Gezaehlt wird ueber den Nutzer-Client: RLS beschraenkt die Zeilen auf die
+    Notizbuecher dieses Nutzers. Ein fremder Verlauf kann das Kontingent damit
+    weder fuellen noch umgehen. Gezaehlt werden nur die Wortmeldungen der
+    Rolle ``user``; die Antworten der Anwendung verdoppelten sonst jede Frage.
+    """
+    grenze = settings.max_questions_per_day
+    if grenze <= 0:
+        return
+
+    seit = datetime.now(UTC) - timedelta(days=1)
+    ergebnis = (
+        client.table("messages")
+        .select("created_at", count="exact")
+        .eq("role", "user")
+        .gte("created_at", seit.isoformat())
+        .order("created_at")
+        .limit(1)
+        .execute()
+    )
+    gestellt = ergebnis.count or 0
+    if gestellt < grenze:
+        return
+
+    # Erst jetzt, im seltenen Fall: Wann faellt die aelteste Frage aus dem
+    # Fenster? Das ist der Zeitpunkt, ab dem wieder eine frei wird.
+    wieder_frei = 3600
+    zeilen = ergebnis.data or []
+    if zeilen:
+        aelteste = datetime.fromisoformat(zeilen[0]["created_at"])
+        rest = (aelteste + timedelta(days=1)) - datetime.now(UTC)
+        wieder_frei = max(1, int(rest.total_seconds()))
+
+    logger.warning("Fragenkontingent erschoepft: %s von %s", gestellt, grenze)
+    raise api_error(
+        ErrorCode.QUESTION_LIMIT_REACHED,
+        status.HTTP_429_TOO_MANY_REQUESTS,
+        headers={"Retry-After": str(wieder_frei)},
+        limit=grenze,
+        retry_after_seconds=wieder_frei,
     )
 
 
 def _quellenlage(client, notebook_id: str) -> ErrorCode | None:
     """Prueft, ob ueberhaupt durchsuchbare Quellen vorliegen."""
-    result = (
-        client.table("sources").select("status").eq("notebook_id", notebook_id).execute()
-    )
+    result = client.table("sources").select("status").eq("notebook_id", notebook_id).execute()
     stati = [row["status"] for row in (result.data or [])]
     if not stati:
         return ErrorCode.NO_SOURCES
@@ -318,7 +385,6 @@ def _speichern(
                 ]
             ).execute()
     except Exception:
-        logger.exception("Verlauf fuer Notebook %s konnte nicht gespeichert werden",
-                         notebook_id)
+        logger.exception("Verlauf fuer Notebook %s konnte nicht gespeichert werden", notebook_id)
 
     return ausgabe
