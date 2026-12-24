@@ -42,9 +42,7 @@ async function measureInkUnderHighlight(page: Page): Promise<InkMeasurement> {
       throw new Error('Keine Markierung im DOM');
     }
     const pageNumber = highlight.dataset['page'];
-    const canvas = document.querySelector<HTMLCanvasElement>(
-      `canvas[data-page="${pageNumber}"]`,
-    );
+    const canvas = document.querySelector<HTMLCanvasElement>(`canvas[data-page="${pageNumber}"]`);
     const context = canvas?.getContext('2d', { willReadFrequently: true });
     if (!canvas || !context) {
       throw new Error('Kein Canvas zur Markierung');
@@ -97,9 +95,7 @@ async function relativeHighlightBox(page: Page) {
   return page.evaluate(() => {
     const highlight = document.querySelector<HTMLElement>('[data-testid="markierung"]');
     const pageNumber = highlight?.dataset['page'];
-    const canvas = document.querySelector<HTMLCanvasElement>(
-      `canvas[data-page="${pageNumber}"]`,
-    );
+    const canvas = document.querySelector<HTMLCanvasElement>(`canvas[data-page="${pageNumber}"]`);
     if (!highlight || !canvas) {
       throw new Error('Markierung oder Canvas fehlt');
     }
@@ -126,13 +122,25 @@ function profileDistance(a: readonly number[], b: readonly number[]): number {
   return worst;
 }
 
-/** Zustand des ersten Canvas: Groesse und Anteil deckender Pixel. */
+/** Zustand des gerenderten Canvas: Groesse und Anteil deckender Pixel.
+ *
+ * Gemessen wird die Seite, die die Komponente selbst als gezeichnet meldet
+ * (`data-rendered-page`). Das ist strenger als eine feste Seitennummer: Die
+ * Behauptung der Komponente wird gegen die Pixel geprueft, die tatsaechlich
+ * auf dem Canvas stehen. Seit der Betrachter nur noch die gebrauchte Seite
+ * rendert (E-18), gibt es ohnehin nicht mehr zu jeder Seite ein Canvas.
+ */
 async function canvasState(page: Page): Promise<CanvasState> {
   return page.evaluate(() => {
-    const canvas = document.querySelector<HTMLCanvasElement>('canvas[data-page="1"]');
+    const viewer = document.querySelector<HTMLElement>('[data-testid="pdf-viewer"]');
+    const nummer = viewer?.dataset['renderedPage'];
+    if (!nummer || nummer === 'null') {
+      throw new Error('Die Komponente meldet keine gerenderte Seite');
+    }
+    const canvas = document.querySelector<HTMLCanvasElement>(`canvas[data-page="${nummer}"]`);
     const context = canvas?.getContext('2d', { willReadFrequently: true });
     if (!canvas || !context) {
-      throw new Error('Kein Canvas');
+      throw new Error(`Kein Canvas zur gemeldeten Seite ${nummer}`);
     }
     const { data } = context.getImageData(0, 0, canvas.width, canvas.height);
     let opaque = 0;
@@ -187,9 +195,22 @@ async function selectCitation(page: Page, id: string): Promise<void> {
   // .first(), weil ein Beleg aus mehreren Zeilen besteht und dann mehrere
   // Markierungen erzeugt. Die Bedingung bleibt dieselbe: Es wird gewartet,
   // bis mindestens eine Markierung *dieser* Fundstelle im DOM steht.
-  await expect(
-    page.locator(`[data-testid="markierung"][data-citation="${id}"]`).first(),
-  ).toBeVisible();
+  const markierung = page.locator(`[data-testid="markierung"][data-citation="${id}"]`).first();
+  await expect(markierung).toBeVisible();
+
+  // Und dann, dass die Seite darunter wirklich gezeichnet ist.
+  //
+  // Seit der Betrachter nur die gebrauchte Seite rendert (E-18), kann ein
+  // Beleg einen Seitenwechsel ausloesen. Die Markierung steht sofort im DOM,
+  // die Pixel brauchen laenger - und `data-painted` steht in diesem Moment
+  // noch vom vorherigen Durchgang auf true. Wer nur darauf wartet, misst ein
+  // leeres Canvas und bekommt null Tinte unter einer korrekt sitzenden
+  // Markierung. Dieselbe Falle wie bei der Zoomstufe (F-04), nur fuer die
+  // Seite: Es braucht die Angabe, *was* gezeichnet wurde.
+  const seite = await markierung.getAttribute('data-page');
+  const viewer = page.getByTestId('pdf-viewer');
+  await expect(viewer).toHaveAttribute('data-rendered-page', String(seite));
+  await expect(viewer).toHaveAttribute('data-painted', 'true');
 }
 
 async function setZoom(page: Page, zoom: number): Promise<void> {
@@ -197,10 +218,7 @@ async function setZoom(page: Page, zoom: number): Promise<void> {
   // Auf die tatsaechlich gezeichnete Zoomstufe warten, nicht nur auf
   // "fertig": letzteres steht direkt nach dem Klick noch vom vorherigen
   // Rendern auf true.
-  await expect(page.getByTestId('pdf-viewer')).toHaveAttribute(
-    'data-rendered-zoom',
-    String(zoom),
-  );
+  await expect(page.getByTestId('pdf-viewer')).toHaveAttribute('data-rendered-zoom', String(zoom));
   await waitUntilPainted(page);
 }
 
@@ -253,9 +271,7 @@ test.describe('Zitat-Navigation', () => {
     expect(large.w).toBeCloseTo(small.w, 2);
   });
 
-  test('gedreht und beschnitten zugleich: Markierung sitzt auf dem Text', async ({
-    page,
-  }) => {
+  test('gedreht und beschnitten zugleich: Markierung sitzt auf dem Text', async ({ page }) => {
     await openDocument(page, 'rotated_cropbox');
     await selectCitation(page, 'rotated_cropbox-s1-1');
 
@@ -277,10 +293,9 @@ test.describe('Zitat-Navigation', () => {
       await selectCitation(page, `${id}-s1-1`);
       const ink = await measureInkUnderHighlight(page);
       expect(ink.ratio).toBeGreaterThan(0.02);
-      expect(
-        ink.coverage,
-        'Die Markierung reicht ueber den zitierten Text hinaus',
-      ).toBeGreaterThan(0.9);
+      expect(ink.coverage, 'Die Markierung reicht ueber den zitierten Text hinaus').toBeGreaterThan(
+        0.9,
+      );
     });
   }
 });
@@ -300,10 +315,9 @@ test.describe('Zitat-Navigation', () => {
 test.describe('Beleg aus dem vollstaendigen Durchlauf', () => {
   async function pipelineDocument(page: Page) {
     const response = await page.request.get('/spike/spike-data.json');
-    expect(
-      response.ok(),
-      'spike-data.json fehlt - zuerst export_spike_data.py ausfuehren',
-    ).toBe(true);
+    expect(response.ok(), 'spike-data.json fehlt - zuerst export_spike_data.py ausfuehren').toBe(
+      true,
+    );
     const daten = (await response.json()) as {
       documents: ReadonlyArray<{
         id: string;
@@ -328,15 +342,12 @@ test.describe('Beleg aus dem vollstaendigen Durchlauf', () => {
 
     const ink = await measureInkUnderHighlight(page);
     expect(ink.ratio, 'Unter der Markierung ist kein Text').toBeGreaterThan(0.02);
-    expect(
-      ink.coverage,
-      'Die Markierung reicht ueber den belegten Text hinaus',
-    ).toBeGreaterThan(0.9);
+    expect(ink.coverage, 'Die Markierung reicht ueber den belegten Text hinaus').toBeGreaterThan(
+      0.9,
+    );
   });
 
-  test('die Markierung landet auf der Seite, die die API genannt hat', async ({
-    page,
-  }) => {
+  test('die Markierung landet auf der Seite, die die API genannt hat', async ({ page }) => {
     const dokument = await pipelineDocument(page);
     const beleg = dokument.citations[0];
     // Der Beleg des Fixtures liegt bewusst nicht auf Seite 1: Nur so faellt

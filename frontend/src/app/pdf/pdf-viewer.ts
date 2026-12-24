@@ -24,17 +24,18 @@ interface RenderedPage {
 }
 
 /**
- * Ein vollstaendig geladener Darstellungszustand.
+ * Ein vollstaendig bestimmter Darstellungszustand: welche Seite, welche
+ * Zoomstufe, welche Masse.
  *
- * Zoomstufe und Seitenmasse gehoeren zusammen in *einen* Wert. Haengt das
- * Zeichnen stattdessen direkt am Zoom-Eingang, laeuft es bereits los, bevor
- * die zur neuen Zoomstufe gehoerenden Seitenmasse feststehen - und meldet
- * "fertig" fuer eine Darstellung, die es nie gezeichnet hat.
+ * Die drei gehoeren in *einen* Wert. Haengt das Zeichnen stattdessen direkt an
+ * den einzelnen Eingaengen, laeuft es los, bevor die zugehoerigen Seitenmasse
+ * feststehen - und meldet "fertig" fuer eine Darstellung, die es nie
+ * gezeichnet hat.
  */
 interface Layout {
   readonly token: number;
   readonly zoom: number;
-  readonly pages: readonly RenderedPage[];
+  readonly page: RenderedPage;
 }
 
 /** Positioniertes Overlay-Rechteck in Pixeln der gerenderten Seite. */
@@ -45,6 +46,24 @@ interface Overlay {
   readonly height: number;
 }
 
+/**
+ * PDF-Betrachter, der **genau eine Seite** rendert - die gerade gebrauchte.
+ *
+ * Warum nicht alle Seiten (E-18): Ein Klick auf ein Zitat auf Seite 180 soll
+ * Seite 180 zeigen. Dafuer alle 180 Seiten davor zu zeichnen, kostet bei einem
+ * echten Dokument Sekunden und Hunderte Megabyte - fuer Seiten, die niemand
+ * ansieht. Die Anforderung lautet "vom Zitat zur Stelle springen", nicht "durch
+ * das Dokument blaettern".
+ *
+ * Die Reihenfolge ist dabei das Heikle: Beim Klick auf das Zitat existiert die
+ * Zielseite noch nicht. Erst wird sie gerendert, dann die Markierung
+ * gezeichnet. Wer das umdreht, bekommt eine Markierung ueber einem leeren
+ * Canvas - und die Komponente meldet trotzdem "fertig" (F-03).
+ *
+ * Deshalb sagt ``data-rendered-page``, *welche* Seite tatsaechlich gezeichnet
+ * wurde, und nicht nur, dass irgendetwas fertig ist. Dieselbe Lehre wie bei
+ * der Zoomstufe (F-04).
+ */
 @Component({
   selector: 'app-pdf-viewer',
   templateUrl: './pdf-viewer.html',
@@ -61,26 +80,29 @@ export class PdfViewer {
 
   protected readonly status = signal<'leer' | 'laedt' | 'bereit' | 'fehler'>('leer');
   protected readonly errorMessage = signal<string | null>(null);
+  protected readonly pageCount = signal(0);
 
-  /** Zoomstufe, mit der die sichtbaren Pixel tatsaechlich gezeichnet wurden.
-   *
-   * Ein blosses "fertig"-Flag reicht nicht: nach einem Zoomwechsel steht es
-   * noch vom vorherigen Durchlauf auf true, bevor das neue Zeichnen beginnt.
-   */
+  /** Die Seite, die angezeigt werden soll. */
+  private readonly wunschSeite = signal(1);
+  protected readonly currentPage = computed(() => this.wunschSeite());
+
+  /** Was tatsaechlich auf dem Canvas steht - nicht, was angefordert wurde. */
   protected readonly renderedZoom = signal<number | null>(null);
+  protected readonly renderedPage = signal<number | null>(null);
   protected readonly painted = signal(false);
 
   private readonly layout = signal<Layout | null>(null);
-  protected readonly pages = computed<readonly RenderedPage[]>(
-    () => this.layout()?.pages ?? [],
-  );
+  protected readonly page = computed<RenderedPage | null>(() => this.layout()?.page ?? null);
+
+  protected readonly kannZurueck = computed(() => this.wunschSeite() > 1);
+  protected readonly kannVor = computed(() => this.wunschSeite() < this.pageCount());
 
   private readonly container = viewChild<ElementRef<HTMLElement>>('container');
 
-  /** Canvas-Elemente als Signal-Query.
+  /** Canvas als Signal-Query.
    *
-   * Nicht querySelector: die Query aktualisiert sich erst, wenn die Elemente
-   * wirklich im DOM stehen. Ein Aufruf direkt nach dem Setzen der Seitenmasse
+   * Nicht querySelector: Die Query aktualisiert sich erst, wenn das Element
+   * wirklich im DOM steht. Ein Aufruf direkt nach dem Setzen der Seitenmasse
    * laeuft vor dem Rendern des Templates - dann findet man nichts und zeichnet
    * stillschweigend nicht.
    */
@@ -90,48 +112,74 @@ export class PdfViewer {
   // Aufgeraeumt wird ueber den Loading-Task: PDFDocumentProxy kennt kein
   // destroy(), nur cleanup().
   private loadingTask: PDFDocumentLoadingTask | null = null;
+  private readonly geladen = signal<PDFDocumentProxy | null>(null);
   private renderToken = 0;
-  private activeRenders: RenderTask[] = [];
+  private activeRender: RenderTask | null = null;
 
   constructor() {
-    // Dokument laden und Seitenmasse zur aktuellen Zoomstufe bestimmen.
+    // 1. Dokument laden.
     effect(() => {
       const src = this.src();
-      const zoom = this.zoom();
-      void this.load(src, zoom);
+      void this.load(src);
     });
 
-    // Zeichnen, sobald zu jedem Seitenmass ein Canvas im DOM steht.
+    // 2. Eine Fundstelle bestimmt die Seite. Das ist der eigentliche Zweck:
+    //    Klick auf das Zitat, und der Betrachter springt dorthin.
+    effect(() => {
+      const citation = this.citation();
+      if (citation) {
+        this.wunschSeite.set(citation.page);
+      }
+    });
+
+    // 3. Masse der gewuenschten Seite bestimmen.
+    effect(() => {
+      const document = this.geladen();
+      const nummer = this.wunschSeite();
+      const zoom = this.zoom();
+      if (document) {
+        void this.messen(document, nummer, zoom);
+      }
+    });
+
+    // 4. Zeichnen, sobald das Canvas zur Seite im DOM steht.
     effect(() => {
       const layout = this.layout();
       const canvases = this.canvases();
-      if (!layout || layout.pages.length === 0) {
+      if (!layout || canvases.length !== 1) {
         return;
       }
-      if (canvases.length !== layout.pages.length) {
-        return;
-      }
-      void this.paint(layout, canvases);
+      void this.paint(layout, canvases[0]);
     });
 
-    // Nach dem Zeichnen zur aktiven Fundstelle scrollen.
+    // 5. Nach dem Zeichnen die Markierung ins Bild holen. Erst jetzt - vorher
+    //    gibt es sie nicht.
     effect(() => {
+      const fertig = this.painted();
       const citation = this.citation();
-      if (this.painted() && citation) {
-        queueMicrotask(() => this.scrollToPage(citation.page));
+      if (fertig && citation && this.renderedPage() === citation.page) {
+        queueMicrotask(() => this.scrollToHighlight());
       }
     });
   }
 
-  /** Overlay-Rechtecke fuer eine Seite, in Pixeln der gerenderten Seite.
+  protected blaettern(schritt: number): void {
+    const ziel = this.wunschSeite() + schritt;
+    if (ziel >= 1 && ziel <= this.pageCount()) {
+      this.wunschSeite.set(ziel);
+    }
+  }
+
+  /** Overlay-Rechtecke, in Pixeln der gerenderten Seite.
    *
    * Hier passiert die gesamte Koordinatenarbeit des Frontends: Multiplikation
    * der normalisierten Werte mit der gerenderten Seitengroesse. Kein Y-Flip,
    * keine Viewport-Umrechnung, kein Sonderfall je Zoomstufe.
    */
-  protected overlaysFor(page: RenderedPage): readonly Overlay[] {
+  protected overlays(): readonly Overlay[] {
     const citation = this.citation();
-    if (!citation || citation.page !== page.number) {
+    const page = this.page();
+    if (!citation || !page || citation.page !== page.number) {
       return [];
     }
     return citation.rects.map((rect: CitationRect) => ({
@@ -142,11 +190,14 @@ export class PdfViewer {
     }));
   }
 
-  private async load(src: string, zoom: number): Promise<void> {
+  private async load(src: string): Promise<void> {
     const token = ++this.renderToken;
     this.status.set('laedt');
     this.painted.set(false);
     this.renderedZoom.set(null);
+    this.renderedPage.set(null);
+    this.layout.set(null);
+    this.geladen.set(null);
     this.errorMessage.set(null);
 
     try {
@@ -163,19 +214,11 @@ export class PdfViewer {
       }
       this.loadingTask = task;
       this.document = document;
-
-      const pages: RenderedPage[] = [];
-      for (let number = 1; number <= document.numPages; number++) {
-        const page = await document.getPage(number);
-        // getViewport beruecksichtigt /Rotate und die CropBox: die Masse
-        // entsprechen genau der Basis, gegen die das Backend normalisiert hat.
-        const viewport = page.getViewport({ scale: zoom });
-        pages.push({ number, width: viewport.width, height: viewport.height });
-      }
-      if (token !== this.renderToken) {
-        return;
-      }
-      this.layout.set({ token, zoom, pages });
+      this.pageCount.set(document.numPages);
+      // Eine Fundstelle, die schon anliegt, bestimmt die Startseite. Sonst
+      // beginnt der Betrachter vorn.
+      this.wunschSeite.set(this.citation()?.page ?? 1);
+      this.geladen.set(document);
       this.status.set('bereit');
     } catch {
       if (token === this.renderToken) {
@@ -185,62 +228,88 @@ export class PdfViewer {
     }
   }
 
-  private async paint(
-    layout: Layout,
-    canvases: readonly ElementRef<HTMLCanvasElement>[],
-  ): Promise<void> {
+  private async messen(document: PDFDocumentProxy, nummer: number, zoom: number): Promise<void> {
+    const sicher = Math.min(Math.max(nummer, 1), document.numPages);
+    this.painted.set(false);
+    try {
+      const page = await document.getPage(sicher);
+      // getViewport beruecksichtigt /Rotate und die CropBox: die Masse
+      // entsprechen genau der Basis, gegen die das Backend normalisiert hat.
+      const viewport = page.getViewport({ scale: zoom });
+      this.layout.set({
+        token: this.renderToken,
+        zoom,
+        page: { number: sicher, width: viewport.width, height: viewport.height },
+      });
+    } catch {
+      this.status.set('fehler');
+      this.errorMessage.set('Die Seite konnte nicht geladen werden.');
+    }
+  }
+
+  private async paint(layout: Layout, reference: ElementRef<HTMLCanvasElement>): Promise<void> {
     const document = this.document;
     if (!document || layout.token !== this.renderToken) {
       return;
     }
 
-    // Laufende Zeichenvorgaenge zuerst abbrechen. Ohne das bricht sie erst das
-    // Neusetzen von canvas.width ab - und deren Promise schlaegt dann als
+    // Bewusst *ohne* Abgleich gegen canvas.dataset['page']: Beim Seitenwechsel
+    // verwendet Angular dasselbe Canvas-Element weiter und aendert nur das
+    // Attribut. Die viewChildren-Query liefert dann keinen neuen Wert, dieser
+    // Effekt liefe kein zweites Mal - und wer hier auf ein "passendes" Canvas
+    // wartet, wartet fuer immer. Genau so blieb der Betrachter beim Sprung von
+    // Seite 180 auf Seite 42 stehen.
+    //
+    // Das Canvas ist nur die Flaeche. Welche Seite darauf landet, entscheidet
+    // layout.page.number, und ob das Ergebnis noch gilt, der Token.
+    const canvas = reference.nativeElement;
+
+    // Laufenden Zeichenvorgang zuerst abbrechen. Ohne das bricht ihn erst das
+    // Neusetzen von canvas.width ab - und dessen Promise schlaegt dann als
     // unbehandelte Rejection auf.
-    for (const task of this.activeRenders) {
-      task.cancel();
+    this.activeRender?.cancel();
+    this.activeRender = null;
+
+    const context = canvas.getContext('2d');
+    if (!context) {
+      return;
     }
-    this.activeRenders = [];
 
-    for (const reference of canvases) {
-      if (layout.token !== this.renderToken) {
-        return;
-      }
-      const canvas = reference.nativeElement;
-      const number = Number(canvas.dataset['page']);
-      const context = canvas.getContext('2d');
-      if (!Number.isFinite(number) || !context) {
-        continue;
-      }
-      const page = await document.getPage(number);
-      const viewport = page.getViewport({ scale: layout.zoom });
-      canvas.width = Math.floor(viewport.width);
-      canvas.height = Math.floor(viewport.height);
+    const page = await document.getPage(layout.page.number);
+    if (layout.token !== this.renderToken) {
+      return;
+    }
+    const viewport = page.getViewport({ scale: layout.zoom });
+    canvas.width = Math.floor(viewport.width);
+    canvas.height = Math.floor(viewport.height);
 
-      const task = page.render({ canvas, canvasContext: context, viewport });
-      this.activeRenders.push(task);
-      try {
-        await task.promise;
-      } catch (error) {
-        // Ein abgebrochener Vorgang ist kein Fehler, sondern der Normalfall
-        // bei schnellen Zoom- oder Dokumentwechseln.
-        if ((error as { name?: string })?.name !== 'RenderingCancelledException') {
-          throw error;
-        }
-        return;
-      } finally {
-        this.activeRenders = this.activeRenders.filter((t) => t !== task);
+    const task = page.render({ canvas, canvasContext: context, viewport });
+    this.activeRender = task;
+    try {
+      await task.promise;
+    } catch (error) {
+      // Ein abgebrochener Vorgang ist kein Fehler, sondern der Normalfall bei
+      // schnellen Seiten- oder Zoomwechseln.
+      if ((error as { name?: string })?.name !== 'RenderingCancelledException') {
+        throw error;
+      }
+      return;
+    } finally {
+      if (this.activeRender === task) {
+        this.activeRender = null;
       }
     }
+
     if (layout.token === this.renderToken) {
       this.renderedZoom.set(layout.zoom);
+      this.renderedPage.set(layout.page.number);
       this.painted.set(true);
     }
   }
 
-  private scrollToPage(number: number): void {
+  private scrollToHighlight(): void {
     const host = this.container()?.nativeElement;
-    const target = host?.querySelector<HTMLElement>(`[data-page-wrapper="${number}"]`);
-    target?.scrollIntoView({ block: 'center', behavior: 'auto' });
+    const ziel = host?.querySelector<HTMLElement>('[data-testid="markierung"]');
+    ziel?.scrollIntoView({ block: 'center', behavior: 'auto' });
   }
 }

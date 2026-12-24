@@ -60,6 +60,20 @@ def _absatz(thema: str, anzahl: int, versatz: int = 0) -> list[str]:
     return [muster[(i + versatz) % len(muster)] for i in range(anzahl)]
 
 
+# Fuer E-18: bedarfsweises Rendern.
+#
+# 200 Seiten, die gesuchte Stelle auf Seite 180. Die Zahl ist nicht beliebig -
+# sie ist der Fall, den der Auftraggeber beschrieben hat. Ein Betrachter, der
+# alle Seiten zeichnet, muesste dafuer 179 Seiten rendern, die niemand ansieht.
+#
+# "Notfallkennung" kommt im gesamten Dokument genau einmal vor. Jede Seite
+# traegt ihre Nummer im Fuelltext, damit die Suche Seiten nicht verwechselt.
+GROSS_SEITEN = 200
+GROSS_FACT = "Die Notfallkennung des Reaktorblocks lautet sieben-vier-zwei."
+GROSS_FACT_PAGE = 180
+GROSS_QUESTION = "Wie lautet die Notfallkennung?"
+
+
 RAG_PAGES = [
     [
         "Abschnitt eins behandelt den Lieferumfang.",
@@ -129,6 +143,24 @@ def build_rag(path: Path) -> None:
     c = canvas.Canvas(str(path), pagesize=A4)
     for lines in RAG_PAGES:
         _page(c, lines, leading=20, size=10)
+    c.save()
+
+
+def build_gross(path: Path) -> None:
+    """200 Seiten mit der gesuchten Stelle auf Seite 180 (E-18).
+
+    Jede Seite ist dicht genug beschrieben, dass sie in mehrere Chunks
+    zerfaellt. Sonst waere die Markierung automatisch seitenfuellend und der
+    Test koennte nicht unterscheiden, ob die *Stelle* getroffen wurde.
+    """
+    c = canvas.Canvas(str(path), pagesize=A4)
+    for nummer in range(1, GROSS_SEITEN + 1):
+        thema = f"Anhang {nummer}"
+        zeilen = [f"{thema} der Betriebsanleitung.", *_absatz(thema, 8)]
+        if nummer == GROSS_FACT_PAGE:
+            zeilen.append(GROSS_FACT)
+        zeilen.extend(_absatz(thema, 8, versatz=3))
+        _page(c, zeilen, leading=20, size=10)
     c.save()
 
 
@@ -222,6 +254,7 @@ def main() -> None:
     build_duplicate(HERE / "duplicate.pdf")
     build_multipage(HERE / "multipage.pdf")
     build_rag(HERE / "rag.pdf")
+    build_gross(HERE / "gross.pdf")
     for angle in (90, 180, 270):
         build_rotated(simple, HERE / f"rotated_{angle}.pdf", angle)
     build_cropbox(simple, HERE / "cropbox.pdf")
