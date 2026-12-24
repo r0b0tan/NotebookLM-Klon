@@ -8,10 +8,23 @@ Der Zitatvertrag ist das Herzstueck dieses Moduls:
 * Welche Datei, welche Seite und wohin die Markierung gehoert, setzt
   anschliessend dieses Modul aus den Datenbankzeilen zusammen - nie das Modell.
 
-Damit kann eine erfundene Quellenangabe gar nicht erst entstehen. Nennt das
-Modell eine Ziffer, die es nicht bekommen hat, wird sie verworfen. Bleibt dann
-kein Beleg uebrig, sagt die Anwendung das, statt eine unbelegte Antwort
-auszugeben.
+Was das zusichert: Jede Markierung in der Oberflaeche zeigt auf eine
+Textstelle, die dem Modell *bei dieser Frage* vorlag. Nennt es eine Ziffer, die
+es nicht bekommen hat, wird sie verworfen; bleibt dann kein Beleg uebrig, sagt
+die Anwendung das, statt eine unbelegte Antwort auszugeben.
+
+Was es nicht zusichert: dass die belegte Textstelle die Aussage auch traegt.
+Das Modell kann ``[1]`` unter einen Satz setzen, der so nicht in ``[1]`` steht.
+Gegen diesen Fall hilft nur, dass der Beleg anklickbar ist und die Markierung
+genau dorthin fuehrt - der Mensch sieht die Stelle im Original.
+
+Deshalb duerfen alte Belegziffern nicht in den Prompt zurueckwandern. ``[2]``
+aus der vorigen Antwort meint im naechsten Durchgang eine andere Textstelle,
+weil die Nummerierung je Frage neu vergeben wird. Uebernimmt das Modell die
+Ziffer, entsteht eine formal gueltige Markierung an der falschen Stelle - der
+unangenehmste Fehler, den dieses System machen kann, weil er sich wie ein
+Beleg anfuehlt. ``ohne_belegmarker`` entfernt sie darum aus allem, was aus
+frueheren Durchgaengen oder aus der Nutzereingabe in den Prompt geht.
 
 Prompt-Injection: Der Dokumentinhalt ist fremder Text. Er steht in einem klar
 abgegrenzten Block, und die Systemnachricht sagt ausdruecklich, dass darin
@@ -87,23 +100,50 @@ class Answer:
     citations: tuple[Citation, ...]
 
 
+def ohne_belegmarker(text: str) -> str:
+    """Entfernt Belegziffern aus Text, der in den Prompt zurueckgeht.
+
+    Die Nummerierung gilt immer nur fuer *einen* Durchgang: ``[2]`` ist die
+    zweite Textstelle, die zu dieser Frage gefunden wurde. Im naechsten
+    Durchgang wird neu nummeriert und ``[2]`` ist eine andere Stelle.
+
+    Steht die alte Ziffer noch im Verlauf, liegt es nahe, dass das Modell sie
+    uebernimmt - der Bezug ist im Gespraech ja derselbe. Die Anwendung loest
+    sie dann gegen die *neue* Liste auf und markiert sauber die falsche Stelle.
+    Dass die Ziffer formal gueltig ist, macht es schlimmer, nicht besser: Der
+    Zitatvertrag faengt sie nicht ab.
+
+    Gilt fuer beide Rollen. Eine Ziffer in der Nutzereingabe ist derselbe
+    stehengebliebene Verweis - nur von Hand eingetippt.
+    """
+    bereinigt = MARKER.sub("", text)
+    bereinigt = re.sub(r"[ \t]{2,}", " ", bereinigt)
+    bereinigt = re.sub(r"\s+([.,;:!?])", r"\1", bereinigt)
+    return bereinigt.strip()
+
+
 def build_messages(
     question: str,
     chunks: tuple[RetrievedChunk, ...],
     history: tuple[tuple[str, str], ...] = (),
 ) -> list[BaseMessage]:
     """Baut den Prompt. ``history`` ist eine Folge von (Rolle, Inhalt)."""
-    bloecke = "\n\n".join(
-        f"[{i}] {c.content.strip()}" for i, c in enumerate(chunks, start=1)
-    )
+    bloecke = "\n\n".join(f"[{i}] {c.content.strip()}" for i, c in enumerate(chunks, start=1))
 
     messages: list[BaseMessage] = [SystemMessage(content=SYSTEM_PROMPT)]
     for rolle, inhalt in history:
+        sauber = ohne_belegmarker(inhalt)
+        if not sauber:
+            # Eine Wortmeldung, die nur aus Belegziffern bestand, traegt nichts
+            # mehr bei und wuerde als leere Nachricht in den Prompt gehen.
+            continue
         messages.append(
-            HumanMessage(content=inhalt) if rolle == "user" else AIMessage(content=inhalt)
+            HumanMessage(content=sauber) if rolle == "user" else AIMessage(content=sauber)
         )
     messages.append(
-        HumanMessage(content=CONTEXT_HEADER.format(bloecke=bloecke, frage=question.strip()))
+        HumanMessage(
+            content=CONTEXT_HEADER.format(bloecke=bloecke, frage=ohne_belegmarker(question))
+        )
     )
     return messages
 
@@ -151,8 +191,9 @@ def answer_from_chunks(
     """Fragt das Modell und setzt die geprueften Belege zusammen.
 
     Die Zuordnung Ziffer -> Chunk laeuft ueber die Position in ``chunks``, also
-    ueber genau die Liste, die in den Prompt gegangen ist. Es gibt keinen Weg,
-    auf einen anderen Chunk zu zeigen.
+    ueber genau die Liste, die in diesem Durchgang in den Prompt gegangen ist.
+    Eine Ziffer kann damit nur auf eine Textstelle zeigen, die das Modell auch
+    gesehen hat - nicht aber beweisen, dass diese Stelle die Aussage traegt.
     """
     messages = build_messages(question, chunks, history)
     antwort = model.invoke(messages)

@@ -8,6 +8,8 @@ uebergebenen Chunks stammen.
 
 from __future__ import annotations
 
+import re
+
 import pytest
 from langchain_core.messages import AIMessage
 
@@ -74,10 +76,10 @@ def test_gueltige_ziffern_bleiben(roh, erwartet_text, erwartet_marker):
 @pytest.mark.parametrize(
     "roh",
     [
-        "Steht so im Vertrag [9].",       # gab es nie
-        "Steht so im Vertrag [0].",       # Zaehlung beginnt bei 1
+        "Steht so im Vertrag [9].",  # gab es nie
+        "Steht so im Vertrag [0].",  # Zaehlung beginnt bei 1
         "Steht so im Vertrag [99].",
-        "Steht so im Vertrag [3].",       # eine mehr als uebergeben
+        "Steht so im Vertrag [3].",  # eine mehr als uebergeben
     ],
 )
 def test_erfundene_ziffern_verschwinden(roh):
@@ -119,9 +121,7 @@ def test_klammern_ohne_ziffern_bleiben_unangetastet():
 def test_beleg_stammt_vollstaendig_aus_der_datenbank():
     """Datei, Seite und Markierung duerfen nicht aus der Modellantwort kommen."""
     chunks = (chunk(1, "Erste Stelle", seite=4), chunk(2, "Zweite Stelle", seite=7))
-    modell = StarresModell(
-        "Die Antwort steht in datei-99.pdf auf Seite 123 [2]."
-    )
+    modell = StarresModell("Die Antwort steht in datei-99.pdf auf Seite 123 [2].")
 
     antwort = answer_from_chunks(model=modell, question="Frage?", chunks=chunks)
 
@@ -130,10 +130,10 @@ def test_beleg_stammt_vollstaendig_aus_der_datenbank():
     beleg = antwort.citations[0]
     assert beleg.marker == 2
     assert beleg.chunk_id == "chunk-2"
-    assert beleg.filename == "datei-2.pdf"   # nicht datei-99.pdf
-    assert beleg.page_number == 7            # nicht 123
+    assert beleg.filename == "datei-2.pdf"  # nicht datei-99.pdf
+    assert beleg.page_number == 7  # nicht 123
     assert beleg.rects == chunks[1].rects
-    assert beleg.quote == "Zweite Stelle"    # Wortlaut aus der Datenbank
+    assert beleg.quote == "Zweite Stelle"  # Wortlaut aus der Datenbank
 
 
 def test_zitat_zeigt_auf_den_chunk_der_ziffer():
@@ -197,3 +197,137 @@ def test_verlauf_landet_vor_der_aktuellen_frage():
     rollen = [m.type for m in messages]
     assert rollen == ["system", "human", "ai", "human"]
     assert "Und die Haftung?" in str(messages[-1].content)
+
+
+# --- Belege aus dem Verlauf ------------------------------------------------
+
+
+class UebernimmtAlteZiffer:
+    """Antwortet mit der Belegziffer, die schon im Verlauf steht.
+
+    Das ist kein boshaftes Double, sondern das naheliegende Verhalten: Im
+    Gespraech geht es um dieselbe Sache, also liegt es nahe, denselben Beleg
+    noch einmal zu nennen. Ein echtes Modell tut das.
+    """
+
+    ERSTE_ANTWORT = "Die Wartung erfolgt alle zwoelf Monate [2]."
+
+    def __init__(self) -> None:
+        self.gesehen: list = []
+
+    def invoke(self, messages):
+        self.gesehen = messages
+        frueher = [m for m in messages if isinstance(m, AIMessage)]
+        if not frueher:
+            return AIMessage(content=self.ERSTE_ANTWORT)
+
+        # Eine Folgefrage. Steht im Verlauf noch eine Ziffer, wird sie
+        # uebernommen - sonst bleibt die Antwort unbelegt.
+        treffer = re.search(r"\[(\d+)\]", "".join(str(m.content) for m in frueher))
+        if treffer:
+            return AIMessage(content=f"Wie erwaehnt [{treffer.group(1)}].")
+        return AIMessage(content="Dazu steht nichts Belegtes in den Textstellen.")
+
+
+class TestBelegeAusDemVerlauf:
+    """Alte Belegziffern duerfen nicht in den naechsten Durchgang wandern.
+
+    Die Nummerierung wird je Frage neu vergeben. Uebernimmt das Modell ``[2]``
+    aus der vorigen Antwort, loest die Anwendung die Ziffer gegen die *neue*
+    Trefferliste auf - und markiert sauber die falsche Stelle. Der Zitatvertrag
+    greift hier nicht: Die Ziffer ist formal gueltig.
+    """
+
+    def test_belegziffern_verlassen_den_verlauf(self):
+        verlauf = (
+            ("user", "Wie oft wird das Druckventil gewartet?"),
+            ("assistant", "Alle zwoelf Monate [2]."),
+        )
+        messages = build_messages(
+            "Und was kostet der Austausch?", (chunk(1), chunk(2), chunk(3)), verlauf
+        )
+
+        frueher = [m.content for m in messages[1:-1]]
+        assert frueher == [
+            "Wie oft wird das Druckventil gewartet?",
+            "Alle zwoelf Monate.",
+        ]
+
+    def test_auch_eingetippte_ziffern_verlassen_die_frage(self):
+        """Derselbe stehengebliebene Verweis, nur von Hand eingegeben."""
+        messages = build_messages("Was steht in [2] noch dazu?", (chunk(1), chunk(2)))
+        assert "Frage: Was steht in noch dazu?" in messages[-1].content
+
+    def test_die_uebergebenen_textstellen_behalten_ihre_ziffern(self):
+        """Abgrenzung nach oben: Bereinigt wird der Verlauf, nicht der Block.
+
+        Ohne die Ziffern vor den Textstellen koennte das Modell ueberhaupt
+        nicht belegen.
+        """
+        messages = build_messages("Frage", (chunk(1, "Erster"), chunk(2, "Zweiter")))
+        inhalt = messages[-1].content
+        assert "[1] Erster" in inhalt
+        assert "[2] Zweiter" in inhalt
+
+    def test_eine_wortmeldung_nur_aus_ziffern_faellt_weg(self):
+        messages = build_messages("Frage", (chunk(1), chunk(2)), (("assistant", "[1][2]"),))
+        # Systemnachricht und aktuelle Frage - keine leere Nachricht dazwischen.
+        assert len(messages) == 2
+
+    def test_zwei_durchgaenge_eine_ziffer_zwei_bedeutungen(self):
+        """Der vollstaendige Fall, zwei Durchgaenge am Stueck."""
+        model = UebernimmtAlteZiffer()
+
+        # Durchgang 1: [2] ist das Wartungsintervall des Druckventils.
+        erste_treffer = (
+            chunk(1, "Deckblatt"),
+            chunk(2, "Die Wartung des Druckventils erfolgt alle zwoelf Monate."),
+            chunk(3, "Anhang"),
+        )
+        erste = answer_from_chunks(
+            model=model, question="Wie oft wird gewartet?", chunks=erste_treffer
+        )
+        assert [z.chunk_id for z in erste.citations] == ["chunk-2"]
+        assert "[2]" in erste.text
+
+        # Durchgang 2: Die Suche liefert andere Stellen. Dieselbe Ziffer [2]
+        # zeigt jetzt auf den Preis der *Steuerplatine* - anderes Bauteil,
+        # anderer Preis.
+        zweite_treffer = (
+            chunk(7, "Der Austausch des Druckventils kostet 480 Euro."),
+            chunk(8, "Der Austausch der Steuerplatine kostet 1250 Euro."),
+        )
+        zweite = answer_from_chunks(
+            model=model,
+            question="Und was kostet der Austausch?",
+            chunks=zweite_treffer,
+            history=(("user", "Wie oft wird gewartet?"), ("assistant", erste.text)),
+        )
+
+        # Ohne die Bereinigung stuende hier ein Beleg auf die Steuerplatine:
+        # formal gueltig, sauber markiert, falsches Bauteil. Das Double findet
+        # keine Ziffer mehr zum Uebernehmen und belegt deshalb gar nicht - die
+        # Anwendung meldet dann "kein gueltiger Beleg".
+        assert "chunk-8" not in [z.chunk_id for z in zweite.citations]
+        assert zweite.citations == ()
+
+    def test_ohne_bereinigung_zeigt_der_beleg_auf_das_falsche_bauteil(self):
+        """Die Gegenprobe - was ohne die Bereinigung passiert waere.
+
+        Belegt, dass der vorige Test nicht aus einem anderen Grund gruen ist:
+        Reicht man den Verlauf ungefiltert durch, entsteht genau der Beleg auf
+        die Steuerplatine.
+        """
+        model = UebernimmtAlteZiffer()
+        zweite_treffer = (
+            chunk(7, "Der Austausch des Druckventils kostet 480 Euro."),
+            chunk(8, "Der Austausch der Steuerplatine kostet 1250 Euro."),
+        )
+        antwort = model.invoke(
+            [
+                AIMessage(content="Die Wartung erfolgt alle zwoelf Monate [2]."),
+            ]
+        )
+        text, marker = extract_markers(str(antwort.content), len(zweite_treffer))
+        assert marker == (2,)
+        assert zweite_treffer[1].id == "chunk-8"
