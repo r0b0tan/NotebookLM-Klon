@@ -19,8 +19,7 @@ import pytest
 
 REQUIRED = ("SUPABASE_URL", "SUPABASE_ANON_KEY", "SUPABASE_SERVICE_ROLE_KEY")
 FIXTURE_PDF = Path(__file__).parents[1] / "fixtures" / "simple.pdf"
-
-pytestmark = pytest.mark.integration
+INTEGRATIONSVERZEICHNIS = Path(__file__).parent
 
 
 @dataclass(frozen=True, slots=True)
@@ -32,6 +31,19 @@ class Account:
 
 
 def pytest_collection_modifyitems(config, items):  # noqa: ARG001
+    """Ueberspringt die Tests *dieses Verzeichnisses*, wenn die Instanz fehlt.
+
+    `items` ist die Item-Liste der **gesamten** Session, nicht die dieses
+    Verzeichnisses -- der Hook wird nur hier definiert, gefragt wird er fuer
+    alles. Ohne die Pfadpruefung bekaeme jeder Test im Repository den
+    Skip-Marker, auch Extraktion und Chunking, die Supabase nie anfassen. Das
+    Ergebnis waere ein Lauf, der nichts ausfuehrt und Exit-Code 0 meldet.
+    Geprueft wird das in `tests/test_testumgebung.py`.
+
+    Abgegrenzt wird ueber den Pfad und nicht ueber den `integration`-Marker:
+    Der Marker haengt daran, dass jedes Modul ihn selbst setzt. Der Pfad sagt,
+    was gemeint ist -- alles in diesem Verzeichnis braucht die lokale Instanz.
+    """
     missing = [name for name in REQUIRED if not os.environ.get(name)]
     if not missing:
         return
@@ -39,7 +51,8 @@ def pytest_collection_modifyitems(config, items):  # noqa: ARG001
         reason=f"Lokale Supabase-Konfiguration fehlt: {', '.join(missing)}"
     )
     for item in items:
-        item.add_marker(skip)
+        if INTEGRATIONSVERZEICHNIS in item.path.parents:
+            item.add_marker(skip)
 
 
 @pytest.fixture(scope="session", autouse=True)

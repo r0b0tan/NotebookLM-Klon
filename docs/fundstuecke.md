@@ -694,6 +694,64 @@ Symptome, die nichts miteinander zu tun zu haben schienen, eine Ursache.
 
 ---
 
+## F-20 — Eine Testsuite, die 185 Tests meldete und keinen einzigen ausführte
+
+**Symptom:** Keines, und das ist wieder der Punkt. `pytest -m "not integration"`
+meldete `185 skipped` und Exit-Code 0. Wer nur auf den Rückgabewert schaut —
+ein Skript, ein Hook, eine CI — sieht einen erfolgreichen Lauf.
+
+**Der Fund:** `pytest_collection_modifyitems` in
+`backend/tests/integration/conftest.py` hängte den Skip-Marker an **alle**
+Items der Session. Der Hook wird zwar nur in diesem Verzeichnis *definiert*,
+aber für den gesamten Lauf *gefragt*, und `items` ist die Liste aller
+gesammelten Tests, nicht die des eigenen Verzeichnisses. Fehlte eine der drei
+`SUPABASE_*`-Variablen in der Umgebung, bekam damit jeder Test im Repository
+den Marker — auch `test_extract.py` und `test_chunking.py`, die Supabase nie
+anfassen. Nachgemessen: Einzeln aufgerufen laufen dieselben Tests ohne jede
+Supabase- oder OpenAI-Variable grün durch. Die Abhängigkeit war reiner
+Kollateralschaden.
+
+Aufgefallen ist es nicht im Testlauf, sondern beim Durchsehen der
+Projektkonfiguration für einen Pre-Commit-Hook: Die Regel „bestehende Tests als
+Baseline ausführen" ist wertlos, solange die Baseline auch dann grün meldet,
+wenn sie leer ist.
+
+**Zweiter Fund im selben Code:** `pytestmark = pytest.mark.integration` stand in
+der conftest.py — und hat dort **keine Wirkung**. Empirisch geprüft in einem
+Wegwerf-Projekt: Der Test wurde unter `-m "not foo"` trotzdem gesammelt. Die
+Abgrenzung funktioniert nur deshalb, weil alle sechs Integrationsmodule den
+Marker zusätzlich selbst setzen. Die Zeile ist entfernt; sie sah aus wie eine
+Regel und war keine.
+
+**Korrektur:** Der Hook grenzt über den Pfad ab, nicht über den Marker. Der
+Marker hängt daran, dass jedes Modul ihn selbst setzt; der Pfad sagt, was
+gemeint ist — alles in diesem Verzeichnis braucht die lokale Instanz.
+
+**Warum der Regressionstest einen eigenen Aufruf braucht.** Der erste Entwurf
+hätte nichts getaugt: Ein Wächter, der in `tests/` liegt, bekommt in leerer
+Umgebung denselben Skip-Marker wie alles andere und schweigt genau in dem
+Zustand, den er melden soll. Gefunden hat das Christoph, nicht ich.
+`backend/tests/test_testumgebung.py` wird deshalb mit einem eigenen
+pytest-Aufruf geprüft — dann wird die Conftest des Integrationsverzeichnisses
+gar nicht erst geladen — und startet seinerseits einen Unterprozess über den
+*gesamten* Baum mit bereinigter Umgebung. Gelesen wird das Ergebnis als
+JUnit-XML, nicht aus der Textausgabe, und geprüft wird der Ausgang der Fälle,
+nicht ihre Anzahl: Die Zahl der Tests änderte sich schon während dieses
+Arbeitspakets von 185 auf 188.
+
+**Konsequenz für die CI:** Der Unit-Job läuft **ohne** jede
+Supabase-Konfiguration. Das ist kein Nebeneffekt, sondern der eigentliche
+Regressionsschutz — und zusätzlich bricht der Job ab, wenn null Tests
+ausgeführt wurden. Ein Exit-Code allein ist als Erfolgskriterium zu wenig.
+
+**Lehre:** „Grün" ist keine Aussage, solange nicht feststeht, wie viele Tests
+*gelaufen* sind. Ein übersprungener Test ist kein bestandener Test, und ein
+Werkzeug, das beides mit demselben Exit-Code quittiert, braucht eine zweite
+Frage. Dieselbe Klasse wie F-09 und F-15: Die Testmechanik ist Produktionscode
+für die Aussagekraft der Tests.
+
+---
+
 ## Kleinkram aus Versionsunterschieden
 
 Keine Denkfehler, aber Zeitfresser — festgehalten, damit sie es nicht zweimal
