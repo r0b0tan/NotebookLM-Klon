@@ -11,6 +11,15 @@ Stand: 2026-12-22 · Status: **Entwurf, wartet auf Freigabe** · Noch keine Impl
 >   zoneless ist Default.
 > - **Vektorsuche:** zunächst exakte Suche statt HNSW, siehe E-16 im
 >   [Entscheidungs-Logbuch](entscheidungen-christoph.md).
+> - **Service-Role-Regel:** Die Fassung in Abschnitt 7 („nur im Ingestion-Pfad,
+>   niemals in einem Request-Handler, der Nutzerdaten liest") war zu eng
+>   formuliert und trifft den Punkt nicht. Massgeblich ist die Regel in
+>   [ADR 0002](adr/0002-autorisierung-zwei-schichten.md): Der Service-Client ist
+>   für **Schreibvorgänge** da, die ein Nutzer nicht selbst ausführen darf, und
+>   erst, nachdem die Zugehörigkeit über den Nutzer-Client feststeht. Ob die
+>   Stelle in einem Handler liegt, ist kein Kriterium — `GET /api/sources/{id}`
+>   liest über den Nutzer-Client und schreibt danach den Status einer
+>   abgebrochenen Verarbeitung.
 > - Getroffene Entscheidungen stehen im Logbuch, gefundene Fehler in
 >   [fundstuecke.md](fundstuecke.md).
 

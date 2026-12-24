@@ -4,19 +4,62 @@ Kleiner NotebookLM-Nachbau: PDFs in Notebooks hochladen, Fragen dazu stellen,
 Antworten mit belegbaren Zitaten erhalten und vom Zitat an die Fundstelle im
 PDF springen.
 
-> **Stand:** in Arbeit. Die Kette steht vollstaendig: Upload, Textextraktion
-> mit Positionsdaten, Chunking, Embeddings, Suche, Antwort mit geprueftem Zitat
-> und Sprung an die markierte Stelle im PDF. Dazu Authentifizierung, Datenmodell
-> und Row Level Security. Als Naechstes kommt die Oberflaeche.
+> **Stand (2026-12-23):** Die Anwendung ist bedienbar. Anmelden, Notizbuch
+> anlegen, PDF hochladen, fragen, aufs Zitat klicken, nachhaken, neu laden --
+> der Verlauf ist danach noch da. Dazu Authentifizierung, Row Level Security,
+> Fragenkontingent und Fehlerbehandlung. Offen: Deployment, CI und die
+> Umformulierung von Folgefragen fuer die Suche (E-21).
 
-## Architektur in einem Absatz
+## Architektur
+
+Diese Beschreibung ist der **aktuelle Stand**. Die Begruendungen stehen in den
+[ADRs](docs/adr/), die Entscheidungen im
+[Logbuch](docs/entscheidungen-christoph.md).
+[docs/discovery.md](docs/discovery.md) ist die Analyse *vom 22.12.* und wird
+bewusst nicht rueckwirkend geaendert -- was sich seither geaendert hat, steht
+dort oben als Nachtrag.
 
 Angular im Browser, FastAPI als Backend, Supabase als Plattform (Postgres mit
 pgvector, Auth, Storage). Angular nutzt Supabase direkt nur fuer die
-Authentifizierung; alle Daten laufen ueber FastAPI, das pro Request mit dem
-Nutzer-JWT arbeitet, sodass Row Level Security auch hinter der API greift.
-PDF-Verarbeitung liegt im Backend, weil sie CPU-gebunden ist. Begruendung und
-verworfene Alternativen: [docs/discovery.md](docs/discovery.md).
+Authentifizierung; alle Daten laufen ueber FastAPI. PDF-Verarbeitung liegt im
+Backend, weil sie CPU-gebunden ist.
+
+**Der Weg einer Frage:**
+
+1. FastAPI prueft das JWT und, ueber einen Client mit dem **Nutzer**-Token, ob
+   das Notizbuch dem Fragenden gehoert. RLS greift damit auch hinter der API.
+2. Das Fragenkontingent wird geprueft -- **vor** dem Einbetten, denn auch das
+   Embedding ist ein bezahlter Aufruf (E-22).
+3. Die Frage wird eingebettet; die Vektorsuche laeuft als
+   `security invoker`-Funktion, also wieder unter RLS.
+4. Liegt kein Treffer ueber der Mindestaehnlichkeit, wird **kein Modell
+   aufgerufen**. Die Anwendung sagt, dass sie nichts gefunden hat.
+5. Das Modell bekommt die Textstellen **nur durchnummeriert**: `[1]` bis `[k]`,
+   ohne Dateinamen, ohne Seitenzahlen. Belegziffern aus frueheren Durchgaengen
+   werden vorher entfernt (E-24).
+6. Datei, Seite und Markierung setzt das Backend aus den Datenbankzeilen
+   zusammen -- nie das Modell. Eine Ziffer, die es nicht bekommen hat, wird
+   verworfen; bleibt kein Beleg uebrig, wird die Modellantwort nicht
+   ausgeliefert.
+7. Nachricht und Beleg werden ueber den Service-Client gespeichert, weil Nutzer
+   diese Tabellen nicht selbst beschreiben duerfen.
+
+**Was der Zitatvertrag zusichert und was nicht:** Jede Markierung zeigt auf eine
+Textstelle, die dem Modell bei genau dieser Frage vorlag. Nicht zugesichert ist,
+dass diese Stelle die Aussage auch traegt -- dagegen hilft allein, dass der
+Beleg anklickbar ist und an die richtige Stelle fuehrt. Siehe
+[ADR 0003](docs/adr/0003-rag-pipeline.md).
+
+**Zwei Clients, eine Regel:** Gelesen werden Nutzerdaten immer ueber den
+Nutzer-Client. Der Service-Role-Key ist Schreibvorgaengen vorbehalten, die ein
+Nutzer nicht selbst ausfuehren darf -- und erst, nachdem die Zugehoerigkeit
+feststeht. Welche Aufrufstellen das sind, prueft
+`backend/tests/test_service_rolle.py`. Siehe
+[ADR 0002](docs/adr/0002-autorisierung-zwei-schichten.md).
+
+**Der PDF-Betrachter rendert genau eine Seite** -- die gebrauchte. Ein Klick auf
+ein Zitat auf Seite 180 eines 200-seitigen Dokuments zeichnet Seite 180 und
+sonst keine (E-18).
 
 ## Einrichtung
 
@@ -48,9 +91,31 @@ set -a; source .env; set +a
 cd backend && ../.venv/bin/python -m pytest
 
 # Frontend: End-to-End im echten Browser
-./.venv/bin/python backend/scripts/export_spike_data.py   # Pruefdaten erzeugen
+./.venv/bin/python backend/scripts/export_spike_data.py       # Pruefdaten
+./.venv/bin/python backend/scripts/export_pipeline_citation.py # Durchlauf-Beleg
 cd frontend && npx playwright test
 ```
+
+**Die Browsertests legen Pruefkonten an und setzen deren Passwoerter zurueck.**
+Das geschieht mit dem Service-Role-Key, unbeaufsichtigt, vor jedem Lauf.
+Deshalb laufen sie nur gegen eine Instanz, die in `PRUEFKONTEN_ZIEL`
+**woertlich benannt** ist, und sie fassen nur Konten an, die die Markierung
+`pruefkonto` tragen. Passt die Freigabe nicht zur `SUPABASE_URL`, bricht der
+Lauf ab, bevor ein Prozess startet. Siehe F-13 in
+[docs/fundstuecke.md](docs/fundstuecke.md).
+
+Noetig in der `.env`:
+
+```bash
+PRUEFKONTEN_ZIEL=http://127.0.0.1:54321   # muss SUPABASE_URL wiederholen
+PRUEFER1_PASSWORT=...                     # mindestens 12 Zeichen
+PRUEFER2_PASSWORT=...
+```
+
+Stammen die Konten noch aus einer Zeit vor dieser Pruefung, tragen sie die
+Markierung nicht und das Skript weigert sich -- zu Recht. Dann einmal von Hand
+`user_metadata.pruefkonto = true` setzen oder die beiden Konten loeschen und
+neu anlegen lassen.
 
 Die Integrationstests ueberspringen sich selbst, wenn keine lokale
 Supabase-Konfiguration gesetzt ist. **Kein Test ruft ein kostenpflichtiges
@@ -64,6 +129,28 @@ die API, direkt ueber die Supabase Data API oder direkt ueber den Storage an
 die Daten von Konto A kommt -- einschliesslich des Versuchs, sich fuer eine
 fremde Datei eine Signed URL auszustellen. Siehe
 [ADR 0002](docs/adr/0002-autorisierung-zwei-schichten.md).
+
+## Anwendung lokal starten
+
+```bash
+# Terminal 1 -- Backend
+set -a; source .env; set +a
+cd backend && ../.venv/bin/python -m uvicorn app.main:app --port 8000
+
+# Terminal 2 -- Oberflaeche (leitet /api an das Backend weiter)
+cd frontend && npm start
+
+# Einmalig: Pruefkonten anlegen
+set -a; source .env; set +a
+./.venv/bin/python backend/scripts/pruefkonten.py
+```
+
+Dann <http://localhost:4200> aufrufen und mit `pruefer1@example.test` anmelden.
+Eine Registrierung gibt es bewusst nicht (E-17).
+
+Ohne OpenAI-Schluessel laeuft alles mit deterministischen Ersatzmodellen:
+`LLM_PROVIDER=fake` in der `.env`. Die Antworten sind dann schlicht, aber die
+Kette ist vollstaendig -- inklusive Beleg und Sprung ins PDF.
 
 ## Die Kette am Stueck ausprobieren
 
@@ -96,8 +183,13 @@ derselbe Satz zweimal auf einer Seite.
 
 | Datei | Inhalt |
 |---|---|
-| [docs/discovery.md](docs/discovery.md) | Anforderungsanalyse, Architekturvarianten, Risiken, Teststrategie, Implementierungsplan |
+| [docs/adr/](docs/adr/) | **Hier anfangen.** Warum die Architektur so ist, wie sie ist |
+| [docs/discovery.md](docs/discovery.md) | Analyse vom 22.12.: Anforderungen, Architekturvarianten, Risiken, Teststrategie. Historischer Stand, mit Nachtraegen oben |
 | [docs/entscheidungen-christoph.md](docs/entscheidungen-christoph.md) | Entscheidungs-Logbuch mit Begruendungen |
 | [docs/fundstuecke.md](docs/fundstuecke.md) | Protokoll der interessanten Fehler, mit Ursache und Lehre |
-| [docs/adr/](docs/adr/) | Architecture Decision Records |
 | [AGENTS.md](AGENTS.md) | Arbeitsregeln fuer Coding Agents |
+
+Wer wenig Zeit hat: der Abschnitt „Architektur" oben, dann
+[ADR 0002](docs/adr/0002-autorisierung-zwei-schichten.md) (Autorisierung) und
+[ADR 0003](docs/adr/0003-rag-pipeline.md) (Zitatvertrag). Das sind die beiden
+Entscheidungen, an denen diese Anwendung haengt.

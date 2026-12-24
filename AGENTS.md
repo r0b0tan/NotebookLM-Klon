@@ -47,8 +47,13 @@ Verbindlich fuer jeden Agenten, der in diesem Repository arbeitet.
 
 - **Keine Secrets im Repository.** Neue Konfigurationsvariablen kommen ohne Wert
   in `.env.example`.
-- Der Service-Role-Key wird ausschliesslich im Ingestion-Pfad verwendet, nie in
-  einem Handler, der Nutzerdaten liest, und nie im Frontend-Bundle.
+- **Service-Role-Key:** nur fuer Schreibvorgaenge, die ein Nutzer nicht selbst
+  ausfuehren darf -- Quelle registrieren, Status setzen, Chunks, Nachrichten,
+  Zitate. Vorher muss die Zugehoerigkeit ueber den *Nutzer*-Client feststehen;
+  erst danach darf der Service-Client schreiben. Jedes Lesen von Nutzerdaten
+  laeuft ueber den Nutzer-Client, damit RLS greift. Nie im Frontend-Bundle.
+  Die massgebliche Fassung steht in [ADR 0002](docs/adr/0002-autorisierung-zwei-schichten.md),
+  die erlaubten Aufrufstellen prueft `backend/tests/test_service_rolle.py`.
 - Fehlermeldungen nach aussen sind fachlich. Bibliotheks- und Systemdetails
   gehoeren ins Log, nicht in die Antwort.
 

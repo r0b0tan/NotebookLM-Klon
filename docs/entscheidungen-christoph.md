@@ -418,6 +418,26 @@ Punkt 3 gibt es bereits in der heutigen Form: „die Markierung landet auf der
 Seite, die die API genannt hat". Der Test bleibt nach der Umstellung gueltig
 und wird dann zur eigentlichen Absicherung.
 
+**Umgesetzt am 2026-12-23.** Der Betrachter rendert genau eine Seite, dazu eine
+Blaetterleiste fuer den Fall, dass jemand ohne Zitat hineinsieht. Die
+Komponente meldet mit `data-rendered-page`, *welche* Seite auf dem Canvas
+steht — Punkt 2 der Liste.
+
+Geprueft am Fall aus der Anforderung: 200 Seiten, Fundstelle auf Seite 180.
+Der Browsertest stellt fest, dass **genau ein** Canvas im DOM ist, dass es das
+der Seite 180 ist, dass dort Tinte liegt (95 % deckende Pixel) und dass die
+Markierung weniger als die halbe Seitenhoehe einnimmt.
+
+Zwei Dinge sind dabei schiefgegangen, beide in `fundstuecke.md`:
+
+- Der erste Entwurf blieb beim Sprung von Seite 180 auf Seite 42 stehen. Der
+  Zeichenschritt wartete auf ein Canvas, das Angular gar nicht neu erzeugt
+  (F-14).
+- Der Test war zunaechst aus dem falschen Grund gruen, zweimal hintereinander.
+  Dahinter lag, dass jeder Belegklick das gesamte Dokument neu herunterlud —
+  der Gewinn des bedarfsweisen Renderns war damit zur Haelfte wieder weg
+  (F-15).
+
 **Im Video in einem Satz:** _(von mir)_
 
 ---
@@ -508,6 +528,173 @@ entscheidenden Begriffe stehen in der vorherigen Frage.
 **Warum noch offen:** Beides laesst sich erst sinnvoll beurteilen, wenn die
 Chatoberflaeche steht und man sieht, wie Folgefragen tatsaechlich formuliert
 werden. Vorher waere es eine Entscheidung ins Blaue.
+
+**Nachgemessen am 2026-12-23.** Drei Bauteile, je eines pro Seite, jedes mit
+eigenem Wartungsintervall und eigenem Preis. Die Preissaetze sind bis aufs
+Bauteil gleich formuliert — es entscheidet also allein der Bauteilname, welcher
+Abschnitt gemeint ist. Genau der fehlt in einer Folgefrage.
+
+| Schritt | Ergebnis |
+|---|---|
+| „Wie oft muss das Druckventil gewartet werden?" | Beleg auf Seite 1, richtig |
+| „Und was kostet der Austausch?" (Schwelle 0,25) | `no_relevant_passage` |
+| Rangfolge dazu | S.2 0,2219 · S.2 0,2140 · S.1 0,2017 · S.3 0,2017 · S.1 0,1936 |
+| Dieselbe Frage ohne Schwelle | „Der Austausch der Steuerplatine kostet 1250 Euro. [1]", Beleg auf Seite 2 |
+
+Das falsche Bauteil steht also **oben** in der Rangfolge, nicht unten. Die
+Mindestaehnlichkeit von 0,25 ist das Einzige, was diese Antwort verhindert —
+und sie verhindert sie aus dem falschen Grund: nicht, weil die Stelle falsch
+waere, sondern weil keine Stelle gut genug passt.
+
+**Das ist die unangenehmste Sorte Fehler, die dieses System machen kann.** Eine
+falsche Antwort mit einem echten Beleg, der sauber auf eine echte Stelle im
+Dokument zeigt. Wer nachprueft, sieht dort tatsaechlich „1250 Euro" stehen. Nur
+eben beim falschen Bauteil.
+
+Festgehalten in `backend/tests/integration/test_folgefragen.py`: ein Test, der
+die erste Frage absichert, und zwei mit `xfail(strict=True)` fuer die Luecke.
+Wird die Umformulierung gebaut, schlagen sie als XPASS fehl und erzwingen, dass
+jemand den Test anfasst. Die Luecke meldet sich dann von selbst.
+
+**Im Video in einem Satz:** _(von mir)_
+
+---
+
+## E-22 — Das Tageslimit wird serverseitig durchgesetzt, in einem gleitenden Fenster
+
+**Status:** entschieden am 2026-12-23
+
+**Lage:** `MAX_QUESTIONS_PER_DAY=50` stand in der `.env.example` und sonst
+nirgends. Die Variable war nicht einmal in der Konfigurationsklasse — eine
+Obergrenze, die niemand durchsetzt, ist Deko. Die Kosten dieser Anwendung
+entstehen aber genau hier: je Frage ein Embedding und ein Modellaufruf.
+
+**Entscheidung:**
+
+1. Gezaehlt wird **vor** dem Einbetten, nicht erst vor dem Chatmodell. Das
+   Embedding ist bereits ein bezahlter Aufruf; ein 429 danach kostet Geld.
+2. Gezaehlt wird ueber ein **gleitendes Fenster von 24 Stunden**, nicht ab
+   Mitternacht. Sonst waeren um 23:59 und um 00:01 zusammen 100 Fragen
+   moeglich, in zwei Minuten — genau der Fall, gegen den die Grenze schuetzt.
+3. Gezaehlt wird ueber den **Nutzer-Client**, also ueber RLS. Ueber den
+   Service-Client gezaehlt traefe die Grenze alle zusammen, und ein einzelner
+   Nutzer koennte den Dienst fuer alle abschalten.
+4. Die Antwort ist ein `429` mit `Retry-After` — berechnet aus dem Zeitpunkt,
+   zu dem die aelteste gezaehlte Frage aus dem Fenster faellt.
+
+**Wie geprueft:** Nicht nur der Status, sondern dass **kein Aufruf hinausgeht**.
+Die Modellzugaenge werden im Test durch Doubles ersetzt, die beim Aufruf
+scheitern. Verschiebt man die Pruefung hinter das Einbetten, wird genau dieser
+Test rot — nachgeprueft.
+
+**Nebenbei behoben:** Eine Frage aus lauter Leerzeichen meldete „Die Frage ist
+zu lang". Jetzt gibt es `question_empty`, und die Laengenpruefung liegt im
+Handler statt in der Pydantic-Validierung, damit die Fehlerform ueberall
+dieselbe ist.
+
+**Im Video in einem Satz:** _(von mir)_
+
+---
+
+## E-23 — Eine abgebrochene Verarbeitung loest sich beim Nachfragen selbst
+
+**Status:** entschieden am 2026-12-23
+
+**Lage:** Das Einlesen laeuft als Hintergrundaufgabe im selben Prozess. Stirbt
+der Prozess mittendrin — Neustart, Deployment, OOM —, bleibt die Quelle in
+`processing` stehen. Niemand setzt ihren Status mehr: Die Aufgabe, die das tun
+wuerde, ist gerade gestorben. Die Oberflaeche zeigte dann endlos „wird
+verarbeitet", und aus dem Zustand fuehrte nur ein Datenbankeingriff heraus.
+
+**Entscheidung:** Die Statusabfrage selbst gibt haengende Quellen frei. Wer
+`GET /api/sources/{id}` oder die Quellenliste abruft, loest den Zustand auf:
+Steht die Quelle laenger als `INGESTION_TIMEOUT_SECONDS` (zehn Minuten) in
+`pending` oder `processing`, wird sie auf `failed` mit
+`ingestion_interrupted` gesetzt. Dazu ein Endpunkt
+`POST /api/sources/{id}/reingest`, der aus `failed` heraus erneut einliest —
+ohne neuen Upload, die Datei liegt ja im Storage.
+
+**Verworfene Alternative:** Ein Hintergrunddienst, der regelmaessig aufraeumt.
+Braeuchte einen zweiten Prozess oder einen Scheduler fuer einen Fall, der
+selten eintritt. Der Preis der gewaehlten Loesung: Eine Quelle, die niemand
+abfragt, wird auch nicht befreit — was niemanden stoert, weil es dann auch
+niemanden gibt, den der Zustand aufhaelt.
+
+**Worauf es ankam:** Die Frist darf nicht zu knapp sein. Zehn Minuten, nicht
+zehn Sekunden — ein laufendes Einlesen mit 200 Seiten ist sonst der Normalfall
+fuer einen Abbruch. Der Test dazu grenzt ausdruecklich **nach oben** ab: Eine
+Quelle, die seit einer Sekunde in Arbeit ist, bleibt in Arbeit. Entfernt man
+die Fristpruefung, wird genau dieser Test rot.
+
+**Zweites, kleineres Ergebnis:** Die Oberflaeche fragt nach einem Neuladen
+wieder nach dem Status. Vorher hing das Abfragen am Upload-Vorgang — und den
+gab es in einer frisch geladenen Seite nicht.
+
+**Im Video in einem Satz:** _(von mir)_
+
+---
+
+## E-24 — Alte Belegziffern verlassen den Prompt
+
+**Status:** entschieden am 2026-12-23
+
+**Lage:** Der Gespraechsverlauf wandert in den Prompt, Belegziffern inklusive.
+Die Nummerierung gilt aber immer nur fuer *einen* Durchgang: `[2]` ist die
+zweite Textstelle, die zu dieser Frage gefunden wurde. Im naechsten Durchgang
+wird neu nummeriert, und `[2]` ist eine andere Stelle.
+
+**Das Problem:** Uebernimmt das Modell die Ziffer aus der vorigen Antwort — und
+das liegt nahe, im Gespraech geht es ja um dieselbe Sache —, loest die Anwendung
+sie gegen die **neue** Trefferliste auf. Ergebnis: eine sauber gesetzte
+Markierung an der falschen Stelle. Der Zitatvertrag faengt das nicht ab, im
+Gegenteil: Die Ziffer *ist* formal gueltig. Dass sie gueltig ist, macht es
+schlimmer.
+
+**Entscheidung:** `ohne_belegmarker` entfernt Belegziffern aus allem, was aus
+frueheren Durchgaengen in den Prompt geht — beide Rollen. Auch aus der aktuellen
+Frage: Eine von Hand eingetippte `[2]` ist derselbe stehengebliebene Verweis.
+Die Ziffern **vor** den uebergebenen Textstellen bleiben selbstverstaendlich;
+ohne sie koennte das Modell gar nicht belegen.
+
+**Wie geprueft:** Zwei Durchgaenge am Stueck mit einem Modelldouble, das die
+Ziffer aus dem Verlauf uebernimmt. Im ersten Durchgang meint `[2]` das
+Wartungsintervall, im zweiten den Preis eines anderen Bauteils. Ohne die
+Bereinigung entsteht der Beleg auf das falsche Bauteil; mit ihr findet das
+Double nichts zum Uebernehmen und die Anwendung meldet „kein gueltiger Beleg".
+Baut man die Bereinigung aus, werden vier Tests rot — nachgeprueft.
+
+**Nebenbei:** Der Kommentar in `answer.py` behauptete, eine erfundene
+Quellenangabe koenne „gar nicht erst entstehen". Das stimmt so nicht und stimmte
+nie. Zugesichert ist: Jede Markierung zeigt auf eine Textstelle, die dem Modell
+*bei dieser Frage* vorlag. **Nicht** zugesichert ist, dass diese Stelle die
+Aussage traegt — das Modell kann `[1]` unter einen Satz setzen, der so nicht in
+`[1]` steht. Dagegen hilft allein, dass der Beleg anklickbar ist und die
+Markierung genau dorthin fuehrt. Der Kommentar sagt das jetzt.
+
+**Im Video in einem Satz:** _(von mir)_
+
+---
+
+## E-25 — Supabase-Clients werden wiederverwendet
+
+**Status:** entschieden am 2026-12-23
+
+**Lage:** `user_client()` rief bei jeder Anfrage `create_client()` auf. Das baut
+intern gleich mehrere Clients auf — PostgREST, Auth, Storage, Realtime,
+Functions —, jeden mit eigenem Verbindungspool. Eine einzelne Frage legte drei
+solcher Saetze an, das Statuspolling der Oberflaeche einen pro Sekunde. Keine
+Verbindung wurde wiederverwendet.
+
+**Entscheidung:** Ein Client **je Token**, in einem LRU-Speicher mit 32
+Plaetzen. Der Service-Client wird einmal je Prozess gebaut.
+
+**Ausdruecklich verworfen:** Ein gemeinsamer Client, dessen
+`Authorization`-Kopfzeile pro Anfrage gesetzt wird. FastAPI fuehrt synchrone
+Endpunkte in einem Threadpool aus; zwei gleichzeitige Anfragen kaemen sich beim
+Umsetzen der Kopfzeile ins Gehege, und eine Anfrage liefe dann unter dem Token
+einer anderen Person. Das waere aus einem Leistungsproblem ein
+Sicherheitsproblem gemacht. Ein Client je Token kann das nicht: Sein
+`Authorization` steht beim Bauen fest und wird nie veraendert.
 
 **Im Video in einem Satz:** _(von mir)_
 

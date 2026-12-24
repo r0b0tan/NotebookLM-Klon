@@ -350,6 +350,330 @@ Test rot, nachgeprueft.
 **Lehre:** Einem flakigen Test nachzugehen lohnt sich auch dann, wenn die
 Flakigkeit selbst harmlos ist. Der eigentliche Fund lag daneben.
 
+**Nachtrag 2026-12-23.** Zweimal wieder aufgetreten, und beide Male war es
+*nicht* dasselbe:
+
+- Einmal fünf Fixture-Fehler in den Backend-Tests, Meldung nicht gesichert —
+  danach drei saubere Läufe hintereinander. Weiterhin offen.
+- Einmal im Browserlauf, und dort ließ sich die Ursache festnageln: ein
+  einzelner Statusabruf mit `401`, der die Abfrageschleife beendete. Das war
+  ein eigener Fehler, siehe F-18, und hat mit der Ratenbegrenzung nichts zu
+  tun.
+
+Seitdem schreibt der Browsertestlauf jede API-Antwort mit Fehlerstatus mit und
+hängt die Fehlermeldung der Seite an den Fehlschlag an. Das Nicht-Sichern der
+Meldung war beim ersten Mal der teuerste Teil.
+
+**Nachtrag 2026-12-24 — die Ursache steht fest.** Wieder aufgetreten, und
+diesmal lief das `INFO`-Log mit. Sechzehn von siebzehn Fixture-Fehlern tragen
+dieselbe Zeile:
+
+```
+INFO app.auth:auth.py:125 Token abgelehnt: The token is not yet valid (iat)
+```
+
+Das Token ist **aus Sicht des Servers in der Zukunft ausgestellt**. GoTrue
+setzt `iat` mit der Uhr seines Containers, geprüft wird gegen die Uhr des
+Python-Prozesses auf dem Host. Unter WSL2 driften die beiden, und WSL2
+korrigiert seine Uhr gelegentlich sprunghaft — auch rückwärts. PyJWT prüft
+`iat` ohne Toleranz, also wird ein frisch und korrekt ausgestelltes Token
+abgelehnt.
+
+Damit erklärt sich alles, was vorher unzusammenhängend aussah: dass es ganze
+Fixtures trifft statt einzelner Tests (betroffen ist das gerade erst
+ausgestellte Token), dass es in Schüben kommt (die Drift ist mal da, mal
+nicht), und auch der Fall vom Vormittag, in dem ein Upload mit `201` durchging
+und die unmittelbar folgende Statusabfrage mit `401` zurückkam — dazwischen
+muss die Hostuhr rückwärts gesprungen sein. Dass `GOTRUE_RATE_LIMIT_TOKEN_REFRESH`
+die Ursache sei, war eine plausible Vermutung und falsch. Der Mitschnitt liegt
+im Sitzungsordner.
+
+**Das ist keine reine Testumgebungsfrage.** Auch zwischen zwei
+NTP-synchronisierten Maschinen liegen Millisekunden, und zwischen Supabase und
+dem eigenen Server liegt mehr. Trifft es dort zu, bekommt ein ordentlich
+angemeldeter Nutzer ein „Nicht angemeldet" und wird abgemeldet — derselbe
+Ablauf, den der Nebenfund oben für den Schlüsselendpunkt schon einmal
+abgeräumt hat.
+
+**Und es trifft die Anwendung, nicht nur die Tests.** Im Browserlauf
+derselben Stunde, einmal unter vier Durchläufen: drei `401` hintereinander auf
+`/api/notebooks/...`, `/sources` und `/messages` — unmittelbar nach einer
+erfolgreichen Anmeldung. Die Oberfläche zeigte „Nicht angemeldet." auf einem
+Notizbuch, das dem angemeldeten Nutzer gehört. Genau der Ablauf, der einem
+Prüfenden passieren kann. Dass der Mitschnitt das in einer Minute zeigt statt
+in einem Nachmittag, ist der Ertrag von F-18.
+
+**Noch nicht behoben, bewusst.** Der naheliegende Weg ist, die `iat`-Prüfung
+abzuschalten (`options={"verify_iat": False}`): `iat` trägt keine
+Sicherheitsaussage, das tun Signatur und `exp`. Die Alternative wäre eine
+pauschale `leeway`, die aber auch `exp` aufweicht. Weil das die
+Tokenprüfung betrifft, steht die Entscheidung bei Christoph und nicht bei mir.
+
+**Lehre, zum zweiten Mal an derselben Stelle:** Ich hatte hier eine Vermutung
+als wahrscheinliche Ursache notiert und sie dreimal zitiert, ohne sie je zu
+belegen. Gekostet hat es nichts, weil sie als Vermutung markiert war —
+geklärt hat sie auch nichts. Was geholfen hat, war ein mitlaufendes Log. Siehe
+auch F-19: dieselbe Uhrendifferenz, zwei völlig verschieden aussehende
+Symptome.
+
+---
+
+## F-12 — Auf dem Telefon lief die Seite 279 Pixel aus dem Bild
+
+**Symptom:** Der Browsertest auf 390 Pixel Breite meldete nach einem Klick auf
+ein Zitat eine horizontale Überbreite von 279 Pixeln. Alles war erreichbar —
+aber nur mit seitlichem Scrollen.
+
+**Ursache:** Das Raster war mit `grid-template-columns: 16rem 1fr 1.2fr`
+aufgebaut. Eine `1fr`-Spalte schrumpft **nicht** unter die Breite ihres
+Inhalts: `minmax(auto, 1fr)` ist die Vorgabe, und `auto` heißt hier
+„mindestens so breit wie der Inhalt". Das PDF-Canvas ist aber so breit wie die
+gerenderte Seite, also deutlich breiter als ein Telefon.
+
+**Korrektur:** `minmax(0, 1fr)` statt `1fr`, zusätzlich `min-width: 0` auf den
+Abschnitten. Beides zusammen erlaubt der Spalte, kleiner als ihr Inhalt zu
+werden; den Rest erledigt `overflow: auto` im Betrachter.
+
+**Lehre:** Ein Layout, das auf dem Entwicklungsrechner passt, ist nicht
+geprüft. Der Test misst die Überbreite, statt einen Screenshot zu vergleichen —
+eine Zahl, die rot wird, schlägt ein Bild, das jemand ansehen müsste.
+
+---
+
+## F-13 — Ein Testlauf, der Prüferkonten in Produktion hätte zurücksetzen können
+
+**Symptom:** Keines. Genau das ist der Punkt.
+
+**Der Fund:** `globalSetup` von Playwright ruft vor **jedem** Browsertestlauf
+`pruefkonten.py` auf. Das Skript arbeitet mit dem Service-Role-Key in der
+Nutzerverwaltung und setzt Passwörter zurück. Welche Instanz es trifft, stand
+allein in der `SUPABASE_URL` der `.env`. Ein Lauf mit der falschen `.env` —
+etwa nach einem Deployment-Versuch — hätte die Konten einer anderen Instanz
+überschrieben. Unbeaufsichtigt, als Vorbereitungsschritt eines Testlaufs.
+Dazu standen die Passwörter fest im Quelltext, in zwei Dateien.
+
+Gefunden hat das nicht ein Test, sondern Christoph beim Durchsehen der
+Prioritätenliste. Ich hatte den Setup als Infrastruktur abgehakt.
+
+**Drei Schranken statt einer:**
+
+1. `PRUEFKONTEN_ZIEL` muss die Ziel-URL **wörtlich** nennen. Ein Ja-Flag
+   (`ERLAUBT=1`) hätte nichts genützt: Es wäre aus einer Shell in die nächste
+   gewandert und hätte dann für eine ganz andere Instanz gegolten. Die Freigabe
+   muss die Instanz benennen, die sie freigibt.
+2. Die Passwörter kommen aus der Umgebung, ohne Ausweichwert, mindestens zwölf
+   Zeichen.
+3. Ein vorhandenes Konto wird nur angefasst, wenn es die Markierung
+   `pruefkonto` in den Nutzer-Metadaten trägt. Ein echtes Konto mit derselben
+   Adresse bleibt unberührt — das Skript bricht ab, statt es zu übernehmen.
+
+Alle vier Abbruchwege sind an der laufenden Instanz vorgeführt worden, nicht
+nur im Test: ohne Freigabe, mit Freigabe für eine fremde Instanz, ohne
+Passwörter und mit einem unmarkierten Konto.
+
+**Lehre:** Gefährlich ist nicht der Code, der Daten löscht, sondern der, der es
+unbeaufsichtigt und regelmäßig tut. Ein Vorbereitungsschritt eines Testlaufs
+bekommt dieselbe Prüfung wie ein Produktionsskript — er läuft nur öfter.
+
+---
+
+## F-14 — Der Betrachter wartete auf ein Canvas, das nie neu entsteht
+
+**Symptom:** Nach dem Umbau auf bedarfsweises Rendern sprang der Betrachter vom
+Zitat auf Seite 180 zwar richtig an. Ein zweites Zitat auf Seite 42 ließ ihn
+aber auf 180 stehen: `data-painted` fiel auf `false` und kam nie zurück.
+
+**Ursache:** Der Zeichenschritt verglich zur Sicherheit das Attribut
+`data-page` des Canvas mit der gewünschten Seite und brach ab, wenn es nicht
+passte — „das Template hat noch das alte Canvas, der nächste Durchlauf holt es
+nach". Den nächsten Durchlauf gab es nie: Angular verwendet beim Seitenwechsel
+**dasselbe** Canvas-Element weiter und ändert nur das Attribut. Die
+`viewChildren`-Query liefert dann keinen neuen Wert, der Effekt läuft kein
+zweites Mal, und die Bedingung, auf die er wartet, tritt nie ein.
+
+**Korrektur:** Der Abgleich ist weg. Das Canvas ist nur die Fläche; welche
+Seite darauf landet, entscheidet der geladene Zustand, und ob das Ergebnis noch
+gilt, entscheidet der Token (F-04, F-05).
+
+**Lehre:** Eine Sicherheitsabfrage, die auf ein Ereignis wartet, muss wissen,
+wer dieses Ereignis auslöst. Hier wartete sie auf etwas, das das Framework aus
+gutem Grund gar nicht tut.
+
+---
+
+## F-15 — Zwei grüne Tests, die beide nichts bewiesen haben
+
+Der unangenehmste Eintrag dieses Durchgangs, weil es zweimal dasselbe Muster
+war und ich es beim ersten Mal nicht erkannt habe.
+
+**Erster Fall.** Der Test „ein Zitat auf Seite 180 rendert genau diese Seite"
+war grün. Die Mutationsprobe — den Zusammenhang zwischen Fundstelle und
+angezeigter Seite kappen — ließ ihn **grün** bleiben. Grund: Beim *Laden* eines
+Dokuments bestimmt die anliegende Fundstelle die Startseite, dafür braucht es
+den geprüften Codepfad nicht. Der Test prüfte also etwas, das auch ohne ihn
+funktioniert hätte.
+
+Erst ein zweites Zitat auf einer anderen Seite **desselben, bereits geladenen**
+Dokuments machte den Unterschied messbar.
+
+**Zweiter Fall, direkt dahinter.** Auch das blieb grün. Diesmal, weil jeder
+Klick auf einen Beleg eine neue Signed URL holte — und eine neue URL ist für
+den Betrachter ein neues Dokument. Er lud die Datei jedes Mal vollständig neu
+herunter und las sie neu ein. Damit lief auch der zweite Klick über den
+Ladepfad, und der Seitenwechsel wurde wieder nicht geprüft.
+
+Das war nicht nur ein Testproblem: Es hob den Gewinn des bedarfsweisen
+Renderns zur Hälfte wieder auf. Gespart wurde das Zeichnen von 199 Seiten,
+bezahlt weiterhin der vollständige Download — bei jedem Klick. Seitdem wird die
+URL wiederverwendet, solange sie gilt (200 von 300 Sekunden).
+
+**Erst danach** wurde die Mutationsprobe rot: Ohne den Zusammenhang
+Fundstelle → Seite bleibt der Betrachter auf 180 stehen, obwohl der Beleg auf
+42 zeigt.
+
+**Lehre:** Ein grüner Test sagt nichts, bevor er einmal rot war. Und wenn eine
+Mutationsprobe *nicht* anschlägt, ist das kein Entwarnungssignal, sondern ein
+Befund: Entweder prüft der Test etwas anderes als gedacht, oder der geprüfte
+Code ist überflüssig. Hier war beides zu klären — und dahinter lag ein echter
+Leistungsfehler, den kein Test gesucht hätte.
+
+---
+
+## F-16 — Die eigene Testsuite hat ihr Fragenkontingent aufgebraucht
+
+**Symptom:** Nach dem Einbau des Tageslimits fiel im Gesamtlauf der
+Browsertests mal dieser, mal jener Test um — nie derselbe, nie reproduzierbar
+im Einzellauf.
+
+**Ursache:** Prüfkonto 1 stand bei **70 gestellten Fragen** gegen ein Limit von
+50. Die Tests räumen ihre Notizbücher am Ende auf, und mit dem Notizbuch
+verschwinden die Nachrichten — aber ein *fehlgeschlagener* Test kommt nicht
+mehr bis zum Aufräumen. Jeder Fehlschlag ließ also Fragen im Zähler zurück, bis
+der nächste Lauf an der Grenze scheiterte. Ein Lauf hing damit von der
+Vorgeschichte des vorherigen ab.
+
+**Korrektur:** Der Vorbereitungsschritt löscht die Notizbücher der Prüfkonten
+(`--daten-loeschen`), bevor der Lauf beginnt. Bewusst nicht im Normalbetrieb
+des Skripts: Gegen die Instanz der Abgabe würde das die Arbeit der Prüfenden
+löschen, während sie noch daran sitzen.
+
+**Lehre:** Eine Kostenbremse bremst auch die eigene Entwicklung — das ist
+richtig so, aber es muss jemand einplanen. Und: Ein Aufräumschritt am Ende
+eines Tests räumt genau dann nicht auf, wenn es darauf ankäme.
+
+---
+
+## F-17 — Eine Liste, die aussah wie alles, waren 50 von 84
+
+**Symptom:** Der Vorbereitungsschritt der Browsertests brach ab mit
+`AuthApiError: A user with this email address has already been registered` —
+beim Anlegen eines Kontos, das es nachweislich gab und das das Skript zuvor
+hunderte Male korrekt *aktualisiert* hatte.
+
+**Ursache:** `service.auth.admin.list_users()` liefert eine **Seite**, nicht
+alle Konten. Die Vorgabe sind 50. Das Skript baute daraus sein Verzeichnis
+vorhandener Konten, fand `pruefer1@example.test` nicht darin und schloss auf
+„gibt es noch nicht".
+
+Warum es so lange gut ging: Die Integrationstests legen je Sitzung ein
+Wegwerfkonto an. Nach genügend Läufen standen 84 Konten in der lokalen Instanz
+— und die Prüfkonten rutschten auf Seite 2. Bis dahin war die ungeblätterte
+Abfrage sachlich richtig.
+
+**Korrektur:** `konten_durchblaettern()` holt Seite für Seite, bis eine Seite
+weniger als 50 Einträge liefert. Der Randfall ist dabei der interessante: Bei
+*genau* 50 ist nicht erkennbar, ob noch etwas folgt — es braucht eine weitere
+Abfrage. Genau das prüft ein Test.
+
+**Lehre:** Eine paginierte API, die man ohne Seitenangabe aufruft, antwortet
+nicht mit „alles", sondern mit „der Anfang" — und sieht dabei aus wie „alles".
+Der Fehler war von Anfang an da und wurde erst durch die Datenmenge sichtbar;
+kein Test hätte ihn gefunden, der nicht genau danach sucht.
+
+**Offen geblieben:** Die Wegwerfkonten der Integrationstests häufen sich weiter
+an. Für die lokale Instanz ist das Kosmetik, für die Abgabe-Instanz wäre es
+keine. Noch nicht entschieden, ob die Tests selbst aufräumen oder ob das ein
+eigener Schritt wird.
+
+---
+
+## F-18 — „Hängt bei der Verarbeitung" hieß: ein einziger Abruf ging daneben
+
+**Symptom:** Im Gesamtlauf der Browsertests blieb der 200-Seiten-Upload 90
+Sekunden lang auf `processing` stehen — 179 Abfragen lang derselbe Zustand. Im
+Einzellauf war die Quelle nach rund zehn Sekunden fertig.
+
+**Wie gefunden:** Nicht durch Nachdenken. Der Testlauf schreibt seit diesem
+Durchgang jede API-Antwort mit Fehlerstatus mit (die Lücke, die bei F-11
+gefehlt hat). Im Protokoll stand neben den erwarteten 404ern des
+Fremdzugriff-Tests genau eine Zeile:
+
+```
+[api] 401 GET http://127.0.0.1:4200/api/sources/6b805670-…
+```
+
+**Ursache:** Die Abfrageschleife rief `api.source()` ohne Absicherung auf. Ein
+einziger misslungener Abruf beendete sie als unbehandelte Rejection. Die Quelle
+war im Backend längst fertig — die Oberfläche fragte nur nie wieder nach.
+
+Das Symptom hat mit der Ursache nichts zu tun: „hängt bei der Verarbeitung"
+klingt nach Einlesen, Embeddings, Hintergrundaufgabe. Tatsächlich war die
+Verarbeitung fertig und das Fragen zu Ende.
+
+**Korrektur:** Die Schleife fängt Fehler ab und fragt weiter. Nach drei
+Fehlschlägen **hintereinander** gibt sie auf und zeigt die Meldung — dauerhaft
+weiterzufragen wäre bei einer wirklich beendeten Sitzung ebenso falsch.
+
+**Was offen bleibt:** *Warum* dieser eine Abruf ein 401 bekam, ist nicht
+geklärt. Das Token war in der Sekunde davor und danach gültig. Behoben ist die
+Folge, nicht die Ursache — und das ist hier bewusst so: Eine Statusabfrage, die
+an einem einzelnen Fehlschlag stirbt, ist unabhängig von dessen Grund falsch
+gebaut.
+
+**Lehre:** Zwei Stück. Erstens: Eine Schleife, die etwas abfragt, muss den
+Fehlschlag einer einzelnen Abfrage überleben — sonst wird aus einem
+Sekundenproblem ein Dauerzustand. Zweitens, und das war der eigentliche Gewinn:
+Ein Testlauf, der fehlgeschlagene API-Aufrufe mitschreibt, braucht für so etwas
+fünf Minuten statt eines Nachmittags. Bei F-11 fehlte genau das.
+
+---
+
+## F-19 — 1,2 Sekunden gegen 1 Sekunde, gemessen von zwei verschiedenen Uhren
+
+**Symptom.** `test_haengende_quelle_wird_nach_der_frist_freigegeben` war im
+Einzellauf grün und im Gesamtlauf etwa jedes dritte Mal rot — mit
+`assert 'processing' == 'failed'`. Das sieht aus wie ein Fehler in der
+Freigabe abgebrochener Verarbeitungen und sah auch für mich zuerst so aus.
+
+**Ursache.** Der Test versetzt eine Quelle nach `processing`, setzt die Frist
+auf eine Sekunde, schläft 1,2 Sekunden und fragt dann den Status ab. Die
+Freigabe vergleicht `updated_at` gegen `datetime.now(UTC)`. Nur: `updated_at`
+schreibt ein Datenbanktrigger, also die Uhr von Postgres im Container —
+verglichen wird gegen die Uhr des Python-Prozesses. Zwischen beiden liegen
+leicht einige hundert Millisekunden. Von den 200 ms Sicherheitsabstand blieb
+damit unter Last nichts übrig. Nicht die Freigabe war unzuverlässig, sondern
+die Messung.
+
+**Korrektur.** Kein fester Schlaf mehr, sondern eine begrenzte Abfrage: bis zu
+fünf Sekunden lang fragen, bis der Status den Zustand „in Arbeit" verlassen
+hat. Das verwässert die Aussage nicht, weil die Abgrenzung nach oben in einem
+eigenen Test steht — mit einer Frist von einer Stunde wird eben nicht
+freigegeben, wie lange man auch abfragt. Gegenprobe: Wer die Freigabe
+ausbaut, bekommt vier rote Tests mit der Meldung „nach 5.0 s noch immer
+processing".
+
+**Lehre:** Ein Test, der zwei Uhren vergleicht, braucht entweder einen
+Abstand, der größer ist als die mögliche Abweichung, oder gar keinen Abstand,
+sondern eine Bedingung. 200 Millisekunden Puffer sind kein Abstand, sondern
+eine Wette. Und: Ein roter Test, der im Einzellauf grün wird, ist keine
+Begründung zum Weitermachen — hier hätte ich beinahe eine korrekte Funktion
+für kaputt gehalten und umgebaut.
+
+**Nachspiel.** Dieselbe Uhrendifferenz steckt hinter F-11, dem flakigen Test,
+den ich dreimal als Ratenbegrenzung abgelegt hatte: Dort lehnt der Server
+ein Token ab, weil dessen `iat` aus seiner Sicht in der Zukunft liegt. Zwei
+Symptome, die nichts miteinander zu tun zu haben schienen, eine Ursache.
+
 ---
 
 ## Kleinkram aus Versionsunterschieden
@@ -375,3 +699,8 @@ sind:
    bewiesen.
 3. **F-06** — zeigt, wie ich mit einer falschen Hypothese umgehe: nachmessen,
    korrigieren, weitermachen.
+4. _(Vorschlag)_ **F-15** — der stärkste der neueren: Eine Mutationsprobe, die
+   *nicht* anschlägt, ist kein Entwarnungssignal. Zweimal hintereinander war
+   ein grüner Test aus dem falschen Grund grün, und hinter dem zweiten Mal lag
+   ein echter Leistungsfehler — jeder Klick auf einen Beleg lud das ganze PDF
+   neu.

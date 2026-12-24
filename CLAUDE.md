@@ -16,6 +16,12 @@ dort nicht hingehoert.
 - Browser-Tests: `cd frontend && npx playwright test`. Davor **beide**
   Exportskripte laufen lassen, sonst fehlt der Pruefseite das Durchlauf-
   Dokument: `export_spike_data.py`, dann `export_pipeline_citation.py`.
+- Die Browser-Tests brauchen in der `.env`: `PRUEFKONTEN_ZIEL` (woertlich
+  gleich `SUPABASE_URL`), `PRUEFER1_PASSWORT`, `PRUEFER2_PASSWORT`. Ohne das
+  bricht `globalSetup` ab -- absichtlich, siehe F-13.
+- **Der erste Browserlauf nach einer Codeaenderung ist unzuverlaessig.**
+  `ng serve` baut dann noch, und Tests laufen gegen ein altes Bundle. Vor einer
+  Aussage ueber gruen oder rot: einmal wegwerfen oder ein paar Sekunden warten.
 - Integrationstests brauchen eine laufende lokale Supabase-Instanz und die
   Werte aus `supabase status -o json` in der `.env`:
   `set -a; source .env; set +a; cd backend && ../.venv/bin/python -m pytest`
@@ -47,9 +53,14 @@ dort nicht hingehoert.
   `docs/fundstuecke.md`.
 - **Zeichnen nie an `querySelector` direkt nach einer Signaländerung haengen.**
   Das Template ist dann noch nicht gerendert. `viewChildren`-Query verwenden.
-- **Der Service-Role-Key gehoert nur in Ablaeufe, die der Nutzer nicht selbst
-  ausfuehren darf.** Wer ihn in einem Handler verwendet, der Nutzerdaten liest,
-  schaltet RLS ab. Siehe ADR 0002.
+- **Der Service-Role-Key gehoert nur in Schreibvorgaenge, die der Nutzer nicht
+  selbst ausfuehren darf** -- und erst, nachdem die Zugehoerigkeit ueber den
+  Nutzer-Client feststeht. Gelesen werden Nutzerdaten immer ueber den
+  Nutzer-Client, sonst ist RLS abgeschaltet. Dass ein *Handler* ihn anfasst,
+  ist dabei kein Kriterium: `GET /api/sources/{id}` liest ueber den
+  Nutzer-Client und schreibt danach ueber den Service-Client den Status einer
+  abgebrochenen Verarbeitung. Massgeblich ist ADR 0002, geprueft wird es in
+  `backend/tests/test_service_rolle.py`.
 - **Eine CropBox blendet Inhalt aus, sie entfernt ihn nicht.** Woerter dahinter
   liefern Koordinaten ausserhalb von 0..1 und waeren unsichtbarer, aber
   zitierfaehiger Text. `clip_to_page` sortiert sie aus -- und zwar *bevor* der
