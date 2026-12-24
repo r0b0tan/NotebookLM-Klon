@@ -24,6 +24,8 @@ class ErrorCode(StrEnum):
     UPLOAD_FAILED = "upload_failed"
     EMBEDDING_FAILED = "embedding_failed"
     INGESTION_FAILED = "ingestion_failed"
+    INGESTION_INTERRUPTED = "ingestion_interrupted"
+    NOT_RETRYABLE = "not_retryable"
     # Fragebetrieb
     NO_SOURCES = "no_sources"
     SOURCES_NOT_READY = "sources_not_ready"
@@ -65,6 +67,12 @@ MESSAGES: dict[ErrorCode, str] = {
     ),
     ErrorCode.NO_VALID_CITATION: (
         "Es ließ sich keine Antwort belegen, die sich auf die Quellen stützt."
+    ),
+    ErrorCode.INGESTION_INTERRUPTED: (
+        "Die Verarbeitung wurde unterbrochen. Bitte erneut verarbeiten."
+    ),
+    ErrorCode.NOT_RETRYABLE: (
+        "Diese Quelle wird gerade verarbeitet oder ist bereits fertig."
     ),
     ErrorCode.QUESTION_EMPTY: "Bitte eine Frage eingeben.",
     ErrorCode.QUESTION_TOO_LONG: "Die Frage ist zu lang.",

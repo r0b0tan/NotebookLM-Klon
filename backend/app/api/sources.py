@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import logging
 import uuid
+from datetime import UTC, datetime, timedelta
 from typing import Annotated
 
 from fastapi import APIRouter, BackgroundTasks, Depends, File, UploadFile, status
@@ -37,7 +38,9 @@ SettingsDep = Annotated[Settings, Depends(get_settings)]
 PDF_MAGIC = b"%PDF-"
 CHUNK = 64 * 1024
 
-FIELDS = "id, notebook_id, filename, status, error_code, page_count, byte_size, created_at"
+FIELDS = (
+    "id, notebook_id, filename, status, error_code, page_count, byte_size, created_at, updated_at"
+)
 
 
 class SourceOut(BaseModel):
@@ -49,6 +52,8 @@ class SourceOut(BaseModel):
     page_count: int | None = None
     byte_size: int | None = None
     created_at: str
+    # Wird gebraucht, um ein abgebrochenes Einlesen zu erkennen.
+    updated_at: str | None = None
 
 
 class SignedUrl(BaseModel):
@@ -117,10 +122,57 @@ def _ingest_in_background(
         logger.exception("Einlesen von %s unerwartet abgebrochen", source_id)
 
 
+def _abgebrochene_freigeben(settings: Settings, zeilen: list[dict]) -> list[dict]:
+    """Holt Quellen aus ``pending``/``processing``, deren Einlesen nie endete.
+
+    Das Einlesen laeuft als Hintergrundaufgabe im selben Prozess. Stirbt der
+    Prozess mittendrin - Neustart, Deployment, OOM -, bleibt die Quelle fuer
+    immer in Arbeit. Es gibt niemanden mehr, der ihren Status setzen koennte:
+    Die Aufgabe, die das tun wuerde, ist gerade gestorben. Die Oberflaeche
+    zeigte dann endlos "wird verarbeitet", die Quelle war weder benutzbar noch
+    wiederholbar.
+
+    Bewusst hier, beim Lesen des Status, statt in einem Hintergrunddienst: Es
+    braucht keinen zweiten Prozess, keinen Scheduler, und es wirkt genau dann,
+    wenn jemand hinsieht. Der Preis ist, dass eine Quelle, die niemand abfragt,
+    auch nicht befreit wird - was niemanden stoert.
+
+    Die Grenze darf nicht zu knapp sein: Ein laufendes Einlesen mit vielen
+    Seiten dauert. ``INGESTION_TIMEOUT_SECONDS`` steht deshalb auf zehn
+    Minuten, nicht auf zehn Sekunden.
+    """
+    grenze = settings.ingestion_timeout_seconds
+    if grenze <= 0:
+        return zeilen
+
+    schwelle = datetime.now(UTC) - timedelta(seconds=grenze)
+    haengend = [
+        zeile
+        for zeile in zeilen
+        if zeile["status"] in ("pending", "processing")
+        and datetime.fromisoformat(zeile["updated_at"]) < schwelle
+    ]
+    if not haengend:
+        return zeilen
+
+    service = service_client(settings)
+    for zeile in haengend:
+        logger.warning(
+            "Quelle %s haengt seit %s in %s - als abgebrochen markiert",
+            zeile["id"],
+            zeile["updated_at"],
+            zeile["status"],
+        )
+        service.table("sources").update(
+            {"status": "failed", "error_code": str(ErrorCode.INGESTION_INTERRUPTED)}
+        ).eq("id", zeile["id"]).execute()
+        zeile["status"] = "failed"
+        zeile["error_code"] = str(ErrorCode.INGESTION_INTERRUPTED)
+    return zeilen
+
+
 @router.get("/notebooks/{notebook_id}/sources", response_model=list[SourceOut])
-def list_sources(
-    notebook_id: str, user: CurrentUserDep, settings: SettingsDep
-) -> list[dict]:
+def list_sources(notebook_id: str, user: CurrentUserDep, settings: SettingsDep) -> list[dict]:
     _owned_notebook_id(notebook_id, user, settings)
     client = user_client(settings, user.token)
     result = (
@@ -130,7 +182,7 @@ def list_sources(
         .order("created_at")
         .execute()
     )
-    return result.data
+    return _abgebrochene_freigeben(settings, result.data or [])
 
 
 @router.post(
@@ -183,9 +235,7 @@ async def upload_source(
         service.storage.from_(settings.supabase_storage_bucket).remove([storage_path])
         raise api_error(ErrorCode.UPLOAD_FAILED, status.HTTP_502_BAD_GATEWAY) from None
 
-    background.add_task(
-        _ingest_in_background, settings, source_id, notebook_id, storage_path
-    )
+    background.add_task(_ingest_in_background, settings, source_id, notebook_id, storage_path)
 
     created = result.data[0]
     return {k: created.get(k) for k in SourceOut.model_fields}
@@ -197,13 +247,66 @@ def get_source(source_id: str, user: CurrentUserDep, settings: SettingsDep) -> d
     result = client.table("sources").select(FIELDS).eq("id", source_id).execute()
     if not result.data:
         raise not_found()
-    return result.data[0]
+    # Auch hier, nicht nur in der Liste: Die Oberflaeche fragt beim Warten auf
+    # das Einlesen genau diesen Endpunkt ab. Haette nur die Liste die Freigabe,
+    # liefe das Polling ins Leere.
+    return _abgebrochene_freigeben(settings, result.data)[0]
+
+
+@router.post("/sources/{source_id}/reingest", response_model=SourceOut)
+def reingest_source(
+    source_id: str,
+    user: CurrentUserDep,
+    settings: SettingsDep,
+    background: BackgroundTasks,
+) -> dict:
+    """Liest eine gescheiterte Quelle erneut ein.
+
+    Die Datei liegt bereits im Storage - ein erneuter Upload waere unnoetig und
+    wuerde dem Nutzer eine Datei abverlangen, die er vielleicht gar nicht mehr
+    hat. Das Einlesen raeumt die Chunks der Quelle zuvor weg, Dubletten
+    entstehen also nicht.
+
+    Nur aus ``failed`` heraus. Waere es aus ``processing`` erlaubt, liefen zwei
+    Einlesevorgaenge auf derselben Quelle - und der langsamere ueberschriebe
+    das Ergebnis des schnelleren.
+
+    Die Zugehoerigkeit entscheidet RLS ueber den Nutzer-Client: Die erste
+    Abfrage liefert fuer eine fremde Quelle keine Zeile.
+    """
+    client = user_client(settings, user.token)
+    result = (
+        client.table("sources")
+        .select("id, notebook_id, storage_path, status")
+        .eq("id", source_id)
+        .execute()
+    )
+    if not result.data:
+        raise not_found()
+    quelle = result.data[0]
+
+    if quelle["status"] != "failed":
+        raise api_error(ErrorCode.NOT_RETRYABLE, status.HTTP_409_CONFLICT)
+
+    service = service_client(settings)
+    service.table("sources").update({"status": "pending", "error_code": None}).eq(
+        "id", source_id
+    ).execute()
+
+    background.add_task(
+        _ingest_in_background,
+        settings,
+        source_id,
+        str(quelle["notebook_id"]),
+        quelle["storage_path"],
+    )
+
+    frisch = client.table("sources").select(FIELDS).eq("id", source_id).execute()
+    return frisch.data[0]
 
 
 @router.get("/sources/{source_id}/file", response_model=SignedUrl)
-def source_file_url(
-    source_id: str, user: CurrentUserDep, settings: SettingsDep
-) -> dict:
+def source_file_url(source_id: str, user: CurrentUserDep, settings: SettingsDep) -> dict:
     """Kurzlebige Signed URL auf das PDF.
 
     Bewusst mit dem Nutzer-Client erzeugt: so entscheidet zusaetzlich die

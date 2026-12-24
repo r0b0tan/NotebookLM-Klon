@@ -25,6 +25,11 @@ class Settings(BaseSettings):
     # Obergrenze fuer die Modellkosten je Nutzer. 0 schaltet die Grenze ab -
     # nur fuer Tests gedacht, nicht fuer den Betrieb.
     max_questions_per_day: int = Field(default=50, alias="MAX_QUESTIONS_PER_DAY")
+    # Nach dieser Zeit gilt eine Quelle, die noch in Arbeit ist, als
+    # abgebrochen. Ein Prozessabbruch mitten im Einlesen hinterlaesst sonst
+    # eine Quelle, die fuer immer "wird verarbeitet" anzeigt und weder
+    # benutzbar noch wiederholbar ist.
+    ingestion_timeout_seconds: int = Field(default=600, alias="INGESTION_TIMEOUT_SECONDS")
 
     # --- Modelle ----------------------------------------------------------
     # "openai" oder "fake". "fake" schaltet deterministische Doubles ein und
