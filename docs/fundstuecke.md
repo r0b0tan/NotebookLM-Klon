@@ -403,11 +403,29 @@ Notizbuch, das dem angemeldeten Nutzer gehört. Genau der Ablauf, der einem
 Prüfenden passieren kann. Dass der Mitschnitt das in einer Minute zeigt statt
 in einem Nachmittag, ist der Ertrag von F-18.
 
-**Noch nicht behoben, bewusst.** Der naheliegende Weg ist, die `iat`-Prüfung
-abzuschalten (`options={"verify_iat": False}`): `iat` trägt keine
-Sicherheitsaussage, das tun Signatur und `exp`. Die Alternative wäre eine
-pauschale `leeway`, die aber auch `exp` aufweicht. Weil das die
-Tokenprüfung betrifft, steht die Entscheidung bei Christoph und nicht bei mir.
+**Behoben, nach Freigabe.** Weil es die Tokenprüfung betrifft, lag die
+Entscheidung bei Christoph; sie fiel auf `options={"verify_iat": False}` in
+`decode_token`. Die Begründung steht als Kommentar an der Option selbst: `iat`
+sagt nur, *wann* das Token entstanden ist, nicht wie lange es gilt. Dass es
+echt ist, sagt die Signatur; wie lange es gilt, sagen `exp` und `nbf`; für wen
+es gilt, sagen `aud` und `iss`. Alle vier bleiben scharf.
+
+Drei Tests halten das fest, und zwei davon grenzen nach oben ab — die Prüfung
+soll ja nicht einfach weicher werden, sondern genau an dieser einen Stelle:
+
+| Test | sichert |
+|---|---|
+| `test_token_mit_iat_in_der_zukunft_wird_angenommen` | eine vorgehende Uhr bei Supabase meldet niemanden mehr ab |
+| `test_abgelaufenes_token_bleibt_abgelehnt_trotz_iat_in_der_zukunft` | `exp` gilt weiterhin, auch bei widersprüchlichen Zeitstempeln |
+| `test_nbf_in_der_zukunft_bleibt_abgelehnt` | die Zusage „gilt erst ab" bleibt bindend |
+
+**Die Gegenprobe ist hier das Interessante.** Baut man die Option wieder aus,
+wird genau ein Test rot — der erste. Setzt man stattdessen die naheliegende
+Alternative ein, ein pauschales `leeway=600`, werden **zwei** Tests rot, und
+einer davon ist `test_abgelaufenes_token_ergibt_401`, der schon vorher da war:
+`leeway` hätte ein seit einer Minute abgelaufenes Token wieder gültig gemacht.
+Dass der schlechtere der beiden Wege einen bestehenden Sicherheitstest kippt,
+ist der beste Beleg dafür, dass die Tests an der richtigen Stelle greifen.
 
 **Lehre, zum zweiten Mal an derselben Stelle:** Ich hatte hier eine Vermutung
 als wahrscheinliche Ursache notiert und sie dreimal zitiert, ohne sie je zu
@@ -673,6 +691,64 @@ für kaputt gehalten und umgebaut.
 den ich dreimal als Ratenbegrenzung abgelegt hatte: Dort lehnt der Server
 ein Token ab, weil dessen `iat` aus seiner Sicht in der Zukunft liegt. Zwei
 Symptome, die nichts miteinander zu tun zu haben schienen, eine Ursache.
+
+---
+
+## F-20 — Eine Testsuite, die 185 Tests meldete und keinen einzigen ausführte
+
+**Symptom:** Keines, und das ist wieder der Punkt. `pytest -m "not integration"`
+meldete `185 skipped` und Exit-Code 0. Wer nur auf den Rückgabewert schaut —
+ein Skript, ein Hook, eine CI — sieht einen erfolgreichen Lauf.
+
+**Der Fund:** `pytest_collection_modifyitems` in
+`backend/tests/integration/conftest.py` hängte den Skip-Marker an **alle**
+Items der Session. Der Hook wird zwar nur in diesem Verzeichnis *definiert*,
+aber für den gesamten Lauf *gefragt*, und `items` ist die Liste aller
+gesammelten Tests, nicht die des eigenen Verzeichnisses. Fehlte eine der drei
+`SUPABASE_*`-Variablen in der Umgebung, bekam damit jeder Test im Repository
+den Marker — auch `test_extract.py` und `test_chunking.py`, die Supabase nie
+anfassen. Nachgemessen: Einzeln aufgerufen laufen dieselben Tests ohne jede
+Supabase- oder OpenAI-Variable grün durch. Die Abhängigkeit war reiner
+Kollateralschaden.
+
+Aufgefallen ist es nicht im Testlauf, sondern beim Durchsehen der
+Projektkonfiguration für einen Pre-Commit-Hook: Die Regel „bestehende Tests als
+Baseline ausführen" ist wertlos, solange die Baseline auch dann grün meldet,
+wenn sie leer ist.
+
+**Zweiter Fund im selben Code:** `pytestmark = pytest.mark.integration` stand in
+der conftest.py — und hat dort **keine Wirkung**. Empirisch geprüft in einem
+Wegwerf-Projekt: Der Test wurde unter `-m "not foo"` trotzdem gesammelt. Die
+Abgrenzung funktioniert nur deshalb, weil alle sechs Integrationsmodule den
+Marker zusätzlich selbst setzen. Die Zeile ist entfernt; sie sah aus wie eine
+Regel und war keine.
+
+**Korrektur:** Der Hook grenzt über den Pfad ab, nicht über den Marker. Der
+Marker hängt daran, dass jedes Modul ihn selbst setzt; der Pfad sagt, was
+gemeint ist — alles in diesem Verzeichnis braucht die lokale Instanz.
+
+**Warum der Regressionstest einen eigenen Aufruf braucht.** Der erste Entwurf
+hätte nichts getaugt: Ein Wächter, der in `tests/` liegt, bekommt in leerer
+Umgebung denselben Skip-Marker wie alles andere und schweigt genau in dem
+Zustand, den er melden soll. Gefunden hat das Christoph, nicht ich.
+`backend/tests/test_testumgebung.py` wird deshalb mit einem eigenen
+pytest-Aufruf geprüft — dann wird die Conftest des Integrationsverzeichnisses
+gar nicht erst geladen — und startet seinerseits einen Unterprozess über den
+*gesamten* Baum mit bereinigter Umgebung. Gelesen wird das Ergebnis als
+JUnit-XML, nicht aus der Textausgabe, und geprüft wird der Ausgang der Fälle,
+nicht ihre Anzahl: Die Zahl der Tests änderte sich schon während dieses
+Arbeitspakets von 185 auf 188.
+
+**Konsequenz für die CI:** Der Unit-Job läuft **ohne** jede
+Supabase-Konfiguration. Das ist kein Nebeneffekt, sondern der eigentliche
+Regressionsschutz — und zusätzlich bricht der Job ab, wenn null Tests
+ausgeführt wurden. Ein Exit-Code allein ist als Erfolgskriterium zu wenig.
+
+**Lehre:** „Grün" ist keine Aussage, solange nicht feststeht, wie viele Tests
+*gelaufen* sind. Ein übersprungener Test ist kein bestandener Test, und ein
+Werkzeug, das beides mit demselben Exit-Code quittiert, braucht eine zweite
+Frage. Dieselbe Klasse wie F-09 und F-15: Die Testmechanik ist Produktionscode
+für die Aussagekraft der Tests.
 
 ---
 

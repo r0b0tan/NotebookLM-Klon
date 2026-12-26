@@ -5,6 +5,11 @@ verlorengeht: Ein **abgelehntes Token** ist etwas anderes als ein **nicht
 erreichbarer Schluesselendpunkt**. Beides als 401 zu behandeln ist bequem und
 falsch - der zweite Fall meldet dem Nutzer, er sei nicht angemeldet, obwohl
 sein Token in Ordnung ist.
+
+Der zweite Schwerpunkt ist die Uhrzeit: Ein Unterschied zwischen der Uhr von
+Supabase und der dieses Prozesses darf einen angemeldeten Nutzer nicht
+abmelden - die Gueltigkeitsdauer des Tokens muss davon aber unberuehrt
+bleiben.
 """
 
 from __future__ import annotations
@@ -145,6 +150,46 @@ def test_hs256_ohne_konfiguriertes_secret_ergibt_401(monkeypatch):
     )
     with pytest.raises(HTTPException) as fehler:
         decode_token(token, ohne_secret)
+    assert fehler.value.status_code == 401
+
+
+# --- Abweichende Uhren ------------------------------------------------------
+
+
+def test_token_mit_iat_in_der_zukunft_wird_angenommen(settings):
+    """Eine vorgehende Uhr bei Supabase darf niemanden abmelden.
+
+    GoTrue stempelt "iat" mit der Uhr seines Containers, geprueft wuerde es
+    gegen die Uhr dieses Prozesses. Vor der Korrektur quittierte PyJWT das
+    woertlich mit "The token is not yet valid (iat)" - und die Oberflaeche
+    zeigte "Nicht angemeldet." auf einem eigenen Notizbuch. Siehe F-11.
+    """
+    vorgestellt = _hs256(settings, iat=dt.datetime.now(dt.UTC) + dt.timedelta(minutes=5))
+    claims = decode_token(vorgestellt, settings)
+    assert claims["sub"] == "11111111-1111-1111-1111-111111111111"
+
+
+def test_abgelaufenes_token_bleibt_abgelehnt_trotz_iat_in_der_zukunft(settings):
+    """Die Abgrenzung nach oben: Nur "iat" wird nachgesehen, "exp" nicht.
+
+    Ein pauschales "leeway" haette genau diesen Test rot gemacht - es haette
+    auch den Ablauf um dieselbe Spanne verschoben.
+    """
+    widerspruechlich = _hs256(
+        settings,
+        iat=dt.datetime.now(dt.UTC) + dt.timedelta(minutes=5),
+        exp=dt.datetime.now(dt.UTC) - dt.timedelta(minutes=1),
+    )
+    with pytest.raises(HTTPException) as fehler:
+        decode_token(widerspruechlich, settings)
+    assert fehler.value.status_code == 401
+
+
+def test_nbf_in_der_zukunft_bleibt_abgelehnt(settings):
+    """"nbf" sagt zu, ab wann das Token gelten soll - das bleibt bindend."""
+    noch_nicht = _hs256(settings, nbf=dt.datetime.now(dt.UTC) + dt.timedelta(hours=1))
+    with pytest.raises(HTTPException) as fehler:
+        decode_token(noch_nicht, settings)
     assert fehler.value.status_code == 401
 
 

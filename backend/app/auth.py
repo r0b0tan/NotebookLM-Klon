@@ -89,7 +89,23 @@ def decode_token(token: str, settings: Settings) -> dict[str, Any]:
         logger.info("Token-Header nicht lesbar: %s", exc)
         raise _unauthorized() from exc
 
-    options = {"require": ["exp", "sub"]}
+    # "iat" wird nicht geprueft, "exp" und "nbf" sehr wohl.
+    #
+    # Supabase stempelt "iat" mit der Uhr seines eigenen Containers, geprueft
+    # wuerde es gegen die Uhr dieses Prozesses. Laufen die beiden um Sekunden
+    # auseinander - unter WSL2 springt die Uhr sogar rueckwaerts -, dann ist
+    # ein gerade frisch ausgestelltes Token "noch nicht gueltig" und der
+    # angemeldete Nutzer sieht "Nicht angemeldet." auf seinem eigenen
+    # Notizbuch. Genau so beobachtet, siehe F-11 in docs/fundstuecke.md.
+    #
+    # Das ist vertretbar, weil "iat" keine Sicherheitsaussage traegt: Es sagt
+    # nur, wann das Token entstanden ist, nicht wie lange es gilt. Dass es
+    # echt ist, sagt die Signatur; wie lange es gilt, sagen "exp" und "nbf";
+    # fuer wen es gilt, sagen "aud" und "iss". Alle vier bleiben scharf. Die
+    # naheliegende Alternative - ein pauschales "leeway" - waere schlechter,
+    # weil sie auch "exp" um dieselbe Spanne aufweicht und damit abgelaufene
+    # Token verlaengert.
+    options = {"require": ["exp", "sub"], "verify_iat": False}
     try:
         if algorithm in ASYMMETRIC_ALGORITHMS:
             try:
