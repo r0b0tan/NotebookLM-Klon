@@ -31,3 +31,6 @@ frontend/public/spike/
 test-results/
 playwright-report/
 .playwright/
+
+# JUnit-Bericht des CI-Testlaufs
+backend/bericht.xml
