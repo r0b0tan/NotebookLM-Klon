@@ -752,6 +752,98 @@ für die Aussagekraft der Tests.
 
 ---
 
+## F-21 — Ein frischer Klon war nicht lauffähig, und niemand konnte es merken
+
+**Symptom:** Auf dem Entwicklungsrechner keines. 190 Tests grün, Anwendung
+läuft, nichts deutet auf etwas hin.
+
+**Ursache:** `langchain-core` wird vom Produktivcode auf Modulebene importiert
+— `app/rag/llm.py`, `answer.py` und `fakes.py` —, `langchain-openai` im
+Funktionsrumpf von `llm.py`, `reportlab` von der Fixture-Erzeugung. Keines der
+drei stand in `backend/pyproject.toml`. Sie lagen im `.venv`, von Hand
+installiert, irgendwann unterwegs. Damit ergab `pip install -e "backend[dev]"`
+ein Backend, das sich nicht importieren lässt.
+
+**Warum gefährlich:** Der Fehler ist auf dem Rechner, auf dem er entsteht,
+dauerhaft unsichtbar — und zwar nicht zufällig, sondern strukturell: Die
+Entwicklungsumgebung wächst mit jedem Installationsbefehl von Hand und
+entfernt sich dabei lautlos von der Deklaration. Niemand installiert zweimal
+von null. Getroffen hätte es den nächsten frischen Klon: ein neuer Rechner, ein
+neuer Mitarbeiter, die CI, ein Deployment. Immerhin laut, weil der Import auf
+Modulebene steht und schon die Collection abbricht; läge er nur im
+Funktionsrumpf wie bei `langchain-openai`, zeigte sich der Fehler erst im
+Betrieb und nur beim echten Anbieter.
+
+**Gefunden durch:** Keinen Test, sondern den Entwurf des CI-Workflows. Die
+Frage „was braucht ein leerer Rechner" stellt sich lokal nie — dort ist sie
+immer schon beantwortet. Nachgestellt in einem frischen venv:
+`pip install -e "backend[dev]"` meldet Erfolg, `python -c "import app.rag.llm"`
+dann `ModuleNotFoundError: No module named 'langchain_core'`, und der Testlauf
+bricht mit `4 errors during collection` ab — null ausgeführte Tests.
+
+**Behebung:** Die drei Deklarationen nachgetragen. Gegenprobe im frischen venv
+mit zuvor gelöschten Fixtures: 190 Tests ausgeführt, 14 PDFs automatisch
+erzeugt. Später auf einem echten Runner bestätigt. `openai` und
+`langchain-protocol` wurden bewusst **nicht** deklariert: Sie kommen transitiv
+und werden nirgends direkt importiert.
+
+**Lehre:** Ein Abhängigkeitsverzeichnis, das nie gegen eine leere Umgebung
+geprüft wird, ist keine Aussage, sondern eine Vermutung. Dieselbe Klasse wie
+F-20, nur eine Ebene tiefer: Dort meldete ein leerer Testlauf Erfolg, hier
+meldet eine unvollständige Deklaration Vollständigkeit. Der eigentliche Wert
+der CI liegt deshalb nicht in der Zeitersparnis, sondern darin, dass „frischer
+Klon" überhaupt regelmäßig stattfindet.
+
+---
+
+## F-22 — Lokal grün, auf dem Runner rot, bei identischer Werkzeugversion
+
+**Symptom:** `ruff check .github/scripts` meldete lokal `All checks passed!`.
+Derselbe Befehl brach im ersten CI-Lauf mit `EXE001 Shebang is present but file
+is not executable` ab.
+
+**Ursache:** Unbekannt. Das ist hier die ehrliche Antwort und keine Auslassung.
+Geprüft und ausgeschlossen: Die ruff-Version ist auf beiden Seiten 0.17.8 (aus
+dem CI-Installationsprotokoll bestätigt, nicht angenommen), der Dateimodus ist
+beidseitig `100644`, es gibt keine ruff-Konfiguration außerhalb von `backend/`
+und keine im Benutzerverzeichnis. Entscheidend: Die Regel löst lokal
+**grundsätzlich nicht** aus — auch nicht mit explizit ausgewählter Regel auf
+einer minimalen, nicht ausführbaren Datei mit Shebang. Es ist also keine Frage
+der Regelauswahl, sondern der Umgebung (hier WSL2). Woran genau, ist offen.
+
+**Warum gefährlich:** Nicht der Befund — der war trivial und in einer Minute
+behoben. Gefährlich ist der Schluss, den man danach *nicht* mehr ziehen darf:
+„lokal grün" belegt nicht „CI grün". Eine Prüfung, die lokal strukturell nicht
+anschlagen kann, reißt eine stille Lücke in jeden lokalen Vorablauf — und
+genau auf solche Vorabläufe stützt sich der Arbeitsablauf vor dem Commit.
+
+**Behebung:** Den Shebang entfernt, statt die Datei ausführbar zu machen. Keine
+Python-Datei dieses Repositories hat einen Shebang oder ist ausführbar; alle
+werden als `python <pfad>` aufgerufen. Damit richtet sich die Behebung nach der
+Konvention und nicht nach dem Werkzeug, und die Regel ist nicht mehr anwendbar
+statt nur zufällig still. Die Ursache der Abweichung bleibt offen.
+
+**Zweiter Fund im selben Lauf.** Der Schritt „Es müssen Tests ausgeführt worden
+sein" lief mit `if: always()` auch dann, wenn der Testlauf wegen des
+Lint-Fehlers übersprungen worden war. Er meldete dann wortgetreu richtig „kein
+Bericht" — und verdeckte die eigentliche Ursache mit einer zweiten
+Fehlermeldung. Die Bedingung lautet jetzt
+`always() && steps.unit-tests.conclusion != 'skipped'`: urteilen, wenn der Lauf
+stattfand, auch wenn er rot war; schweigen, wenn er nie stattfand. Dass diese
+Bedingung wirkt, ist nicht am grünen Job abzulesen — ein Tippfehler in der
+Schritt-Kennung wertet still zu `false` aus, der Schritt liefe nie mehr und der
+Job wäre trotzdem grün. Belegt ist es daran, dass der Schritt im Protokoll als
+*ausgeführt* erscheint und `190 Tests ausgefuehrt.` ausgibt.
+
+**Lehre:** Ein grüner lokaler Prüflauf sagt nur etwas aus, wenn feststeht, dass
+beide Seiten dieselben Regeln auf dieselbe Weise anwenden. Hier war sogar die
+Version identisch und das Ergebnis trotzdem verschieden. Was lokal nicht
+reproduzierbar ist, bleibt unbelegt, bis der Runner gesprochen hat — und ein
+Fix, den man lokal nicht gegenprüfen kann, wird als solcher benannt, statt ihn
+als geprüft auszugeben.
+
+---
+
 ## Kleinkram aus Versionsunterschieden
 
 Keine Denkfehler, aber Zeitfresser — festgehalten, damit sie es nicht zweimal
