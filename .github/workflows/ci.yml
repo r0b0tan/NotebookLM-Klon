@@ -54,11 +54,16 @@ jobs:
       # Schritt darunter einen Rueckfall nach F-20 ueberhaupt bemerken.
       # Erwartet: Unit-Tests ausgefuehrt, Integrationstests uebersprungen.
       - name: Unit-Tests
+        id: unit-tests
         working-directory: backend
         run: python -m pytest tests --junit-xml=bericht.xml
 
+      # always(), damit auch ein roter Testlauf noch auf ausgefuehrte Faelle
+      # geprueft wird -- aber nicht, wenn der Lauf gar nicht erst stattfand.
+      # Sonst meldet dieser Schritt nach einem Lint-Fehler "kein Bericht" und
+      # verdeckt die eigentliche Ursache mit einer zweiten Fehlermeldung.
       - name: Es muessen Tests ausgefuehrt worden sein
-        if: always()
+        if: always() && steps.unit-tests.conclusion != 'skipped'
         working-directory: backend
         run: python ../.github/scripts/ausgefuehrte_tests.py bericht.xml
 

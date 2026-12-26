@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Prueft, dass ein pytest-Lauf tatsaechlich Tests ausgefuehrt hat.
 
 Ein Lauf, der jeden Test ueberspringt, meldet Exit-Code 0 und sieht in der
