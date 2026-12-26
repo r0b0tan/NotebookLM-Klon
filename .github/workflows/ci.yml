@@ -1,0 +1,100 @@
+name: CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+# Der Workflow liest nur. Kein Schreibrecht, kein Zugriff auf Secrets.
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  backend:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    # Bewusst OHNE jede SUPABASE_*- und OPENAI_*-Variable. Das ist kein
+    # Versaeumnis, sondern der eigentliche Regressionsschutz aus F-20: Ein
+    # Unit-Lauf, der hier Konfiguration braeuchte, ist defekt. Ohne Schluessel
+    # kann ausserdem kein kostenpflichtiger Aufruf stattfinden.
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: backend/pyproject.toml
+
+      - name: Abhaengigkeiten
+        run: pip install -e './backend[dev]'
+
+      # Zwei Aufrufe, nicht einer mit --config: Ruff sucht die Konfiguration je
+      # Datei aufwaerts. Ein erzwungenes backend/pyproject.toml vom
+      # Wurzelverzeichnis aus laesst `app` und `tests` als fremd gelten und
+      # erzeugt zwoelf falsche I001-Befunde. Die Skripte unter .github/ laufen
+      # deshalb gegen die Ruff-Standardregeln; gegen den strengeren Satz des
+      # Projekts (E,F,I,UP,B) sind sie ebenfalls geprueft, nur nicht hier.
+      - name: Linting
+        run: |
+          ruff check backend
+          ruff check .github/scripts
+
+      # Vor den Tests, nicht danach: Wenn der Waechter selbst defekt ist, darf
+      # sein Urteil ueber den Testlauf nicht geglaubt werden.
+      - name: Waechter pruefen
+        run: python -m pytest .github/scripts
+
+      # Der ganze Baum, nicht nur tests/ ohne integration: Nur so wird die
+      # Conftest des Integrationsverzeichnisses geladen - und nur dann kann der
+      # Schritt darunter einen Rueckfall nach F-20 ueberhaupt bemerken.
+      # Erwartet: Unit-Tests ausgefuehrt, Integrationstests uebersprungen.
+      - name: Unit-Tests
+        working-directory: backend
+        run: python -m pytest tests --junit-xml=bericht.xml
+
+      - name: Es muessen Tests ausgefuehrt worden sein
+        if: always()
+        working-directory: backend
+        run: python ../.github/scripts/ausgefuehrte_tests.py bericht.xml
+
+      # Eigener Aufruf, nicht Teil des Laufs darueber: In einem gemeinsamen Lauf
+      # kann dieser Waechter selbst uebersprungen werden und schweigt dann genau
+      # in dem Zustand, den er melden soll (F-20).
+      - name: Testumgebung
+        working-directory: backend
+        run: python -m pytest tests/test_testumgebung.py
+
+  frontend:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Abhaengigkeiten
+        working-directory: frontend
+        run: npm ci
+
+      # Build vor Formatierung: Der gewichtigere Befund zuerst. `always()` sorgt
+      # dafuer, dass beide Ergebnisse in einem Lauf sichtbar werden, statt dass
+      # ein Formatierungsfund den Build verdeckt - oder umgekehrt.
+      # Die Typpruefung steckt im Build: ng faehrt den Angular-Compiler mit den
+      # Optionen aus tsconfig.json. Ein eigener tsc-Lauf pruefte dasselbe zweimal.
+      - name: Build
+        working-directory: frontend
+        run: npx ng build
+
+      - name: Formatierung
+        if: always()
+        working-directory: frontend
+        run: npx prettier --check "src/**/*.{ts,html,css}" "e2e/**/*.ts"
