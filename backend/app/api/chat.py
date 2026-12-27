@@ -36,7 +36,12 @@ from app.config import Settings, get_settings
 from app.db import service_client, user_client
 from app.errors import MESSAGES, ErrorCode, api_error, not_found
 from app.rag.answer import MAX_QUESTION_CHARS, answer_from_chunks
-from app.rag.llm import ModelConfigurationError, get_chat_model, get_embeddings
+from app.rag.llm import (
+    ModelConfigurationError,
+    embedding_kennung,
+    get_chat_model,
+    get_embeddings,
+)
 from app.rag.retrieval import search_chunks
 
 logger = logging.getLogger(__name__)
@@ -199,13 +204,24 @@ def ask(
     )
 
     if not treffer:
+        # Leere Treffermenge hat zwei sehr verschiedene Ursachen: Die Frage
+        # passt zu nichts -- oder die Chunks stammen aus einem anderen
+        # Vektorraum und sind fuer die Suche gar nicht erreichbar. Nur die
+        # erste ist eine Aussage ueber die Frage. Die zweite als "nichts
+        # gefunden" auszugeben, schickte den Nutzer in sein PDF, obwohl die
+        # Quelle neu verarbeitet werden muss.
+        code = (
+            ErrorCode.STALE_EMBEDDINGS
+            if _fremder_vektorraum(client, settings, notebook_id)
+            else ErrorCode.NO_RELEVANT_PASSAGE
+        )
         return _speichern(
             service,
             notebook_id,
             inhalt,
-            text=MESSAGES[ErrorCode.NO_RELEVANT_PASSAGE],
+            text=MESSAGES[code],
             citations=(),
-            code=ErrorCode.NO_RELEVANT_PASSAGE,
+            code=code,
         )
 
     verlauf = _verlauf(client, notebook_id, settings.history_turns)
@@ -322,6 +338,35 @@ def _verlauf(client, notebook_id: str, turns: int) -> tuple[tuple[str, str], ...
         .execute()
     )
     return tuple((row["role"], row["content"]) for row in reversed(result.data or []))
+
+
+def _fremder_vektorraum(client, settings: Settings, notebook_id: str) -> bool:
+    """Liegen in diesem Notizbuch Chunks aus einem anderen Vektorraum?
+
+    Gefragt wird nur, wenn die Suche leer ausging -- es geht darum, die
+    Ursache zu benennen, nicht darum, sie zu beheben. Eine Zeile genuegt als
+    Nachweis, deshalb `limit(1)`.
+
+    Gelesen wird ueber den **Nutzer**-Client: Es sind Nutzerdaten, also
+    entscheidet RLS, was sichtbar ist (ADR 0002). Der Service-Client haette
+    hier die Zugehoerigkeit zur einzigen Pruefung gemacht.
+    """
+    try:
+        ergebnis = (
+            client.table("chunks")
+            .select("id")
+            .eq("notebook_id", notebook_id)
+            .neq("embedding_model", embedding_kennung(settings))
+            .limit(1)
+            .execute()
+        )
+    except Exception:
+        # Die Antwort haengt nicht an dieser Auskunft. Scheitert sie, bleibt
+        # es bei der bisherigen Meldung -- eine falsche Diagnose waere
+        # schlechter als die unspezifische.
+        logger.exception("Vektorraum der Chunks konnte nicht geprueft werden")
+        return False
+    return bool(ergebnis.data)
 
 
 def _speichern(

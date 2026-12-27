@@ -1,17 +1,43 @@
+/* Notizbuch: links die Unterhaltung, rechts das Dokument.
+ *
+ * Zwei Bereiche statt drei. Die Quellenliste ist eine Handvoll Zeilen
+ * Metadaten und bekam frueher eine eigene Spalte; das Dokument blieb dafuer
+ * so schmal, dass eine A4-Seite nur verkleinert hineinpasste. Jetzt gehoeren
+ * Quellen und Fundstelle zusammen: Was rechts steht, ist das Dokument -
+ * welches, in welchem Zustand, und sein Inhalt.
+ */
+
+:host {
+  /* Fuellt die Hoehe, die `main` uebrig laesst. Ohne min-height: 0 schrumpft
+     das Element nie unter die Hoehe seines Inhalts, und die inneren
+     Scrollbereiche haetten keine Grenze, an der sie scrollen koennten. */
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.seitenkopf {
+  flex: none;
+}
+
 h1 {
-  font-size: 1.25rem;
-  margin: 0 0 0.75rem;
+  font-size: 1.375rem;
+  margin: 0;
 }
 
 h2 {
-  font-size: 0.8125rem;
+  font-size: 0.75rem;
   text-transform: uppercase;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.06em;
   color: var(--gedaempft);
-  margin: 0 0 0.5rem;
+  margin: 0;
 }
 
 .raster {
+  flex: 1 1 auto;
+  min-height: 0;
   display: grid;
   /* minmax(0, ...) statt 1fr: Die Grundeinstellung einer Grid-Spalte ist
      min-content breit. Eine gerenderte PDF-Seite ist rund 650 Pixel breit und
@@ -19,75 +45,63 @@ h2 {
      seitlich aus dem Bild, und zwar erst nach dem Klick auf ein Zitat. Mit 0
      als Untergrenze darf die Spalte schmaler werden als ihr Inhalt, und der
      Viewer scrollt in sich selbst. Siehe F-12. */
-  grid-template-columns: minmax(0, 16rem) minmax(0, 1fr) minmax(0, 1.2fr);
+  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
   gap: 1rem;
-  align-items: start;
 }
 
 section {
   border: 1px solid var(--rand);
-  border-radius: 8px;
+  border-radius: 12px;
   background: var(--flaeche);
-  padding: 0.75rem;
+  padding: 1rem;
   /* Aus demselben Grund: Ein Grid-Element schrumpft sonst nicht unter die
      Breite seines Inhalts. */
   min-width: 0;
-}
-
-/* --- Quellen --- */
-
-.quellen ul {
-  list-style: none;
-  margin: 0.5rem 0 0;
-  padding: 0;
+  min-height: 0;
   display: flex;
   flex-direction: column;
-  gap: 0.4rem;
+  gap: 0.75rem;
 }
 
-.quellen li {
-  display: flex;
-  flex-direction: column;
-  font-size: 0.875rem;
-  padding: 0.4rem 0.5rem;
-  border-radius: 5px;
-  background: var(--grund);
-}
-
-.quellen .name {
-  overflow-wrap: anywhere;
-}
-
-.quellen .status {
-  color: var(--gedaempft);
-  font-size: 0.8125rem;
-}
-
-/* --- Unterhaltung --- */
+/* --- Unterhaltung -------------------------------------------------------- */
 
 .verlauf {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
   display: flex;
   flex-direction: column;
-  gap: 0.6rem;
-  max-height: 60vh;
-  overflow-y: auto;
-  margin-bottom: 0.75rem;
+  gap: 0.5rem;
+  padding-right: 0.25rem;
 }
 
+/* Blasen statt gleich breiter Bloecke: Links und rechts sagt, wer spricht,
+   bevor man ein Wort gelesen hat. Die Farben kommen aus der Palette der
+   Anwendung - ein fremdes Messenger-Gruen passt in keine der beiden
+   Fassungen. */
 .wortmeldung {
-  padding: 0.55rem 0.7rem;
-  border-radius: 8px;
+  max-width: 82%;
+  align-self: flex-start;
+  padding: 0.6rem 0.85rem;
+  border-radius: 16px;
+  border-bottom-left-radius: 5px;
   background: var(--grund);
+  border: 1px solid var(--rand);
 }
 
 .wortmeldung.eigen {
+  align-self: flex-end;
   background: var(--eigen);
+  border-color: transparent;
+  border-radius: 16px;
+  border-bottom-right-radius: 5px;
 }
 
 .wortmeldung p {
   margin: 0;
   line-height: 1.5;
   white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 .beleg {
@@ -113,28 +127,110 @@ section {
   border-radius: 3px;
 }
 
+/* Die Belege unter der Antwort als Chips: eine Aufzaehlung sah aus wie Text,
+   den man lesen soll - angeklickt werden will sie aber. */
 .belegliste {
   list-style: none;
-  margin: 0.5rem 0 0;
+  margin: 0.6rem 0 0;
   padding: 0;
   display: flex;
-  flex-direction: column;
-  gap: 0.2rem;
+  flex-wrap: wrap;
+  gap: 0.3rem;
 }
 
 .belegliste button {
-  background: none;
-  border: none;
-  padding: 0;
-  font-size: 0.8125rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  max-width: 100%;
+  padding: 0.15rem 0.5rem 0.15rem 0.2rem;
+  border: 1px solid var(--rand);
+  border-radius: 999px;
+  background: var(--flaeche);
+  font-size: 0.75rem;
   color: var(--gedaempft);
   cursor: pointer;
   text-align: left;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
-.belegliste button:hover {
+.belegliste .ziffer {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 1.1rem;
+  height: 1.1rem;
+  border-radius: 50%;
+  background: var(--eigen);
   color: var(--betont);
-  text-decoration: underline;
+  font-weight: 600;
+}
+
+.belegliste button:hover,
+.belegliste button:focus-visible {
+  color: var(--text);
+  border-color: var(--betont);
+}
+
+/* Wartehinweis in der Form, die ein Messenger dafuer hat. */
+.tippt {
+  align-self: flex-start;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0.5rem 0.85rem;
+  border-radius: 16px;
+  border-bottom-left-radius: 5px;
+  background: var(--grund);
+  color: var(--gedaempft);
+  font-size: 0.875rem;
+}
+
+.punkte {
+  display: inline-flex;
+  gap: 0.2rem;
+}
+
+.punkte i {
+  width: 0.35rem;
+  height: 0.35rem;
+  border-radius: 50%;
+  background: var(--gedaempft);
+  animation: tippen 1.2s infinite ease-in-out;
+}
+
+.punkte i:nth-child(2) {
+  animation-delay: 0.15s;
+}
+
+.punkte i:nth-child(3) {
+  animation-delay: 0.3s;
+}
+
+@keyframes tippen {
+  0%,
+  60%,
+  100% {
+    opacity: 0.3;
+  }
+  30% {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .punkte i {
+    animation: none;
+  }
+}
+
+.eingabe {
+  flex: none;
+  border-top: 1px solid var(--rand);
+  padding-top: 0.75rem;
 }
 
 .frageform {
@@ -145,48 +241,203 @@ section {
 
 .frageform textarea {
   flex: 1;
+  min-width: 0;
+  /* Als Inline-Element haette es unter sich noch den Platz der Grundlinie -
+     der Knopf daneben stuende dann sichtbar hoeher. */
+  display: block;
+  /* Zwei Zeilen: Auf dem Telefon bricht der Platzhalter um, und bei einer
+     Zeile stand seine zweite Haelfte ausserhalb des Feldes. */
+  min-height: 3.25rem;
+  /* Hochziehen darf man es, aber nicht endlos - sonst frisst das Feld den
+     Verlauf, der daneben an Hoehe verliert. */
   resize: vertical;
+  max-height: 10rem;
   font: inherit;
+  border-radius: 10px;
 }
 
-/* --- Dokument --- */
+.frageform button {
+  flex: none;
+  border-radius: 10px;
+}
 
-.dokument app-pdf-viewer {
-  display: block;
+/* --- Dokument ------------------------------------------------------------ */
+
+.dokumentkopf {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+/* Der native Dateidialog laesst sich nicht gestalten. Das Eingabefeld bleibt
+   deshalb da und messbar - nur unsichtbar klein -, und die Beschriftung
+   daneben sieht aus wie ein Knopf. Nicht display: none: ein ausgeblendetes
+   Feld ist fuer Tastatur und Testwerkzeuge nicht mehr erreichbar. */
+.hochladen {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.hochladen input[type='file'] {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.hochladen span {
+  padding: 0.3rem 0.7rem;
+  border: 1px solid var(--rand);
+  border-radius: 999px;
+  background: var(--grund);
+  font-size: 0.8125rem;
+  color: var(--gedaempft);
+  white-space: nowrap;
+}
+
+.hochladen:hover span,
+.hochladen:focus-within span {
+  border-color: var(--betont);
+  color: var(--text);
+}
+
+.quellen {
+  flex: none;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  /* Bei vielen Quellen sonst kein Platz mehr fuer das Dokument selbst. */
+  max-height: 6.5rem;
+  overflow-y: auto;
+}
+
+.quellen li {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.quellen .quelle {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.05rem;
+  max-width: 16rem;
+  padding: 0.3rem 0.7rem;
+  border: 1px solid var(--rand);
+  border-radius: 8px;
+  background: var(--grund);
+  text-align: left;
+  cursor: pointer;
+}
+
+.quellen .quelle.aktiv {
+  border-color: var(--betont);
+  background: var(--eigen);
+}
+
+.quellen .quelle:disabled {
+  cursor: default;
+}
+
+.quellen .name {
+  font-size: 0.8125rem;
+  font-weight: 500;
   max-width: 100%;
-  max-height: 70vh;
-  /* Breite Seiten scrollen hier und nicht im Browserfenster. */
-  overflow: auto;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.quellen .status {
+  color: var(--gedaempft);
+  font-size: 0.75rem;
+}
+
+.quellen .erneut {
+  padding: 0.2rem 0.5rem;
+  font-size: 0.75rem;
+  border-radius: 6px;
+}
+
+/* Der Betrachter bekommt die gesamte Resthoehe und scrollt in sich selbst.
+   --betrachterhoehe greift in die Komponente hinein, ohne ihre Kapselung zu
+   umgehen: Sie gibt die Variable mit 80vh als Vorgabe selbst vor. */
+.betrachter {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  border: 1px solid var(--rand);
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.betrachter app-pdf-viewer {
+  --betrachterhoehe: 100%;
+  display: block;
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+}
+
+.betrachter .leer {
+  margin: auto;
+  padding: 1rem;
+  text-align: center;
+  max-width: 24rem;
 }
 
 .leer,
 .hinweis {
   color: var(--gedaempft);
   font-size: 0.875rem;
-  margin: 0.5rem 0 0;
+  margin: 0;
 }
 
-/* --- Schmale Geräte ---
-   Eine Spalte, Reihenfolge nach Arbeitsablauf: erst hochladen, dann fragen,
-   dann die Fundstelle ansehen. */
+.eingabe .hinweis {
+  margin-bottom: 0.5rem;
+}
+
+/* --- Schmale Geräte ------------------------------------------------------
+   Eine Spalte, Reihenfolge nach Arbeitsablauf: erst fragen, dann die Stelle
+   im Dokument ansehen. Keine Reiter: Nach dem Klick auf eine Belegziffer muss
+   die Markierung ohne Umschalten erreichbar bleiben. */
 
 @media (max-width: 1100px) {
+  :host {
+    /* Die Seite scrollt hier wieder als Ganzes in `main`; feste Hoehen fuer
+       zwei untereinanderliegende Bereiche ergaeben zwei winzige Fenster. */
+    flex: 0 0 auto;
+  }
+
   .raster {
     grid-template-columns: minmax(0, 1fr);
+    flex: 0 0 auto;
+  }
+
+  section {
+    min-height: 0;
   }
 
   .verlauf {
-    max-height: none;
+    max-height: 55vh;
   }
-}
 
-.quellen .erneut {
-  margin-top: 0.25rem;
-  padding: 0.15rem 0.5rem;
-  font-size: 0.75rem;
-  border: 1px solid var(--rand);
-  border-radius: 4px;
-  background: var(--flaeche);
-  color: inherit;
-  cursor: pointer;
+  .betrachter app-pdf-viewer {
+    --betrachterhoehe: 70vh;
+  }
+
+  .betrachter {
+    min-height: 12rem;
+  }
 }

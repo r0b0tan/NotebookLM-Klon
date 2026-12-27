@@ -27,7 +27,7 @@ from app.pdf.extract import (
     PdfExtractionError,
     extract_pages,
 )
-from app.rag.llm import get_embeddings
+from app.rag.llm import embedding_kennung, get_embeddings
 
 logger = logging.getLogger(__name__)
 
@@ -109,6 +109,10 @@ def _run(
         raise IngestionError(ErrorCode.NO_EXTRACTABLE_TEXT)
 
     vectors = _embed([c.content for c in chunks], settings)
+    # Zu jedem Vektor gehoert die Angabe, aus welchem Vektorraum er stammt.
+    # Sie wird hier einmal bestimmt, damit alle Zeilen eines Laufs dieselbe
+    # tragen -- auch wenn jemand waehrenddessen die Konfiguration umstellt.
+    kennung = embedding_kennung(settings)
 
     # Ein erneuter Lauf darf keine Dubletten hinterlassen. Der Unique-Index auf
     # (source_id, chunk_index) wuerde das abfangen, aber mit einem technischen
@@ -129,6 +133,9 @@ def _run(
             # CropBox-relativ, Drehung bereits eingerechnet.
             "rects": [r.as_dict() for r in c.rects],
             "embedding": vector,
+            # Ohne diese Angabe lehnt die Datenbank die Zeile ab: Die Spalte
+            # ist `not null` und hat bewusst keinen Default.
+            "embedding_model": kennung,
         }
         for c, vector in zip(chunks, vectors, strict=True)
     ]

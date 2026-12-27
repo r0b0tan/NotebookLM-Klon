@@ -27,6 +27,10 @@ ERLAUBT = {
     "_ingest_in_background": "Einlesen: schreibt Status und Chunks, laeuft ohne Nutzertoken",
     "upload_source": "Registriert die Quelle; Zugehoerigkeit vorher ueber Nutzer-Client",
     "_abgebrochene_freigeben": "Setzt den Status einer abgebrochenen Verarbeitung",
+    "_veraltete_freigeben": (
+        "Setzt den Status einer Quelle, deren Einbettungen aus einem fremden "
+        "Vektorraum stammen; gelesen wird vorher ueber den Nutzer-Client"
+    ),
     "reingest_source": "Setzt den Status zurueck; Zugehoerigkeit vorher geprueft",
     "ask": "Schreibt Nachrichten und Zitate, die Nutzer nicht selbst schreiben duerfen",
 }

@@ -378,9 +378,19 @@ test.describe('Ein Notizbuch benutzen', () => {
 
       // Nichts darf seitlich aus dem Bild laufen - sonst ist die Seite auf dem
       // Telefon nur mit horizontalem Scrollen bedienbar.
-      const ueberbreite = await page.evaluate(
-        () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
-      );
+      //
+      // Geprueft werden beide Scrollbereiche. Das Dokument allein genuegt
+      // nicht mehr: Seit die Anwendung die Fensterhoehe fuellt, scrollt der
+      // Inhalt in <main>, und eine zu breite Spalte zeigte sich dort als
+      // waagerechter Balken, waehrend documentElement unauffaellig blieb.
+      const ueberbreite = await page.evaluate(() => {
+        const dok = document.documentElement;
+        const haupt = document.querySelector('main');
+        return Math.max(
+          dok.scrollWidth - dok.clientWidth,
+          haupt ? haupt.scrollWidth - haupt.clientWidth : 0,
+        );
+      });
       expect(ueberbreite, 'Die Seite ist breiter als das Gerät').toBeLessThanOrEqual(1);
     } finally {
       await aufraeumen(page, titel);

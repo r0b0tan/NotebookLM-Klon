@@ -1,10 +1,29 @@
+/* Rahmen der Anwendung.
+ *
+ * Die Anwendung fuellt genau die Fensterhoehe und scrollt nicht als Ganzes.
+ * Grund: Das Notizbuch braucht zwei Bereiche, die unabhaengig voneinander
+ * scrollen - der Verlauf und das Dokument. Scrollte zusaetzlich das Fenster,
+ * wanderte das Eingabefeld beim Lesen einer langen Antwort aus dem Bild.
+ *
+ * `main` ist dabei der Scrollbereich fuer alle Seiten, die von sich aus keine
+ * Hoehe beanspruchen (Anmeldung, Liste, Pruefseite). Eine Seite, die die volle
+ * Hoehe will, setzt in ihrem eigenen Stylesheet `:host { flex: 1; min-height: 0 }`.
+ */
+
+:host {
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+}
+
 .kopf {
+  flex: none;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 1rem;
   flex-wrap: wrap;
-  padding: 0.75rem 1rem;
+  padding: 0.75rem 1.25rem;
   border-bottom: 1px solid var(--rand);
   background: var(--flaeche);
 }
@@ -29,13 +48,47 @@
 }
 
 main {
-  padding: 1rem;
-  max-width: 1400px;
+  flex: 1 1 auto;
+  /* Ohne das schrumpft ein Flex-Element nie unter die Hoehe seines Inhalts -
+     dieselbe Falle wie bei den Grid-Spalten, siehe F-12. */
+  min-height: 0;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: 1500px;
   margin: 0 auto;
+  padding: 1.25rem;
+}
+
+/* Das Outlet selbst ist ein leeres Element; als Flex-Kind stoert es nur. */
+router-outlet {
+  display: none;
+}
+
+/* Auf schmalen Geraeten scrollt wieder die Seite selbst.
+ *
+ * Dort liegen die Bereiche ohnehin untereinander, ein festgenagelter Rahmen
+ * braechte also nichts - koestete aber: Scrollt nur ein innerer Behaelter,
+ * blenden mobile Browser ihre Adressleiste nicht aus, und es bleibt dauerhaft
+ * weniger Platz als noetig. */
+@media (max-width: 1100px) {
+  :host {
+    height: auto;
+    min-height: 100dvh;
+  }
+
+  main {
+    overflow: visible;
+  }
 }
 
 @media (max-width: 600px) {
   .email {
     display: none;
+  }
+
+  main {
+    padding: 0.75rem;
   }
 }

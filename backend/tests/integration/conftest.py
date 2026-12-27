@@ -201,6 +201,34 @@ def alice_notebook(api, alice) -> str:
     return response.json()["id"]
 
 
+def _eingelesen(api, account: Account, quelle: dict) -> dict:
+    """Stellt sicher, dass die Quelle tatsaechlich eingelesen wurde.
+
+    Der Upload antwortet mit 201, sobald die Datei im Storage liegt - das
+    Einlesen laeuft danach als Hintergrundaufgabe, und die faengt *jede*
+    Ausnahme ab (`_ingest_in_background`). Ein gescheitertes Einlesen ist dem
+    201 also nicht anzusehen.
+
+    Eine Fixture, die nur das 201 prueft, liefert dann eine Quelle ohne
+    Chunks. Der Test, der sie bekommt, prueft danach nicht mehr seinen
+    Gegenstand, sondern stolpert ueber eine leere Datenbank - und meldet
+    irgendeinen falschen Fehlercode statt der Ursache. Genau so ist
+    `test_fremder_vektorraum_wird_benannt...` einmal rot geworden.
+
+    Deshalb bricht der Lauf hier ab, mit Status und Fehlercode im Klartext.
+    """
+    antwort = api.get(f"/api/sources/{quelle['id']}", headers=auth(account))
+    assert antwort.status_code == 200, antwort.text
+    stand = antwort.json()
+    assert stand["status"] == "ready", (
+        f"Quelle {quelle['id']} wurde nicht eingelesen: "
+        f"status={stand['status']} error_code={stand.get('error_code')}. "
+        "Das ist keine Aussage ueber den Pruefgegenstand des Tests, sondern "
+        "ueber das Einlesen - im Log steht die Ursache."
+    )
+    return stand
+
+
 @pytest.fixture
 def alice_source(api, alice, alice_notebook) -> dict:
     with FIXTURE_PDF.open("rb") as handle:
@@ -210,7 +238,7 @@ def alice_source(api, alice, alice_notebook) -> dict:
             headers=auth(alice),
         )
     assert response.status_code == 201, response.text
-    return response.json()
+    return _eingelesen(api, alice, response.json())
 
 
 @pytest.fixture
@@ -228,4 +256,4 @@ def alice_rag_source(api, alice, alice_notebook) -> dict:
             headers=auth(alice),
         )
     assert response.status_code == 201, response.text
-    return response.json()
+    return _eingelesen(api, alice, response.json())

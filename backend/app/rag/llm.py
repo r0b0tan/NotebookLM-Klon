@@ -28,6 +28,30 @@ class ModelConfigurationError(RuntimeError):
     """Die Modellkonfiguration ist unbrauchbar - fruehzeitig und laut melden."""
 
 
+def embedding_kennung(settings: Settings) -> str:
+    """Benennt den Vektorraum, aus dem die Embeddings dieser Konfiguration
+    stammen.
+
+    Die Kennung wird zu jedem Chunk gespeichert und beim Suchen verlangt. Ohne
+    sie liegen Vektoren verschiedener Modelle im selben Index, und der Abstand
+    zwischen ihnen ist eine Zahl, die wie Aehnlichkeit aussieht und keine ist.
+
+    Drei Angaben, weil jede einzelne den Vektorraum wechselt:
+
+    * der Anbieter -- ``fake`` rechnet mit Hashes, nicht mit Gelerntem,
+    * das Modell -- ``text-embedding-3-small`` und ``-3-large`` sind nicht
+      vergleichbar,
+    * die Dimensionszahl -- OpenAI kuerzt auf Wunsch, und ein gekuerzter
+      Vektor zeigt in eine andere Richtung als der volle.
+
+    Sie steht bewusst hier und nicht bei der Datenbank: Dieses Modul ist die
+    einzige Stelle, die den Anbieter kennt, und soll es bleiben.
+    """
+    if settings.use_fake_models:
+        return f"fake:hashing:{settings.embedding_dimensions}"
+    return f"openai:{settings.openai_embedding_model}:{settings.embedding_dimensions}"
+
+
 @lru_cache(maxsize=4)
 def _cached_openai_embeddings(model: str, dimensions: int, api_key: str) -> Embeddings:
     from langchain_openai import OpenAIEmbeddings
