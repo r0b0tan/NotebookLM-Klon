@@ -811,8 +811,23 @@ Oberflaeche aus. `compose.yaml` nagelt den Wert deshalb zusaetzlich fest. Siehe
 F-25.
 
 **Offen bleibt:** Die Produktivinstanz, der Hostname und die beiden
-Pruefkonten darauf -- siehe E-12. Ausserdem prueft die CI das Image nicht: Ein
-Dockerfile, das niemand baut, rostet. Das gehoert zu AP 13, nicht hierher.
+Pruefkonten darauf -- siehe E-12.
+
+**Was dieses Arbeitspaket an AP 13 abgegeben hat** (Entscheidung vom
+2026-12-27, waehrend der Durchsicht):
+
+1. **Die CI baut das Image nicht.** Ein Dockerfile, das niemand baut, rostet.
+   Alle acht Befunde dieses Pakets kamen aus der Durchsicht, nicht aus der
+   Pipeline -- die war durchgehend gruen.
+2. **`modellanbieterPruefen` wird aus dem `globalSetup` herausgeloest und
+   bekommt eigene Faelle:** leer, Leerzeichen, `fake`, `FAKE`, `openai`, nicht
+   erreichbar. Die Sperre haengt heute an einer `if`-Bedingung, die kein Test
+   abdeckt; belegt wurde sie jedes Mal von Hand gegen einen Container oder
+   einen toten Port. Dreimal hatte sie ein Loch, einmal davon entstand beim
+   Stopfen des vorigen (F-24). Testmechanik ist Produktionscode -- siehe F-09.
+3. Dazu die ohnehin fehlenden **Frontend-Unit-Tests**: Es gibt bis heute keine
+   einzige `.spec.ts` unter `frontend/src`, obwohl die Teststrategie in
+   `discovery.md` Abschnitt 11 Vitest dafuer vorsieht.
 
 **Im Video in einem Satz:** _(von mir)_
 
