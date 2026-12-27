@@ -1091,6 +1091,60 @@ zweiten Hinsehen verstanden.
 
 ---
 
+## F-27 — Der Proxy haette die Uploadgrenze der Anwendung still ersetzt
+
+**Symptom:** Ein PDF ueber 1 MB kommt nicht an. Die Anwendung sieht die
+Anfrage nie, ihr Log bleibt leer, und der Nutzer bekommt eine
+nginx-Fehlerseite -- nicht die fachliche Meldung, die fuer diesen Fall gebaut
+und getestet ist.
+
+**Ursache:** `client_max_body_size` steht bei nginx standardmaessig auf 1 MB.
+`MAX_UPLOAD_BYTES` der Anwendung steht auf 25 MiB. Zwischen beiden Werten
+liegt der ganze Bereich, in dem die Anwendung eine Datei annehmen wuerde und
+der Proxy sie vorher abweist -- mit Status 413 und eigener HTML-Seite.
+
+Gemessen mit einer 5-MB-Datei gegen den echten Server-Block:
+
+| Fassung | Ergebnis |
+|---|---|
+| mit `client_max_body_size 32m` | Status 401, `application/json` -- die Anfrage erreicht die Anwendung, die sie mangels Token ablehnt |
+| ohne die Zeile | Status 413, `text/html`, Signatur `<center>nginx/1.29.8</center>` |
+
+**Warum gefaehrlich:** Die Pruefung auf die Dateigroesse *existiert* in der
+Anwendung, hat Tests und liefert einen Fehlercode. Sie waere im Betrieb
+trotzdem tot gewesen -- ersetzt durch eine fremde Grenze, die niemand
+konfiguriert hat und die in keiner Testsuite auftaucht. Die Unit-Tests waeren
+weiter gruen geblieben: Sie reden mit der Anwendung, nicht mit dem Proxy.
+
+Dazu kommt die Richtung des Fehlers. Eine zu *enge* Grenze faellt irgendwann
+jemandem auf. Waere es andersherum gewesen -- Proxy grosszuegig, Anwendung eng
+--, haette niemand etwas gemerkt, weil dann die richtige Grenze greift. Dass
+dieser Fall der auffallende ist, ist Glueck und kein Verdienst.
+
+**Behoben durch:** `client_max_body_size 32m` im Server-Block, also bewusst
+*groesser* als `MAX_UPLOAD_BYTES`. Die fachliche Grenze gehoert in die
+Anwendung, die eine verstaendliche Meldung liefert; der Proxy soll nur
+abfangen, was weit darueber liegt. Die Begruendung steht als Kommentar an der
+Zeile -- wer sie kuerzt, soll lesen, was sie kostet.
+
+**Lehre:** Jede Grenze der Anwendung hat eine Entsprechung im Proxy davor, und
+die Vorgabewerte der beiden haben nichts voneinander gehoert. Beim Einziehen
+eines Reverse Proxy gehoert die Frage dazu, welche Zusicherungen der
+Anwendung er stillschweigend uebernimmt: Groesse, Zeitueberschreitung,
+Pufferung, Kopfzeilenlaenge. Getestet werden muss gegen den Proxy, nicht nur
+gegen die Anwendung.
+
+**Nebenbefund aus derselben Messung:** Der erste Testlauf schien zu beweisen,
+dass der Server-Block funktioniert -- `health 404`, aber eine Oberflaeche mit
+Status 200. Tatsaechlich war der nginx-Container gar nicht gestartet
+(`bind() to 0.0.0.0:8080 failed`), und geantwortet hatte eine fremde Anwendung,
+die auf diesem Rechner schon auf 8080 lauschte. Ein Testaufbau, der einen
+belegten Port verwendet, misst das Falsche und sieht dabei plausibel aus. Die
+Fehlermeldung stand im Log; im ersten Durchgang hatte ich nur die Antworten
+angesehen.
+
+---
+
 ## Kleinkram aus Versionsunterschieden
 
 Keine Denkfehler, aber Zeitfresser — festgehalten, damit sie es nicht zweimal
