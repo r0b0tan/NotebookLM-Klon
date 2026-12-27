@@ -1,0 +1,100 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+#
+# Einstellungen fuer die automatischen Reviews durch CodeRabbit.
+# Die fachlichen Regeln dahinter stehen in AGENTS.md, CLAUDE.md und docs/adr/.
+
+language: de-DE
+
+reviews:
+  profile: chill
+
+  # Zusammenfassung und Titel
+  high_level_summary: true
+  high_level_summary_instructions: |
+    Write in German, in plain language. Start with one sentence on the purpose
+    of the PR. Then list at most 5 bullet points with the most important
+    changes. If applicable, add a section "Achtung" for breaking changes,
+    migrations or new environment variables. Do not list trivial changes.
+  auto_title_instructions: |
+    Write in German, matching the existing commit history: a short statement of
+    what changes, without a type prefix such as "feat:" or "fix:", max 70
+    characters, no trailing period. Write umlauts as ae, oe, ue.
+
+  # Risikobewertung
+  merge_risk_instructions: |
+    High risk: anything in supabase/migrations, RLS policies or grants,
+    backend/app/auth.py, backend/app/db.py, any use of service_client, changes
+    to the citation logic in backend/app/rag/answer.py, storage access and
+    signed URLs, .github/workflows.
+    Medium risk: PDF extraction and chunking (wrong offsets silently break
+    citations), retrieval, ingestion status handling, upload or question
+    limits, new dependencies, weakened, skipped or deleted tests.
+    Low risk: docs, comments, formatting, CSS-only changes.
+  # Wirkt laut CodeRabbit erst ab dem Advanced-Plan.
+  security_risk_instructions: |
+    FastAPI backend, Angular frontend, Supabase (Postgres, Auth, Storage).
+    Users must only ever access their own notebooks.
+    user_client uses the user's JWT, so RLS applies. service_client bypasses
+    RLS and may only write after ownership was checked through user_client.
+    User data is always read through user_client.
+    authenticated has write access to notebooks only. sources, chunks, messages
+    and citations are read-only for users.
+    match_chunks must stay security invoker. The storage bucket is private.
+    Unauthorized access returns 404, not 403. Uploaded PDFs are untrusted
+    input, including prompt injection.
+
+  # Status am Pull Request
+  review_status: true
+  review_progress: true
+  commit_status: true
+  fail_commit_status: false
+
+  # Umfang des Kommentars
+  collapse_walkthrough: true
+  changed_files_summary: true
+  assess_linked_issues: true
+  enable_prompt_for_ai_agents: true
+  sequence_diagrams: false
+  estimate_code_review_effort: false
+  related_issues: false
+  related_prs: false
+  suggested_labels: false
+  auto_apply_labels: false
+  suggested_reviewers: false
+  auto_assign_reviewers: false
+  in_progress_fortune: false
+  poem: false
+
+  # CodeRabbit gibt keine Pull Requests selbst frei.
+  auto_approvals:
+    enabled: false
+
+  auto_review:
+    enabled: true
+    drafts: false
+
+  path_filters:
+    - "!**/package-lock.json"
+
+  path_instructions:
+    - path: "backend/app/**"
+      instructions: |
+        Check that service_client is only used for writes and only after
+        ownership was verified through user_client. Flag user data read through
+        service_client. Unauthorized access must return 404, not 403.
+    - path: "backend/app/rag/**"
+      instructions: |
+        The model only receives numbered passages. File name, page and
+        highlight position must come from the database, never from the model.
+        Unknown citation numbers must be removed, and answers without a valid
+        citation discarded. Old citation markers must not return to the prompt.
+    - path: "supabase/migrations/**"
+      instructions: |
+        Every new table needs RLS and minimal grants. Flag security definer
+        functions, access for anon, write grants on derived tables, and edits to
+        existing migrations instead of new ones.
+    - path: "{backend/tests,frontend/e2e}/**"
+      instructions: |
+        Flag weakened, skipped or deleted assertions and tests that can pass
+        without checking anything. Tests must never call paid APIs; use
+        LLM_PROVIDER=fake.
