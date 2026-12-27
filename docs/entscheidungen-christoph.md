@@ -42,7 +42,7 @@ Detailanalyse zu allem hier: [discovery.md](discovery.md)
 | E-19 | Chunk-Groesse 600 statt 1200 Zeichen (gemessen) | **entschieden** |
 | E-20 | Modell-Doubles liegen im Anwendungspaket, nicht unter tests/ | **entschieden** |
 | E-21 | Folgefragen werden fuer die Suche noch nicht umformuliert | **offen** |
-| E-22 | Zwei Bereiche statt drei; Dokument zeigt sich ungefragt | **offen** |
+| E-27 | Zwei Bereiche statt drei; Dokument zeigt sich ungefragt | **offen** |
 
 ---
 
@@ -732,7 +732,7 @@ genau an dieser einen Stelle bleibt.
 
 ---
 
-## E-22 — Zwei Bereiche statt drei, und das Dokument zeigt sich ungefragt
+## E-27 — Zwei Bereiche statt drei, und das Dokument zeigt sich ungefragt
 
 **Status:** offen · *Vorschlag umgesetzt am 2026-12-27, Bestaetigung steht aus*
 
