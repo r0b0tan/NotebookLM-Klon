@@ -1,9 +1,12 @@
-# Deployment fuer einen einzelnen Hetzner-Host, siehe E-09.
+# Deployment auf eigener Infrastruktur: ein Container, nginx davor auf dem Host.
 #
-# Zwei Dienste: die Anwendung (Oberflaeche und API in einem Container) und
-# Caddy davor fuer TLS. Nur Caddy veroeffentlicht Ports; die Anwendung ist
-# ausschliesslich ueber das interne Netz erreichbar. Sonst lieferte sie
-# nebenher unter http://<host>:8000 unverschluesselt aus, und niemand merkte es.
+# Weicht von E-09 ab, wo Caddy im Compose-Aufbau stand -- siehe E-09 im
+# Entscheidungs-Logbuch, dort als revidiert vermerkt. Geblieben ist der Kern:
+# ein Artefakt, eine URL, keine CORS-Konfiguration, weil FastAPI das
+# Angular-Bundle selbst ausliefert.
+#
+# TLS, Zertifikatserneuerung und der oeffentliche Port liegen beim Host-nginx.
+# Die Vorlage fuer den Server-Block steht in deploy/nginx/notebooklm.conf.
 
 services:
   anwendung:
@@ -22,10 +25,15 @@ services:
       # Festgenagelt, obwohl das Image denselben Wert mitbringt: `env_file`
       # sticht die ENV des Images, ein leeres FRONTEND_DIST in der .env des
       # Hosts schaltete die Oberflaeche also ab. Was hier steht, gewinnt gegen
-      # die .env.
+      # die .env. Siehe F-25.
       FRONTEND_DIST: /opt/oberflaeche
-    expose:
-      - "8000"
+    # **Nur an 127.0.0.1, nicht an 0.0.0.0.** Sonst oeffnet Docker den Port in
+    # der Firewall des Hosts mit -- die Anwendung waere dann unter
+    # http://<host>:8000 unverschluesselt und am Proxy vorbei erreichbar, und
+    # zwar ohne dass eine ufw-Regel das verhindert: Docker schreibt seine
+    # Regeln vor die von ufw.
+    ports:
+      - "127.0.0.1:8000:8000"
     healthcheck:
       # Ohne curl im Image -- Python ist ohnehin da.
       test:
@@ -37,26 +45,3 @@ services:
       timeout: 5s
       start_period: 20s
       retries: 3
-
-  caddy:
-    image: caddy:2-alpine
-    restart: unless-stopped
-    depends_on:
-      - anwendung
-    ports:
-      - "80:80"
-      - "443:443"
-    environment:
-      DOMAIN: ${DOMAIN:?DOMAIN fehlt - der Hostname, auf den das Zertifikat lautet}
-      ACME_EMAIL: ${ACME_EMAIL:?ACME_EMAIL fehlt - Adresse fuer Let's Encrypt}
-    volumes:
-      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
-      # Zertifikate ueberleben einen Neustart. Ohne dieses Volume holt Caddy
-      # bei jedem `up` ein neues und laeuft in die Ratenbegrenzung von
-      # Let's Encrypt -- fuenf Zertifikate je Woche und Domain.
-      - caddy-data:/data
-      - caddy-config:/config
-
-volumes:
-  caddy-data:
-  caddy-config:

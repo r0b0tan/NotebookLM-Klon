@@ -29,7 +29,7 @@ Detailanalyse zu allem hier: [discovery.md](discovery.md)
 | E-06 | Seitentext aus der Wortliste erzeugen | **entschieden** |
 | E-07 | Chunking seitenweise, nicht seitenübergreifend | **entschieden** |
 | E-08 | Upload durch die API statt direkt in den Storage | **entschieden** |
-| E-09 | Ein Container statt zwei Deploy-Ziele | **entschieden** |
+| E-09 | Ein Container statt zwei Deploy-Ziele | **entschieden** · *revidiert* |
 | E-10 | Riskantes zuerst: Spikes vor Produktcode | **entschieden** |
 | E-11 | LLM- und Embedding-Provider | **entschieden** |
 | E-12 | Supabase-Plan | **entschieden** |
@@ -221,6 +221,24 @@ FastAPI kommen in denselben Container.
 *FastAPI liefert das gebaute Angular-Bundle als statische Dateien aus. Eine URL, eine Deploy-Pipeline, keine CORS-Konfiguration. Weniger bewegliche Teile als getrenntes Frontend- und Backend-Hosting.*
 
 **Verworfene Alternative:** Angular bei einem Static-Host, API separat. Üblicher, aber hier zwei Deploy-Ziele und CORS für genau null Mehrwert.
+
+**Revidiert am 2026-12-27: nicht Caddy, sondern der nginx auf dem Host.**
+Gehostet wird auf eigener Infrastruktur, auf der nginx ohnehin laeuft -- ein
+zweiter Webserver im Compose-Aufbau waere ein Dienst mehr, der dasselbe tut,
+und zwei Stellen, an denen TLS konfiguriert wird. Der Container veroeffentlicht
+deshalb nur `127.0.0.1:8000`; TLS, Zertifikatserneuerung und der oeffentliche
+Port liegen beim Host.
+
+**Was dabei unveraendert gilt:** der Kern von E-09 selbst. Ein Artefakt, eine
+URL, keine CORS-Konfiguration, weil FastAPI das Angular-Bundle ausliefert.
+Revidiert ist der Webserver, nicht die Architektur.
+
+**Was die Revision gekostet hat:** `deploy/Caddyfile` und den Caddy-Dienst in
+`compose.yaml`. Beides war geschrieben, aber nie auf einem Server gelaufen --
+der Verlust ist also eine Stunde Arbeit und kein Betriebswissen. Haette der
+Aufbau schon produktiv gestanden, waere die Rechnung eine andere gewesen; das
+ist das Argument dafuer, solche Entscheidungen frueh zu treffen und nicht
+spaet.
 
 **Im Video in einem Satz:** _(von mir)_
 

@@ -8,9 +8,10 @@ PDF springen.
 > anlegen, PDF hochladen, fragen, aufs Zitat klicken, nachhaken, neu laden --
 > der Verlauf ist danach noch da. Dazu Authentifizierung, Row Level Security,
 > Fragenkontingent und Fehlerbehandlung. CI prueft Linting, Unit-Tests und
-> Build. Das Deployment ist als Image und Compose-Aufbau vorbereitet, aber
-> noch nirgends in Betrieb. Offen: der Betrieb selbst und die Umformulierung
-> von Folgefragen fuer die Suche (E-21).
+> Build. Das Deployment ist als Image, Compose-Aufbau und nginx-Server-Block
+> vorbereitet und lokal gegen einen echten nginx geprueft, aber noch nirgends
+> in Betrieb. Offen: der Betrieb selbst und die Umformulierung von
+> Folgefragen fuer die Suche (E-21).
 
 ## Architektur
 
@@ -183,45 +184,90 @@ derselbe Satz zweimal auf einer Seite.
 
 ## Deployment
 
-Ein Container fuer Oberflaeche und API, Caddy davor fuer TLS -- siehe
-[E-09](docs/entscheidungen-christoph.md). FastAPI liefert das gebaute
-Angular-Bundle selbst aus; damit gibt es eine URL, ein Artefakt und keine
-CORS-Konfiguration.
+Ein Container auf eigener Infrastruktur, nginx davor auf dem Host. Der Kern von
+E-09 ist geblieben -- ein Artefakt, eine URL, keine CORS-Konfiguration, weil
+FastAPI das Angular-Bundle selbst ausliefert; nur der Webserver ist nicht mehr
+Caddy im Compose-Aufbau, sondern der nginx, der auf der Maschine ohnehin
+laeuft. Siehe E-09 (revidiert) und E-28.
+
+Supabase bleibt die gehostete Instanz. **Zum Plan siehe E-12:** Free-Projekte
+werden laut Supabase „after 1 week of inactivity" pausiert, und ein paar
+Datenbankanfragen am Tag gelten als Aktivitaet. Eine Demo, die niemand
+besucht, ist nach einer Woche tot; wiederherstellen laesst sie sich bis zu
+einem Jahr lang.
+
+### Schritte auf dem Host
+
+Jeder Schritt mit dem Befehl, der ihn belegt -- abhaken, nicht raten.
 
 ```bash
-cp .env.example .env     # Werte der Zielinstanz eintragen, dazu DOMAIN und ACME_EMAIL
+# 1. Quelltext und Konfiguration
+git clone <repo> && cd NotebookLM-Klon
+cp .env.example .env            # Werte der Produktivinstanz eintragen
+grep -c '^SUPABASE_URL=https' .env          # erwartet: 1, also keine lokale URL
+
+# 2. Anwendung starten
 docker compose up -d --build
+docker compose ps                           # erwartet: Status "healthy"
+curl -s http://127.0.0.1:8000/api/health    # erwartet: {"status":"ok"}
+
+# 3. Gegenprobe, dass NUR der Proxy herankommt
+curl -s --max-time 3 http://<oeffentliche-ip>:8000/api/health || echo "nicht erreichbar - richtig so"
+
+# 4. nginx
+sudo cp deploy/nginx/notebooklm.conf /etc/nginx/sites-available/notebooklm
+sudo sed -i 's/BEISPIEL.TLD/<dein-hostname>/g' /etc/nginx/sites-available/notebooklm
+sudo ln -s /etc/nginx/sites-available/notebooklm /etc/nginx/sites-enabled/
+sudo nginx -t                               # erwartet: "test is successful"
+sudo systemctl reload nginx
+
+# 5. Zertifikat
+sudo certbot --nginx -d <dein-hostname>
+curl -sI https://<dein-hostname>/api/health | head -1   # erwartet: HTTP/2 200
 ```
 
-Caddy holt das Zertifikat selbst, sobald `DOMAIN` auf den Host zeigt. Nur Caddy
-veroeffentlicht Ports; die Anwendung ist ausschliesslich ueber das interne
-Compose-Netz erreichbar -- sonst lieferte sie nebenher unter
-`http://<host>:8000` unverschluesselt aus.
+Danach die beiden Pruefkonten **einmalig** auf der Produktivinstanz anlegen --
+von Hand im Supabase-Dashboard oder mit einem bewussten Aufruf von
+`backend/scripts/pruefkonten.py`. **`PRUEFKONTEN_ZIEL` bleibt dabei auf der
+lokalen Instanz und wandert nicht in die `.env` des Servers.** Sonst setzt der
+naechste Browserlauf die Zugaenge der Pruefer zurueck, womoeglich waehrend
+jemand hineinschaut. Siehe F-13.
 
-**Was im Image steckt und was nicht.** Node und `node_modules` bleiben in der
-Build-Stufe zurueck, das Laufzeitimage enthaelt nur Python, das installierte
-Backend und das fertige Bundle. Kein Testcode, keine `.env`, kein Schluessel:
-Die Geheimnisse kommen zur Laufzeit aus der `.env` des Hosts. Die Pruefseite
-und ihre Spike-PDFs sind im Produktionsbuild nicht enthalten.
+### Was an der Konfiguration nicht beliebig ist
+
+- **`client_max_body_size 32m` im Server-Block.** Ohne diese Zeile laesst nginx
+  nur 1 MB durch und beantwortet alles darueber selbst mit 413 -- die Anfrage
+  erreicht die Anwendung nie, deren eigene Pruefung auf `MAX_UPLOAD_BYTES`
+  (25 MiB) kaeme nicht zum Zuge, und der Nutzer saehe eine nginx-Fehlerseite
+  statt der fachlichen Meldung. Gemessen, siehe F-27.
+- **`ports: "127.0.0.1:8000:8000"` in `compose.yaml`.** Mit `0.0.0.0` traegt
+  Docker den Port selbst in die Firewall ein -- vor den Regeln von ufw. Die
+  Anwendung waere dann unverschluesselt und am Proxy vorbei erreichbar.
+- **`LLM_PROVIDER: openai` in `compose.yaml`**, damit kein `fake` aus einer
+  kopierten Entwicklungs-`.env` in die Produktion wandert. Deshalb darf ein
+  Browserlauf nicht gegen den Compose-Aufbau laufen; `global-setup.ts` bricht
+  sonst ab und sagt warum (F-24).
+- **`FRONTEND_DIST` ist festgenagelt**, weil ein leerer Wert aus der `.env` die
+  `ENV` des Images sticht und die Oberflaeche abschaltet, ohne dass der
+  Healthcheck es merkt (F-25).
+
+### Was im Image steckt und was nicht
+
+Node und `node_modules` bleiben in der Build-Stufe zurueck, das Laufzeitimage
+enthaelt nur Python, das installierte Backend und das fertige Bundle. Kein
+Testcode, keine `.env`, kein Schluessel: Die Geheimnisse kommen zur Laufzeit
+aus der `.env` des Hosts. Die Pruefseite und ihre Spike-PDFs sind im
+Produktionsbuild nicht enthalten.
 
 **Ein Worker, mit Absicht.** Das Einlesen einer Quelle laeuft als
 Background-Task im selben Prozess. Mehrere Worker brechen daran nichts -- der
 Zustand liegt in der Datenbank, und eine abgebrochene Verarbeitung wird nach
 `INGESTION_TIMEOUT_SECONDS` wieder freigegeben --, aber der Container saehe
-dann nach einer Skalierung aus, die er nicht hat. Wer mehr Durchsatz braucht,
-skaliert den Container.
+dann nach einer Skalierung aus, die er nicht hat.
 
-**Die Browsertests fassen Konten an -- auch auf der Produktivinstanz.**
-`e2e/global-setup.ts` legt die Pruefkonten an und setzt ihre Passwoerter
-zurueck, mit dem Service-Role-Key und unbeaufsichtigt. Solange es nur eine
-lokale Instanz gab, war `PRUEFKONTEN_ZIEL` Vorsorge. Mit einer oeffentlichen
-Demo ist es die einzige Sperre dagegen, dass ein Testlauf die Zugaenge der
-Pruefer zuruecksetzt -- womoeglich, waehrend jemand hineinschaut.
-**`PRUEFKONTEN_ZIEL` zeigt auf die lokale Instanz und bleibt dort.** Siehe F-13
-in [docs/fundstuecke.md](docs/fundstuecke.md).
+### Die Anwendungstests gegen das Image fahren
 
-**Die Anwendungstests gegen das Image fahren**, also gegen das Bundle aus dem
-Container statt gegen `ng serve`:
+Gegen das Bundle aus dem Container statt gegen `ng serve`:
 
 ```bash
 docker build -t notebooklm-klon:pruef .
@@ -231,39 +277,26 @@ cd frontend && PLAYWRIGHT_BASE_URL=http://127.0.0.1:8000 \
     npx playwright test notizbuch.spec.ts
 ```
 
-Playwright startet dann keinen eigenen Server. Beides zugleich waere falsch:
-Die Ports kollidierten, und welches Bundle der Browser saehe, haengt davon ab,
-wer zuerst da war.
+Playwright startet dann keinen eigenen Server. Drei Dinge daran sind nicht
+beliebig:
 
-Drei Dinge daran sind nicht beliebig:
-
-- **`-e LLM_PROVIDER=fake`.** `compose.yaml` setzt ausdruecklich `openai`,
-  damit kein `fake` aus einer kopierten Entwicklungs-`.env` unbemerkt in die
-  Produktion wandert. Genau deshalb darf ein Browserlauf *nicht* gegen Compose
-  laufen: Er riefe das kostenpflichtige Modell (AGENTS.md). Vergisst man es,
-  bricht `global-setup.ts` ab, bevor ein Test startet -- es fragt die Instanz
-  ueber `/api/config` nach ihrem Anbieter, statt der eigenen Umgebung zu
-  glauben. Siehe F-24.
-- **`-e FRONTEND_DIST=/opt/oberflaeche`.** Steht in der `.env` des Hosts ein
-  leeres `FRONTEND_DIST`, reicht `--env-file` es durch und ueberschreibt damit
-  den Wert des Images -- der Container antwortete dann auf `/api/health` mit
-  200 und lieferte trotzdem keine Oberflaeche aus. In der Vorlage ist die
-  Zeile deshalb auskommentiert; hier steht sie zusaetzlich, damit der Befehl
-  auch gegen eine aeltere `.env` stimmt. `compose.yaml` nagelt den Wert aus
-  demselben Grund fest.
+- **`-e LLM_PROVIDER=fake`.** Vergisst man es, bricht `global-setup.ts` ab,
+  bevor ein Test startet -- es fragt die Instanz ueber `/api/config` nach ihrem
+  Anbieter, statt der eigenen Umgebung zu glauben. Siehe F-24.
+- **`-e FRONTEND_DIST=/opt/oberflaeche`**, falls in der `.env` ein leerer Wert
+  steht. Siehe F-25.
 - **`--network host`.** Mit eigenem Netz zeigt `SUPABASE_URL=127.0.0.1` im
-  Container auf den Container. Ueber `host.docker.internal` wiederum stimmte
-  der Aussteller der Token nicht mehr mit dem ueberein, den das Backend
-  erwartet, und jede Anmeldung schluege fehl.
+  Container auf den Container; ueber `host.docker.internal` wiederum stimmte
+  der Aussteller der Token nicht mehr.
 - **Nur `notizbuch.spec.ts`.** `zitat-navigation.spec.ts` haengt an der
-  Pruefseite, und die ist im Produktionsbuild nicht enthalten -- gegen das
-  Image kann sie nicht laufen. Dass sie es nicht kann, ist der Beleg dafuer,
-  dass die Pruefseite wirklich draussen ist.
+  Pruefseite, und die ist im Produktionsbuild nicht enthalten.
 
-**Noch nicht erledigt.** Die Supabase-Produktivinstanz, der Hostname und die
-beiden Pruefkonten auf dieser Instanz. Zum Supabase-Plan siehe E-12: Free-Tier-
-Projekte werden nach laengerer Inaktivitaet pausiert, und eine tote Demo-URL
-ist bei einer Bewerbung der teuerste Fehler.
+### Noch nicht erledigt
+
+Die Supabase-Produktivinstanz, der Hostname, das Zertifikat und die beiden
+Pruefkonten darauf. Der Server-Block und der Compose-Aufbau sind lokal gegen
+einen echten nginx geprueft, aber auf keinem Server gelaufen -- ACME und
+certbot sind damit ungetestet.
 
 ## Dokumentation
 
