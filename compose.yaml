@@ -1,0 +1,57 @@
+# Deployment fuer einen einzelnen Hetzner-Host, siehe E-09.
+#
+# Zwei Dienste: die Anwendung (Oberflaeche und API in einem Container) und
+# Caddy davor fuer TLS. Nur Caddy veroeffentlicht Ports; die Anwendung ist
+# ausschliesslich ueber das interne Netz erreichbar. Sonst lieferte sie
+# nebenher unter http://<host>:8000 unverschluesselt aus, und niemand merkte es.
+
+services:
+  anwendung:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    # Die Geheimnisse kommen aus der .env auf dem Host und stehen nie im Image.
+    env_file: .env
+    environment:
+      # Im Betrieb nie "fake": Das waeren deterministische Ersatzmodelle und
+      # damit eine Demo, die nichts beweist. Hier ausdruecklich gesetzt, damit
+      # ein `LLM_PROVIDER=fake` aus einer kopierten Entwicklungs-.env nicht
+      # unbemerkt in die Produktion wandert.
+      LLM_PROVIDER: openai
+    expose:
+      - "8000"
+    healthcheck:
+      # Ohne curl im Image -- Python ist ohnehin da.
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=3).status == 200 else 1)"
+      interval: 30s
+      timeout: 5s
+      start_period: 20s
+      retries: 3
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on:
+      - anwendung
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      DOMAIN: ${DOMAIN:?DOMAIN fehlt - der Hostname, auf den das Zertifikat lautet}
+      ACME_EMAIL: ${ACME_EMAIL:?ACME_EMAIL fehlt - Adresse fuer Let's Encrypt}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      # Zertifikate ueberleben einen Neustart. Ohne dieses Volume holt Caddy
+      # bei jedem `up` ein neues und laeuft in die Ratenbegrenzung von
+      # Let's Encrypt -- fuenf Zertifikate je Woche und Domain.
+      - caddy-data:/data
+      - caddy-config:/config
+
+volumes:
+  caddy-data:
+  caddy-config:

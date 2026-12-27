@@ -1,0 +1,32 @@
+# Alles ausschliessen, dann gezielt hereinholen. Die umgekehrte Reihenfolge
+# vergisst frueher oder spaeter etwas - und das, was man vergisst, ist eine
+# .env oder ein Schluessel.
+*
+
+!backend/
+!frontend/
+
+# Aus den beiden Verzeichnissen wieder heraus, was nicht ins Image gehoert:
+backend/**/__pycache__/
+backend/**/*.py[cod]
+backend/.pytest_cache/
+backend/.ruff_cache/
+backend/**/*.egg-info/
+backend/bericht.xml
+# Generierte Fixtures und Spike-Daten. Im Image haben sie nichts verloren --
+# die Pruefseite ist im Produktionsbuild ohnehin nicht enthalten.
+backend/tests/fixtures/*.pdf
+frontend/public/spike/
+# Wird im Container neu installiert bzw. gebaut: sonst landet die
+# Abhaengigkeitsaufloesung des Entwicklungsrechners im Image.
+frontend/node_modules/
+frontend/dist/
+frontend/.angular/
+frontend/test-results/
+frontend/playwright-report/
+
+# Geheimnisse. Stehen schon durch `*` oben draussen; hier noch einmal
+# ausdruecklich, damit es beim Lesen niemand nachschlagen muss.
+.env
+.env.*
+*.key
