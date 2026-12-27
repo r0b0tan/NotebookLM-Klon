@@ -846,12 +846,6 @@ als geprüft auszugeben.
 
 ## F-23 — Zwei Modelle, ein Vektorraum, kein Hinweis darauf
 
-<!-- Die Luecke ist Absicht. F-21 und F-22 liegen bereits in
-     origin/master (PR #2) und fehlen diesem Branch nur, weil er dahinter
-     zurueckliegt; beim naechsten Vorspulen stehen sie oberhalb. Doppelte
-     Nummern waeren schlimmer als eine Luecke, weil AGENTS.md und CLAUDE.md
-     die Fundstuecke mit Nummer zitieren. -->
-
 **Symptom:** Keines. Genau das ist der Punkt.
 
 Beim Umstellen von `LLM_PROVIDER=fake` auf OpenAI faellt nichts auf. Die
