@@ -220,6 +220,39 @@ Pruefer zuruecksetzt -- womoeglich, waehrend jemand hineinschaut.
 **`PRUEFKONTEN_ZIEL` zeigt auf die lokale Instanz und bleibt dort.** Siehe F-13
 in [docs/fundstuecke.md](docs/fundstuecke.md).
 
+**Die Anwendungstests gegen das Image fahren**, also gegen das Bundle aus dem
+Container statt gegen `ng serve`:
+
+```bash
+docker build -t notebooklm-klon:pruef .
+docker run -d --name nlm-pruef --network host \
+    --env-file .env -e LLM_PROVIDER=fake notebooklm-klon:pruef
+cd frontend && PLAYWRIGHT_BASE_URL=http://127.0.0.1:8000 \
+    npx playwright test notizbuch.spec.ts
+```
+
+Playwright startet dann keinen eigenen Server. Beides zugleich waere falsch:
+Die Ports kollidierten, und welches Bundle der Browser saehe, haengt davon ab,
+wer zuerst da war.
+
+Drei Dinge daran sind nicht beliebig:
+
+- **`-e LLM_PROVIDER=fake`.** `compose.yaml` setzt ausdruecklich `openai`,
+  damit kein `fake` aus einer kopierten Entwicklungs-`.env` unbemerkt in die
+  Produktion wandert. Genau deshalb darf ein Browserlauf *nicht* gegen Compose
+  laufen: Er riefe das kostenpflichtige Modell (AGENTS.md). Vergisst man es,
+  bricht `global-setup.ts` ab, bevor ein Test startet -- es fragt die Instanz
+  ueber `/api/config` nach ihrem Anbieter, statt der eigenen Umgebung zu
+  glauben. Siehe F-24.
+- **`--network host`.** Mit eigenem Netz zeigt `SUPABASE_URL=127.0.0.1` im
+  Container auf den Container. Ueber `host.docker.internal` wiederum stimmte
+  der Aussteller der Token nicht mehr mit dem ueberein, den das Backend
+  erwartet, und jede Anmeldung schluege fehl.
+- **Nur `notizbuch.spec.ts`.** `zitat-navigation.spec.ts` haengt an der
+  Pruefseite, und die ist im Produktionsbuild nicht enthalten -- gegen das
+  Image kann sie nicht laufen. Dass sie es nicht kann, ist der Beleg dafuer,
+  dass die Pruefseite wirklich draussen ist.
+
 **Noch nicht erledigt.** Die Supabase-Produktivinstanz, der Hostname und die
 beiden Pruefkonten auf dieser Instanz. Zum Supabase-Plan siehe E-12: Free-Tier-
 Projekte werden nach laengerer Inaktivitaet pausiert, und eine tote Demo-URL

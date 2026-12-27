@@ -911,6 +911,53 @@ nachtraeglich nicht mehr feststellen laesst, woher sie kamen.
 
 ---
 
+## F-24 — Eine Bequemlichkeit im Testaufbau hat eine Kostensperre ausgehebelt
+
+**Symptom:** Keines, und es waere auch keines gekommen -- bis zur Abrechnung.
+
+**Ursache:** Damit die Browsertests gegen das fertige Container-Image laufen
+koennen statt gegen `ng serve`, bekam `playwright.config.ts` einen Schalter:
+Ist `PLAYWRIGHT_BASE_URL` gesetzt, startet Playwright keine Server, sondern
+testet, was unter dieser Adresse laeuft. Vier Zeilen, offensichtlich richtig.
+
+Nur steckte die Sperre gegen kostenpflichtige Laeufe genau in dem Block, der
+damit entfaellt. Das `LLM_PROVIDER=fake` stand im `webServer`-Eintrag -- kein
+eigener Server, kein erzwungener Anbieter. Und das ist kein abwegiger Fall:
+`compose.yaml` setzt ausdruecklich `LLM_PROVIDER=openai`, damit kein `fake` aus
+einer kopierten Entwicklungs-`.env` in die Produktion wandert. Ein lokal
+gestarteter Compose-Aufbau ist also *genau* die Instanz, gegen die man als
+erstes testen wuerde -- und die jede Frage abrechnet.
+
+Dieselbe Sache war am 27.12. schon einmal passiert, nur anders herum: Damals
+stand ein fremdes Backend mit `openai` auf Port 8000 und Playwright uebernahm
+es. Die Gegenmassnahme von damals (`reuseExistingServer: false`) hat hier nicht
+geholfen, weil nun gar kein Server mehr gestartet wird.
+
+**Warum gefaehrlich:** Beide Male faellt es nur zufaellig auf -- daran, dass ein
+echtes Modell Antworttexte umformuliert und zwei Zusicherungen umkippen.
+Formuliert es zufaellig passend, ist der Lauf gruen, beweist nichts und kostet
+Geld. Eine Sperre, die beim naechsten bequemen Schalter von selbst entfaellt,
+ist keine Sperre, sondern ein Kommentar.
+
+**Behoben durch:** Nicht die eigene Umgebung fragen, sondern die Gegenstelle.
+`/api/config` nennt jetzt den Anbieter, und `e2e/global-setup.ts` bricht ab,
+bevor ein Test startet, wenn dort nicht `fake` steht. Ein Flag im Testaufruf
+haette es nicht getan: Es waere aus einer Shell in die naechste gewandert und
+sagte ohnehin nichts darueber, was auf der anderen Seite laeuft -- dieselbe
+Ueberlegung wie bei `PRUEFKONTEN_ZIEL` in F-13. Nachgewiesen in beide
+Richtungen: Gegen einen Container mit `openai` bricht der Lauf mit genau dieser
+Meldung ab, gegen denselben Container mit `fake` laufen alle sechs
+Anwendungstests durch.
+
+**Lehre:** Wer einen Block abschaltbar macht, schaltet alles mit ab, was darin
+steht. Vor einem `? undefined :` gehoert die Frage, welche Zusicherung in dem
+Zweig steckte -- Sperren sammeln sich dort an, wo der Code sie zufaellig
+braucht, nicht dort, wo sie hingehoeren. Gefunden hat das nicht ein Test,
+sondern das Lesen des eigenen Diffs; ein Diff, der nur aus Einrueckung zu
+bestehen scheint, ist genau der, bei dem man aufhoert hinzusehen.
+
+---
+
 ## Kleinkram aus Versionsunterschieden
 
 Keine Denkfehler, aber Zeitfresser — festgehalten, damit sie es nicht zweimal

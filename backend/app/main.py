@@ -56,6 +56,17 @@ class PublicConfig(BaseModel):
 
     supabase_url: str
     supabase_anon_key: str
+    #: "openai" oder "fake". Kein Geheimnis, sondern eine Eigenschaft der
+    #: laufenden Instanz: Sie sagt, ob Antworten von einem echten Modell
+    #: stammen oder von einem deterministischen Double.
+    #:
+    #: Hier, weil ein Browserlauf gegen eine *schon laufende* Anwendung
+    #: (PLAYWRIGHT_BASE_URL) sonst nicht feststellen kann, ob er gerade das
+    #: kostenpflichtige Modell befragt. Genau das ist am 27.12. passiert, und
+    #: ein blosses Ja-Flag im Testaufruf haette es nicht verhindert -- es waere
+    #: aus einer Shell in die naechste gewandert, wie schon bei F-13. Die
+    #: Instanz wird deshalb selbst gefragt.
+    llm_provider: str
 
 
 @app.get("/api/config", response_model=PublicConfig, tags=["meta"])
@@ -63,6 +74,7 @@ def public_config(settings: Annotated[Settings, Depends(get_settings)]) -> Publi
     return PublicConfig(
         supabase_url=settings.supabase_url,
         supabase_anon_key=settings.supabase_anon_key,
+        llm_provider="fake" if settings.use_fake_models else settings.llm_provider,
     )
 
 

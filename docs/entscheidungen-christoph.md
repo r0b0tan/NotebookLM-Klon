@@ -43,6 +43,7 @@ Detailanalyse zu allem hier: [discovery.md](discovery.md)
 | E-20 | Modell-Doubles liegen im Anwendungspaket, nicht unter tests/ | **entschieden** |
 | E-21 | Folgefragen werden fuer die Suche noch nicht umformuliert | **offen** |
 | E-27 | Zwei Bereiche statt drei; Dokument zeigt sich ungefragt | **offen** |
+| E-28 | Deployment-Artefakte: ein Image, ein Worker, Anbieter abfragbar | **offen** |
 
 ---
 
@@ -767,6 +768,44 @@ soll. Heute rendert er mit Zoom 1; in der breiten Spalte bleibt links und
 rechts Rand stehen. Eine Anpassung an die Breite braucht einen ResizeObserver
 und erneutes Zeichnen bei jeder Fensteraenderung — nicht viel Code, aber
 Zustand, den es heute nicht gibt.
+
+**Im Video in einem Satz:** _(von mir)_
+
+---
+
+## E-28 — Deployment-Artefakte: ein Image, ein Worker, und der Anbieter wird abgefragt
+
+**Status:** offen · *Vorschlag umgesetzt am 2026-12-27, Bestaetigung steht aus*
+
+**Lage:** E-09 hatte den Weg festgelegt -- ein Container, FastAPI liefert das
+Angular-Bundle, Caddy davor. Gebaut war davon noch nichts: `main.py` kannte nur
+die API. Dieses Arbeitspaket legt die Artefakte an (Dockerfile, `compose.yaml`,
+Caddyfile) und haengt die Auslieferung ein. In Betrieb ist nichts.
+
+**Drei Festlegungen darin, die ueber E-09 hinausgehen:**
+
+1. **Ein Uvicorn-Worker.** Das Einlesen laeuft als Background-Task im selben
+   Prozess. Mehrere Worker brechen daran nichts -- der Zustand liegt in der
+   Datenbank --, aber der Container saehe nach einer Skalierung aus, die er
+   nicht hat.
+2. **`compose.yaml` setzt `LLM_PROVIDER=openai` fest.** Damit kann kein `fake`
+   aus einer kopierten Entwicklungs-`.env` unbemerkt in die Produktion wandern.
+   Der Preis: Ein Browserlauf gegen Compose riefe das kostenpflichtige Modell.
+3. **`/api/config` nennt den Anbieter.** Das ist die Folge von Festlegung 2 und
+   kein Zufall: Ein Browserlauf gegen eine schon laufende Instanz konnte sonst
+   nicht feststellen, ob er gerade abgerechnet wird. Gefragt wird die
+   Gegenstelle, nicht die eigene Umgebung -- ein Flag im Testaufruf waere aus
+   einer Shell in die naechste gewandert, wie schon bei `PRUEFKONTEN_ZIEL`.
+   Hergeleitet aus einem eigenen Fehler, siehe F-24.
+
+**Kein Vorgabewert fuer das Bundle-Verzeichnis.** `FRONTEND_DIST` ist entweder
+gesetzt oder die Anwendung bleibt eine reine API. Ein Vorgabewert auf
+`frontend/dist/...` machte das Verhalten davon abhaengig, ob jemand zufaellig
+einmal `ng build` aufgerufen hat.
+
+**Offen bleibt:** Die Produktivinstanz, der Hostname und die beiden
+Pruefkonten darauf -- siehe E-12. Ausserdem prueft die CI das Image nicht: Ein
+Dockerfile, das niemand baut, rostet. Das gehoert zu AP 13, nicht hierher.
 
 **Im Video in einem Satz:** _(von mir)_
 
