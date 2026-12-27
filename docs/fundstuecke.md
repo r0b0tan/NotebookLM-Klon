@@ -1058,19 +1058,33 @@ jemand anders handelt -- und bei einer langen Sitzung handelt jemand anders.
 Vor jedem Commit, der auf einen bereits gepushten Branch geht, gehoert der
 Blick darauf, ob dieser Branch ueberhaupt noch existiert.
 
-**Und zwar mit dem richtigen Kommando.** Ein schlichtes `git fetch` entfernt die
-Tracking-Referenz eines von aussen geloeschten Branches nicht -- `git branch -r`
-zeigt ihn danach weiter, und der naechste Push legt ihn wieder an. Gemessen mit
-Git 2.56.0 in einem eigenen Repository: Nach dem Loeschen im Fernarchiv steht
-`origin/wegwerf` nach `git fetch origin` unveraendert da, `git fetch --prune`
-raeumt sie weg, und `git ls-remote --heads origin wegwerf` meldet sofort null
-Treffer. Der erste Versuch dazu war selbst untauglich -- dort hatte ich den
-Branch mit `git push origin --delete` aus demselben Klon geloescht, und der
-Push entfernt die Tracking-Referenz gleich mit. Gemessen hatte ich damit nicht
-das Verhalten von `fetch`, sondern das von `push`. Eine Messung, die den
-gewuenschten Befund bestaetigt, ist deshalb noch keine Messung.
+**Und zwar mit dem richtigen Kommando.** Ein schlichtes `git fetch` entfernt
+die Tracking-Referenz eines von aussen geloeschten Branches nicht -- `git
+branch -r` zeigt ihn danach weiter, und der naechste Push legt ihn wieder an.
+Gemessen mit Git 2.56.0 in einem eigenen Repository: Nach dem Loeschen im
+Fernarchiv steht `origin/wegwerf` nach `git fetch origin` unveraendert da, `git
+fetch --prune` raeumt sie weg, und `git ls-remote --heads origin
+refs/heads/wegwerf` meldet sofort null Treffer. Der erste Versuch dazu war
+selbst untauglich -- dort hatte ich den Branch mit `git push origin --delete`
+aus demselben Klon geloescht, und der Push entfernt die Tracking-Referenz
+gleich mit. Gemessen hatte ich damit nicht das Verhalten von `fetch`, sondern
+das von `push`. Eine Messung, die den gewuenschten Befund bestaetigt, ist
+deshalb noch keine Messung.
 
-Dazu eine zweite, kleinere: Die Ausgabe von `git push` ist eine Meldung und
+**Nachtrag aus dem Review dieses Fundstuecks:** Auch das Kommando hatte noch
+einen Haken. `git ls-remote --heads origin <branch>` vergleicht nicht den
+ganzen Namen, sondern trifft von hinten auf Pfadabschnitten. Gemessen in einem
+eigenen Repository mit Git 2.56.0: Liegt im Fernarchiv nur
+`refs/heads/other/feature/task`, dann meldet `git ls-remote --heads origin
+feature/task` trotzdem genau diesen einen Treffer -- die Pruefung haette den
+geloeschten Branch fuer vorhanden gehalten und damit genau das gemeldet,
+wogegen sie geschrieben wurde. Mit dem vollstaendigen Muster
+`refs/heads/feature/task` sind es null Treffer, und nachdem der Branch wieder
+angelegt ist, wieder einer. Eine Pruefung, die eine Fehlermoeglichkeit
+abstellt, kann dieselbe Fehlermoeglichkeit neu einbauen; sie ist Code und
+gehoert selbst geprueft.
+
+Dazu eine dritte, kleinere: Die Ausgabe von `git push` ist eine Meldung und
 keine Formalie. `* [new branch]` dort, wo ein Update stehen muesste, ist der
 Hinweis -- ich habe ihn im ersten Moment fuer Beiwerk gehalten und erst beim
 zweiten Hinsehen verstanden.

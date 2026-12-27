@@ -137,8 +137,11 @@ Ergebnisse.
   Hunks zerlegt, um den eigenen Anteil herauszuschneiden. Dann wird gefragt.
 - **Vor jedem Commit auf einen bereits gepushten Branch: nachsehen, ob es
   diesen Branch ueberhaupt noch gibt** --
-  `git ls-remote --heads origin <branch>`, oder `git fetch --prune`. Ein
-  schlichtes `git fetch` genuegt dafuer **nicht**: Es entfernt die
+  `git ls-remote --heads origin refs/heads/<branch>`, oder `git fetch --prune`.
+  **Der vollstaendige Refname gehoert ins Muster.** Ein blosses `<branch>`
+  trifft von hinten auf Pfadabschnitten und meldet darum auch
+  `refs/heads/anders/<branch>` -- der geloeschte Branch saehe vorhanden aus.
+  Ein schlichtes `git fetch` genuegt dafuer **nicht**: Es entfernt die
   Tracking-Referenz eines geloeschten Branches nicht, `git branch -r` zeigt ihn
   danach weiter, und der naechste Push legt ihn wieder an. Der Remote-Zustand ist
   kein Startwert -- er veraltet in dem Moment, in dem jemand anders handelt, und
