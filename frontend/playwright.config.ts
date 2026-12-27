@@ -33,7 +33,24 @@ export default defineConfig({
         'export LLM_PROVIDER=\\"${PLAYWRIGHT_LLM_PROVIDER:-fake}\\"; cd ../backend && ' +
         '../.venv/bin/python -m uvicorn app.main:app --host 127.0.0.1 --port 8000"',
       url: 'http://127.0.0.1:8000/api/health',
-      reuseExistingServer: !process.env['CI'],
+      // Bewusst auch lokal `false`, anders als beim Frontend darunter.
+      //
+      // Mit `reuseExistingServer` uebernimmt Playwright ein Backend, das schon
+      // auf 8000 laeuft -- samt dessen Anbieter. Das `LLM_PROVIDER=fake` in der
+      // Zeile darueber greift dann nicht, weil die Zeile gar nicht ausgefuehrt
+      // wird. Genau so ist es am 27.12. passiert: Ein fremder Prozess mit
+      // `LLM_PROVIDER=openai` aus der `.env` stand auf 8000, und der Browserlauf
+      // stellte seine Fragen an das echte, kostenpflichtige Modell. Sichtbar
+      // wurde es nur daran, dass zwei Zusicherungen auf Antworttext umkippten
+      // -- das Modell hatte umformuliert. Waere der Text zufaellig
+      // durchgegangen, haette niemand etwas gemerkt.
+      //
+      // Jetzt bricht Playwright mit "port 8000 is used" ab, statt still gegen
+      // ein unbekanntes Backend zu testen. Ein abgebrochener Lauf ist billiger
+      // als ein gruener, der nichts beweist und nebenbei abgerechnet wird.
+      // Siehe AGENTS.md ("Kein automatisierter Test ruft eine kostenpflichtige
+      // API auf") und E-20.
+      reuseExistingServer: false,
       timeout: 60_000,
     },
     {
