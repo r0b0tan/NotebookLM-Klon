@@ -38,14 +38,20 @@ import { noetig, umgebung } from './umgebung';
  * Variable wie beim selbst gestarteten Backend.
  */
 async function modellanbieterPruefen(werte: Record<string, string>): Promise<void> {
-  const adresse = werte['PLAYWRIGHT_BASE_URL'];
+  const adresse = werte['PLAYWRIGHT_BASE_URL']?.trim();
   // Nur ein ausdruecklich verlangter *kostenpflichtiger* Lauf darf an der
   // Pruefung vorbei. `PLAYWRIGHT_LLM_PROVIDER=fake` dagegen aendert an einer
   // schon laufenden Instanz gar nichts -- sie bleibt bei ihrem Anbieter. Wer
   // damit auf Nummer sicher gehen will, haette genau dadurch die Sperre
   // abgeschaltet, gegen die er sich absichern wollte.
-  const echtlauf = werte['PLAYWRIGHT_LLM_PROVIDER'];
-  if (!adresse || (echtlauf && echtlauf.trim().toLowerCase() !== 'fake')) {
+  //
+  // Normalisiert wird **vor** der Wahrheitspruefung, nicht erst im Vergleich.
+  // Andersherum ist ein Wert aus lauter Leerzeichen zunaechst truthy, nach
+  // `trim()` aber leer und damit ungleich `fake` -- die Funktion kehrte vor der
+  // Pruefung zurueck. Aus der `.env` kaeme das nicht durch, weil `umgebung()`
+  // dort trimmt; aus der Prozessumgebung schon.
+  const echtlauf = werte['PLAYWRIGHT_LLM_PROVIDER']?.trim().toLowerCase();
+  if (!adresse || (echtlauf && echtlauf !== 'fake')) {
     return;
   }
 

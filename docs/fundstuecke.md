@@ -960,8 +960,24 @@ Anbieter *ungleich* `fake` vorbei. Nachgewiesen: Mit
 `PLAYWRIGHT_LLM_PROVIDER=fake` gegen einen Container mit `openai` bricht der
 Lauf jetzt ab; mit `openai` laeuft er weiterhin durch.
 
+**Drittes Loch, und dieses habe ich beim Stopfen des zweiten gebaut.** Die
+Korrektur lautete `echtlauf && echtlauf.trim().toLowerCase() !== 'fake'` -- das
+`trim()` stand im Vergleich, aber nicht in der Wahrheitspruefung davor. Ein
+Wert aus lauter Leerzeichen ist damit zunaechst truthy, nach dem Trimmen aber
+leer und folglich ungleich `fake`: Die Funktion kehrte vor der Pruefung
+zurueck. Aus der `.env` kommt das nicht durch, weil `umgebung()` dort ohnehin
+trimmt; aus der Prozessumgebung schon. Nachgestellt mit
+`PLAYWRIGHT_LLM_PROVIDER="   "` gegen einen toten Port: Die Pruefung wurde
+uebersprungen und die Tests liefen an. Jetzt wird vor der Wahrheitspruefung
+normalisiert.
+
 **Lehre:** Wer einen Block abschaltbar macht, schaltet alles mit ab, was darin
-steht. Vor einem `? undefined :` gehoert die Frage, welche Zusicherung in dem
+steht. Und: Eine Normalisierung gehoert an die Stelle, an der der Wert
+*entsteht*, nicht an die, an der er verglichen wird -- sonst entscheiden zwei
+Pruefungen im selben Ausdruck ueber verschieden normalisierte Fassungen
+desselben Wertes. Dreimal dieselbe Sperre, dreimal ein anderes Loch: Das erste
+fand das Lesen des eigenen Diffs, das zweite und dritte das automatische
+Review. Vor einem `? undefined :` gehoert die Frage, welche Zusicherung in dem
 Zweig steckte -- Sperren sammeln sich dort an, wo der Code sie zufaellig
 braucht, nicht dort, wo sie hingehoeren. Gefunden hat das nicht ein Test,
 sondern das Lesen des eigenen Diffs; ein Diff, der nur aus Einrueckung zu

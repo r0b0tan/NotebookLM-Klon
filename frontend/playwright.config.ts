@@ -34,8 +34,15 @@ import { umgebung } from './e2e/umgebung';
  * Anbieterpruefung eine ganz andere Instanz befragte. Eine Adresse, zwei
  * Lesearten -- das ist die Sorte Abweichung, die man erst im Fehlerfall
  * bemerkt.
+ *
+ * Ein leerer Wert wird zu `undefined` normalisiert, weil die beiden
+ * Entscheidungen darunter verschieden pruefen: `webServer` auf Wahrheit, also
+ * startete es bei `''` die eigenen Server, waehrend `baseURL` ueber `??` nur
+ * auf `null`/`undefined` zurueckfaellt und damit den leeren String behielte.
+ * Ein `page.goto('/')` scheitert dann mit "Cannot navigate to invalid URL" --
+ * nachgestellt mit `PLAYWRIGHT_BASE_URL=`.
  */
-const fremdeAdresse = umgebung()['PLAYWRIGHT_BASE_URL'];
+const fremdeAdresse = umgebung()['PLAYWRIGHT_BASE_URL']?.trim() || undefined;
 
 export default defineConfig({
   testDir: './e2e',
