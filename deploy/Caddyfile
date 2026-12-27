@@ -1,0 +1,33 @@
+# Caddy terminiert TLS und reicht an die Anwendung weiter. Mehr tut er nicht:
+# Die statischen Dateien liefert FastAPI aus, damit es bei einem Artefakt und
+# einer URL bleibt (E-09).
+
+{
+	email {$ACME_EMAIL}
+}
+
+{$DOMAIN} {
+	encode zstd gzip
+
+	# Die Anwendung laeuft im selben Compose-Netz; "anwendung" ist der
+	# Dienstname, nicht ein Hostname aus dem DNS.
+	reverse_proxy anwendung:8000
+
+	header {
+		# Keine Einbettung in fremde Seiten, kein MIME-Raten.
+		X-Content-Type-Options nosniff
+		X-Frame-Options DENY
+		Referrer-Policy strict-origin-when-cross-origin
+		# Ein Jahr HSTS. Bewusst ohne preload: Das laesst sich nicht mehr
+		# zurueckdrehen, und diese Anwendung ist eine Bewerbungsdemo.
+		Strict-Transport-Security "max-age=31536000"
+		-Server
+	}
+
+	log {
+		# Kein Token, kein Cookie im Log. Caddy schreibt beides ohnehin nicht,
+		# aber der Hinweis gehoert an die Stelle, an der jemand das Format
+		# erweitern wuerde.
+		format json
+	}
+}

@@ -911,6 +911,118 @@ nachtraeglich nicht mehr feststellen laesst, woher sie kamen.
 
 ---
 
+## F-24 — Eine Bequemlichkeit im Testaufbau hat eine Kostensperre ausgehebelt
+
+**Symptom:** Keines, und es waere auch keines gekommen -- bis zur Abrechnung.
+
+**Ursache:** Damit die Browsertests gegen das fertige Container-Image laufen
+koennen statt gegen `ng serve`, bekam `playwright.config.ts` einen Schalter:
+Ist `PLAYWRIGHT_BASE_URL` gesetzt, startet Playwright keine Server, sondern
+testet, was unter dieser Adresse laeuft. Vier Zeilen, offensichtlich richtig.
+
+Nur steckte die Sperre gegen kostenpflichtige Laeufe genau in dem Block, der
+damit entfaellt. Das `LLM_PROVIDER=fake` stand im `webServer`-Eintrag -- kein
+eigener Server, kein erzwungener Anbieter. Und das ist kein abwegiger Fall:
+`compose.yaml` setzt ausdruecklich `LLM_PROVIDER=openai`, damit kein `fake` aus
+einer kopierten Entwicklungs-`.env` in die Produktion wandert. Ein lokal
+gestarteter Compose-Aufbau ist also *genau* die Instanz, gegen die man als
+erstes testen wuerde -- und die jede Frage abrechnet.
+
+Dieselbe Sache war am 27.12. schon einmal passiert, nur anders herum: Damals
+stand ein fremdes Backend mit `openai` auf Port 8000 und Playwright uebernahm
+es. Die Gegenmassnahme von damals (`reuseExistingServer: false`) hat hier nicht
+geholfen, weil nun gar kein Server mehr gestartet wird.
+
+**Warum gefaehrlich:** Beide Male faellt es nur zufaellig auf -- daran, dass ein
+echtes Modell Antworttexte umformuliert und zwei Zusicherungen umkippen.
+Formuliert es zufaellig passend, ist der Lauf gruen, beweist nichts und kostet
+Geld. Eine Sperre, die beim naechsten bequemen Schalter von selbst entfaellt,
+ist keine Sperre, sondern ein Kommentar.
+
+**Behoben durch:** Nicht die eigene Umgebung fragen, sondern die Gegenstelle.
+`/api/config` nennt jetzt den Anbieter, und `e2e/global-setup.ts` bricht ab,
+bevor ein Test startet, wenn dort nicht `fake` steht. Ein Flag im Testaufruf
+haette es nicht getan: Es waere aus einer Shell in die naechste gewandert und
+sagte ohnehin nichts darueber, was auf der anderen Seite laeuft -- dieselbe
+Ueberlegung wie bei `PRUEFKONTEN_ZIEL` in F-13. Nachgewiesen in beide
+Richtungen: Gegen einen Container mit `openai` bricht der Lauf mit genau dieser
+Meldung ab, gegen denselben Container mit `fake` laufen alle sechs
+Anwendungstests durch.
+
+**Nachspiel: dieselbe Sperre, zweites Loch -- diesmal vom Review gefunden.**
+Die Ausnahme fuer einen gewollten Echtlauf war `if (!adresse ||
+werte['PLAYWRIGHT_LLM_PROVIDER'])` -- also *jeder* gesetzte Wert, auch `fake`.
+Im externen Modus aendert diese Variable am Anbieter der Zielinstanz aber gar
+nichts. Wer `PLAYWRIGHT_LLM_PROVIDER=fake` dazusetzte, um ganz sicher zu gehen,
+schaltete damit genau die Sperre ab, gegen die er sich absichern wollte -- und
+die Instanz blieb bei `openai`. Jetzt kommt nur ein ausdruecklich verlangter
+Anbieter *ungleich* `fake` vorbei. Nachgewiesen: Mit
+`PLAYWRIGHT_LLM_PROVIDER=fake` gegen einen Container mit `openai` bricht der
+Lauf jetzt ab; mit `openai` laeuft er weiterhin durch.
+
+**Drittes Loch, und dieses habe ich beim Stopfen des zweiten gebaut.** Die
+Korrektur lautete `echtlauf && echtlauf.trim().toLowerCase() !== 'fake'` -- das
+`trim()` stand im Vergleich, aber nicht in der Wahrheitspruefung davor. Ein
+Wert aus lauter Leerzeichen ist damit zunaechst truthy, nach dem Trimmen aber
+leer und folglich ungleich `fake`: Die Funktion kehrte vor der Pruefung
+zurueck. Aus der `.env` kommt das nicht durch, weil `umgebung()` dort ohnehin
+trimmt; aus der Prozessumgebung schon. Nachgestellt mit
+`PLAYWRIGHT_LLM_PROVIDER="   "` gegen einen toten Port: Die Pruefung wurde
+uebersprungen und die Tests liefen an. Jetzt wird vor der Wahrheitspruefung
+normalisiert.
+
+**Lehre:** Wer einen Block abschaltbar macht, schaltet alles mit ab, was darin
+steht. Und: Eine Normalisierung gehoert an die Stelle, an der der Wert
+*entsteht*, nicht an die, an der er verglichen wird -- sonst entscheiden zwei
+Pruefungen im selben Ausdruck ueber verschieden normalisierte Fassungen
+desselben Wertes. Dreimal dieselbe Sperre, dreimal ein anderes Loch: Das erste
+fand das Lesen des eigenen Diffs, das zweite und dritte das automatische
+Review. Vor einem `? undefined :` gehoert die Frage, welche Zusicherung in dem
+Zweig steckte -- Sperren sammeln sich dort an, wo der Code sie zufaellig
+braucht, nicht dort, wo sie hingehoeren. Gefunden hat das nicht ein Test,
+sondern das Lesen des eigenen Diffs; ein Diff, der nur aus Einrueckung zu
+bestehen scheint, ist genau der, bei dem man aufhoert hinzusehen.
+
+---
+
+## F-25 — Eine leere Zuweisung in der Vorlage schaltete die Oberflaeche ab
+
+**Symptom:** Der Container startet, der Healthcheck ist gruen, `/api/health`
+antwortet mit 200 -- und jeder Browseraufruf bekommt 404.
+
+**Ursache:** `.env.example` fuehrte die optionale Variable als `FRONTEND_DIST=`
+auf, also mit leerem Wert. Der dokumentierte Ablauf beginnt mit
+`cp .env.example .env`. Compose reicht diese Datei ueber `env_file` weiter, und
+ein dort gesetzter leerer Wert **sticht die `ENV` des Images** -- aus
+`/opt/oberflaeche` wurde die leere Zeichenkette, und die wertet
+`verzeichnis_aus_umgebung()` als „nicht gesetzt" aus. Dasselbe galt fuer den
+dokumentierten Imagetest mit `--env-file .env`.
+
+Nachgemessen, nicht angenommen: Mit `FRONTEND_DIST=` in der Env-Datei meldete
+der Container `FRONTEND_DIST=[]`, `/api/health` 200 und `/notizbuecher` 404.
+Und in einem eigenen Compose-Versuch gewinnt `environment:` gegen `env_file:` --
+`env_file` allein ergab den leeren Wert, beides zusammen den gesetzten.
+
+**Warum gefaehrlich:** Die Anwendung ist nicht kaputt, sie ist halbiert. Ein
+Healthcheck, der `/api/health` abfragt, meldet „gesund"; ein Deploy sieht
+erfolgreich aus; auffallen wuerde es erst dem ersten Besucher. Genau die
+Richtung, in der ein Fehler am teuersten ist -- nach aussen hin alles in
+Ordnung.
+
+**Behoben durch:** In der Vorlage steht die Zeile jetzt auskommentiert, nicht
+leer zugewiesen. Zusaetzlich nagelt `compose.yaml` den Wert fest, und der
+README-Befehl fuer den Imagetest setzt ihn ausdruecklich -- eine `.env` aus
+einer frueheren Fassung soll den Container nicht halbieren koennen.
+
+**Lehre:** Eine auskommentierte Zeile und eine leere Zuweisung sehen in einer
+Vorlage gleich harmlos aus und sind es nicht. „Nicht gesetzt" und „gesetzt,
+aber leer" sind zwei verschiedene Zustaende, sobald die Datei an einen
+Container weitergereicht wird, der eigene Vorgabewerte mitbringt. Gefunden hat
+das nicht ein Test, sondern das automatische Review -- und zwar an der Stelle,
+an der ich die Vorlage fuer reine Dokumentation hielt.
+
+---
+
 ## Kleinkram aus Versionsunterschieden
 
 Keine Denkfehler, aber Zeitfresser — festgehalten, damit sie es nicht zweimal

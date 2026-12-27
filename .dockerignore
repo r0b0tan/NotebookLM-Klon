@@ -1,0 +1,36 @@
+# Alles ausschliessen, dann gezielt hereinholen. Die umgekehrte Reihenfolge
+# vergisst frueher oder spaeter etwas - und das, was man vergisst, ist eine
+# .env oder ein Schluessel.
+*
+
+!backend/
+!frontend/
+
+# Aus den beiden Verzeichnissen wieder heraus, was nicht ins Image gehoert:
+backend/**/__pycache__/
+backend/**/*.py[cod]
+backend/.pytest_cache/
+backend/.ruff_cache/
+backend/**/*.egg-info/
+backend/bericht.xml
+# Generierte Fixtures und Spike-Daten. Im Image haben sie nichts verloren --
+# die Pruefseite ist im Produktionsbuild ohnehin nicht enthalten.
+backend/tests/fixtures/*.pdf
+frontend/public/spike/
+# Wird im Container neu installiert bzw. gebaut: sonst landet die
+# Abhaengigkeitsaufloesung des Entwicklungsrechners im Image.
+frontend/node_modules/
+frontend/dist/
+frontend/.angular/
+frontend/test-results/
+frontend/playwright-report/
+
+# Geheimnisse. Mit `**/`, nicht ohne: Ein blosses `.env` greift nur relativ
+# zur Kontextwurzel, und durch `!backend/` und `!frontend/` oben kaeme ein
+# `backend/.env` oder `frontend/.env.local` trotzdem in den Build-Kontext.
+# Ins Laufzeitimage gelangten sie dabei nicht -- aber eine Build-Schicht ist
+# kein sicherer Ort, und der Ausschluss soll gelten, was auch immer spaeter
+# kopiert wird.
+**/.env
+**/.env.*
+**/*.key

@@ -67,4 +67,10 @@ export interface SignedUrl {
 export interface PublicConfig {
   readonly supabase_url: string;
   readonly supabase_anon_key: string;
+  /**
+   * `openai` oder `fake`. Die Anwendung wertet das nicht aus -- es steht hier,
+   * damit ein Browserlauf gegen eine schon laufende Instanz pruefen kann, ob
+   * er gerade das kostenpflichtige Modell befragt. Siehe `e2e/global-setup.ts`.
+   */
+  readonly llm_provider: string;
 }

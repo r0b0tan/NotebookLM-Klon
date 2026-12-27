@@ -4,11 +4,13 @@ Kleiner NotebookLM-Nachbau: PDFs in Notebooks hochladen, Fragen dazu stellen,
 Antworten mit belegbaren Zitaten erhalten und vom Zitat an die Fundstelle im
 PDF springen.
 
-> **Stand (2026-12-23):** Die Anwendung ist bedienbar. Anmelden, Notizbuch
+> **Stand (2026-12-27):** Die Anwendung ist bedienbar. Anmelden, Notizbuch
 > anlegen, PDF hochladen, fragen, aufs Zitat klicken, nachhaken, neu laden --
 > der Verlauf ist danach noch da. Dazu Authentifizierung, Row Level Security,
-> Fragenkontingent und Fehlerbehandlung. Offen: Deployment, CI und die
-> Umformulierung von Folgefragen fuer die Suche (E-21).
+> Fragenkontingent und Fehlerbehandlung. CI prueft Linting, Unit-Tests und
+> Build. Das Deployment ist als Image und Compose-Aufbau vorbereitet, aber
+> noch nirgends in Betrieb. Offen: der Betrieb selbst und die Umformulierung
+> von Folgefragen fuer die Suche (E-21).
 
 ## Architektur
 
@@ -178,6 +180,90 @@ Unter <http://localhost:4200> laesst sich die Zitat-Navigation manuell
 nachvollziehen: Dokument waehlen, Fundstelle anklicken, Zoomstufe wechseln.
 Enthalten sind die kniffligen Faelle -- gedrehte Seiten, versetzte CropBox und
 derselbe Satz zweimal auf einer Seite.
+
+## Deployment
+
+Ein Container fuer Oberflaeche und API, Caddy davor fuer TLS -- siehe
+[E-09](docs/entscheidungen-christoph.md). FastAPI liefert das gebaute
+Angular-Bundle selbst aus; damit gibt es eine URL, ein Artefakt und keine
+CORS-Konfiguration.
+
+```bash
+cp .env.example .env     # Werte der Zielinstanz eintragen, dazu DOMAIN und ACME_EMAIL
+docker compose up -d --build
+```
+
+Caddy holt das Zertifikat selbst, sobald `DOMAIN` auf den Host zeigt. Nur Caddy
+veroeffentlicht Ports; die Anwendung ist ausschliesslich ueber das interne
+Compose-Netz erreichbar -- sonst lieferte sie nebenher unter
+`http://<host>:8000` unverschluesselt aus.
+
+**Was im Image steckt und was nicht.** Node und `node_modules` bleiben in der
+Build-Stufe zurueck, das Laufzeitimage enthaelt nur Python, das installierte
+Backend und das fertige Bundle. Kein Testcode, keine `.env`, kein Schluessel:
+Die Geheimnisse kommen zur Laufzeit aus der `.env` des Hosts. Die Pruefseite
+und ihre Spike-PDFs sind im Produktionsbuild nicht enthalten.
+
+**Ein Worker, mit Absicht.** Das Einlesen einer Quelle laeuft als
+Background-Task im selben Prozess. Mehrere Worker brechen daran nichts -- der
+Zustand liegt in der Datenbank, und eine abgebrochene Verarbeitung wird nach
+`INGESTION_TIMEOUT_SECONDS` wieder freigegeben --, aber der Container saehe
+dann nach einer Skalierung aus, die er nicht hat. Wer mehr Durchsatz braucht,
+skaliert den Container.
+
+**Die Browsertests fassen Konten an -- auch auf der Produktivinstanz.**
+`e2e/global-setup.ts` legt die Pruefkonten an und setzt ihre Passwoerter
+zurueck, mit dem Service-Role-Key und unbeaufsichtigt. Solange es nur eine
+lokale Instanz gab, war `PRUEFKONTEN_ZIEL` Vorsorge. Mit einer oeffentlichen
+Demo ist es die einzige Sperre dagegen, dass ein Testlauf die Zugaenge der
+Pruefer zuruecksetzt -- womoeglich, waehrend jemand hineinschaut.
+**`PRUEFKONTEN_ZIEL` zeigt auf die lokale Instanz und bleibt dort.** Siehe F-13
+in [docs/fundstuecke.md](docs/fundstuecke.md).
+
+**Die Anwendungstests gegen das Image fahren**, also gegen das Bundle aus dem
+Container statt gegen `ng serve`:
+
+```bash
+docker build -t notebooklm-klon:pruef .
+docker run -d --name nlm-pruef --network host --env-file .env \
+    -e LLM_PROVIDER=fake -e FRONTEND_DIST=/opt/oberflaeche notebooklm-klon:pruef
+cd frontend && PLAYWRIGHT_BASE_URL=http://127.0.0.1:8000 \
+    npx playwright test notizbuch.spec.ts
+```
+
+Playwright startet dann keinen eigenen Server. Beides zugleich waere falsch:
+Die Ports kollidierten, und welches Bundle der Browser saehe, haengt davon ab,
+wer zuerst da war.
+
+Drei Dinge daran sind nicht beliebig:
+
+- **`-e LLM_PROVIDER=fake`.** `compose.yaml` setzt ausdruecklich `openai`,
+  damit kein `fake` aus einer kopierten Entwicklungs-`.env` unbemerkt in die
+  Produktion wandert. Genau deshalb darf ein Browserlauf *nicht* gegen Compose
+  laufen: Er riefe das kostenpflichtige Modell (AGENTS.md). Vergisst man es,
+  bricht `global-setup.ts` ab, bevor ein Test startet -- es fragt die Instanz
+  ueber `/api/config` nach ihrem Anbieter, statt der eigenen Umgebung zu
+  glauben. Siehe F-24.
+- **`-e FRONTEND_DIST=/opt/oberflaeche`.** Steht in der `.env` des Hosts ein
+  leeres `FRONTEND_DIST`, reicht `--env-file` es durch und ueberschreibt damit
+  den Wert des Images -- der Container antwortete dann auf `/api/health` mit
+  200 und lieferte trotzdem keine Oberflaeche aus. In der Vorlage ist die
+  Zeile deshalb auskommentiert; hier steht sie zusaetzlich, damit der Befehl
+  auch gegen eine aeltere `.env` stimmt. `compose.yaml` nagelt den Wert aus
+  demselben Grund fest.
+- **`--network host`.** Mit eigenem Netz zeigt `SUPABASE_URL=127.0.0.1` im
+  Container auf den Container. Ueber `host.docker.internal` wiederum stimmte
+  der Aussteller der Token nicht mehr mit dem ueberein, den das Backend
+  erwartet, und jede Anmeldung schluege fehl.
+- **Nur `notizbuch.spec.ts`.** `zitat-navigation.spec.ts` haengt an der
+  Pruefseite, und die ist im Produktionsbuild nicht enthalten -- gegen das
+  Image kann sie nicht laufen. Dass sie es nicht kann, ist der Beleg dafuer,
+  dass die Pruefseite wirklich draussen ist.
+
+**Noch nicht erledigt.** Die Supabase-Produktivinstanz, der Hostname und die
+beiden Pruefkonten auf dieser Instanz. Zum Supabase-Plan siehe E-12: Free-Tier-
+Projekte werden nach laengerer Inaktivitaet pausiert, und eine tote Demo-URL
+ist bei einer Bewerbung der teuerste Fehler.
 
 ## Dokumentation
 
