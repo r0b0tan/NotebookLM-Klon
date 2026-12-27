@@ -1055,8 +1055,20 @@ gewesen, nur andersherum.
 Implementierung* und wird deshalb als Startritual gelesen. Das ist zu eng: Der
 Remote-Zustand ist kein Startwert, sondern veraltet in dem Moment, in dem
 jemand anders handelt -- und bei einer langen Sitzung handelt jemand anders.
-Vor jedem Commit, der auf einen bereits gepushten Branch geht, gehoert ein
-`git fetch` und ein Blick darauf, ob dieser Branch ueberhaupt noch existiert.
+Vor jedem Commit, der auf einen bereits gepushten Branch geht, gehoert der
+Blick darauf, ob dieser Branch ueberhaupt noch existiert.
+
+**Und zwar mit dem richtigen Kommando.** Ein schlichtes `git fetch` entfernt die
+Tracking-Referenz eines von aussen geloeschten Branches nicht -- `git branch -r`
+zeigt ihn danach weiter, und der naechste Push legt ihn wieder an. Gemessen mit
+Git 2.56.0 in einem eigenen Repository: Nach dem Loeschen im Fernarchiv steht
+`origin/wegwerf` nach `git fetch origin` unveraendert da, `git fetch --prune`
+raeumt sie weg, und `git ls-remote --heads origin wegwerf` meldet sofort null
+Treffer. Der erste Versuch dazu war selbst untauglich -- dort hatte ich den
+Branch mit `git push origin --delete` aus demselben Klon geloescht, und der
+Push entfernt die Tracking-Referenz gleich mit. Gemessen hatte ich damit nicht
+das Verhalten von `fetch`, sondern das von `push`. Eine Messung, die den
+gewuenschten Befund bestaetigt, ist deshalb noch keine Messung.
 
 Dazu eine zweite, kleinere: Die Ausgabe von `git push` ist eine Meldung und
 keine Formalie. `* [new branch]` dort, wo ein Update stehen muesste, ist der
