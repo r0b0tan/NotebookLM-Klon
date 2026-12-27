@@ -86,6 +86,12 @@ jobs:
           cache: npm
           cache-dependency-path: frontend/package-lock.json
 
+      # Nur fuer den Waechter unter .github/scripts. Der Testlauf selbst
+      # braucht kein Python.
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+
       - name: Abhaengigkeiten
         working-directory: frontend
         run: npm ci
@@ -98,6 +104,27 @@ jobs:
       - name: Build
         working-directory: frontend
         run: npx ng build
+
+      # JUnit-Bericht, damit der Schritt darunter nachsehen kann, ob
+      # tatsaechlich etwas gelaufen ist. `ng test` allein genuegt dafuer nicht:
+      # Mit `describe.skip` auf allen Dateien meldet es Exit-Code 0 und sieht
+      # aus wie Erfolg -- gemessen, derselbe Fall wie F-20 im Backend.
+      # Bewusst ohne `always()`, anders als die Formatierung darunter: Faellt
+      # schon der Build, ist ein Testlauf gegen denselben Code ohne Aussage --
+      # und vor allem bleibt dieser Schritt dann *uebersprungen*, worauf sich
+      # die Bedingung des Waechters darunter stuetzt. Mit `always()` liefe der
+      # Waechter auch nach einem Build-Fehler und meldete "kein Bericht" ueber
+      # die eigentliche Ursache.
+      - name: Unit-Tests
+        id: unit-tests
+        working-directory: frontend
+        run: npx ng test --reporters=junit --output-file=bericht.xml
+
+      # Derselbe Waechter wie im Backend-Job, unveraendert: Er zaehlt
+      # JUnit-Faelle und kennt kein pytest.
+      - name: Es muessen Tests ausgefuehrt worden sein
+        if: always() && steps.unit-tests.conclusion != 'skipped'
+        run: python .github/scripts/ausgefuehrte_tests.py frontend/bericht.xml
 
       - name: Formatierung
         if: always()
