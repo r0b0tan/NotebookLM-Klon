@@ -310,6 +310,7 @@ def test_match_chunks_laesst_sich_nicht_auf_fremde_notebooks_richten(
     bekommt nichts, auch wenn er die richtige Notebook-ID kennt."""
     from app.db import user_client
     from app.rag.fakes import HashingEmbeddings
+    from app.rag.llm import embedding_kennung
 
     client = user_client(settings, mallory.token)
     vektor = HashingEmbeddings(settings.embedding_dimensions).embed_query(RAG_QUESTION)
@@ -319,6 +320,7 @@ def test_match_chunks_laesst_sich_nicht_auf_fremde_notebooks_richten(
         {
             "p_notebook_id": alice_notebook,
             "p_query_embedding": vektor,
+            "p_embedding_model": embedding_kennung(settings),
             "p_match_count": 50,
             "p_min_similarity": 0.0,
         },

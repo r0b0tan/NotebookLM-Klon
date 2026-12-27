@@ -30,6 +30,7 @@ class ErrorCode(StrEnum):
     NO_SOURCES = "no_sources"
     SOURCES_NOT_READY = "sources_not_ready"
     NO_RELEVANT_PASSAGE = "no_relevant_passage"
+    STALE_EMBEDDINGS = "stale_embeddings"
     NO_VALID_CITATION = "no_valid_citation"
     QUESTION_EMPTY = "question_empty"
     QUESTION_TOO_LONG = "question_too_long"
@@ -64,6 +65,16 @@ MESSAGES: dict[ErrorCode, str] = {
     ),
     ErrorCode.NO_RELEVANT_PASSAGE: (
         "Zu dieser Frage findet sich keine passende Stelle in den Quellen."
+    ),
+    # Bewusst nicht "erneut verarbeiten": Das waere die naheliegende
+    # Anweisung und eine Sackgasse. `reingest` nimmt nur Quellen im Status
+    # `failed` an (409 `not_retryable`), und eine betroffene Quelle ist
+    # `ready`. Eine Meldung, der niemand folgen kann, ist schlechter als eine
+    # unbequeme.
+    ErrorCode.STALE_EMBEDDINGS: (
+        "Die Quellen dieses Notizbuchs wurden mit einem anderen Modell "
+        "eingelesen und sind deshalb nicht durchsuchbar. "
+        "Bitte die betroffenen Quellen löschen und neu hochladen."
     ),
     ErrorCode.NO_VALID_CITATION: (
         "Es ließ sich keine Antwort belegen, die sich auf die Quellen stützt."

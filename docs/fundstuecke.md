@@ -844,6 +844,60 @@ als geprüft auszugeben.
 
 ---
 
+## F-23 — Zwei Modelle, ein Vektorraum, kein Hinweis darauf
+
+<!-- Die Luecke ist Absicht. F-21 und F-22 liegen bereits in
+     origin/master (PR #2) und fehlen diesem Branch nur, weil er dahinter
+     zurueckliegt; beim naechsten Vorspulen stehen sie oberhalb. Doppelte
+     Nummern waeren schlimmer als eine Luecke, weil AGENTS.md und CLAUDE.md
+     die Fundstuecke mit Nummer zitieren. -->
+
+**Symptom:** Keines. Genau das ist der Punkt.
+
+Beim Umstellen von `LLM_PROVIDER=fake` auf OpenAI faellt nichts auf. Die
+Anwendung laeuft weiter, beantwortet Fragen und liefert Belege. Nur stammen
+die Treffer dann aus einem Vergleich zwischen einem Hash-Vektor und einem
+OpenAI-Vektor.
+
+**Ursache:** `chunks.embedding` war ein nacktes `vector(1536)`. Der Zeile war
+nicht anzusehen, aus welchem Vektorraum ihr Inhalt stammt, und `match_chunks`
+rechnet bereitwillig eine Kosinus-Aehnlichkeit zwischen beliebigen Vektoren
+derselben Laenge aus. Die Zahl sieht aus wie Aehnlichkeit und ist keine. Die
+Spaltenbreite passte -- `text-embedding-3-small` liefert ebenfalls 1536
+Dimensionen --, also gab es nicht einmal einen technischen Fehler.
+
+**Warum gefaehrlich:** Der Zitatvertrag (ADR 0003) sichert zu, dass jede
+Markierung auf eine Textstelle zeigt, die dem Modell bei genau dieser Frage
+vorlag. Diese Zusicherung bleibt formal erfuellt -- die Stelle lag vor. Nur
+war sie durch Zufall ausgewaehlt. Der Beleg ist anklickbar, fuehrt an eine
+echte Stelle im PDF und hat mit der Frage nichts zu tun. Eine falsche Antwort
+erkennt man; einen plausibel belegten Unsinn nicht.
+
+**Nachgewiesen:** Der Regressionstest
+`test_suche_findet_chunks_aus_einem_fremden_vektorraum_nicht` war ohne den
+Filter rot -- und zwar nicht mit leerer Antwort, sondern mit
+`citations == [{...}]`. Die Suche hat die fremden Chunks gefunden und zitiert.
+
+**Behoben durch:** Spalte `chunks.embedding_model`, `not null` und **ohne
+Default**, gefuellt aus `embedding_kennung()` in `app/rag/llm.py` -- der einen
+Stelle, die den Anbieter kennt. `match_chunks` verlangt die Kennung als
+Parameter ohne Default und filtert darauf. Die alte Signatur wurde
+ausdruecklich geloescht, nicht ueberschrieben: Bliebe sie ausfuehrbar, waere
+der Filter optional.
+
+Dazu ein eigener Fehlercode `stale_embeddings`. Nur zu filtern haette den
+Fehler von "still falsch" zu "still leer" verschoben -- der Nutzer haette
+"nichts gefunden" gelesen und den Fehler in seinem PDF gesucht, obwohl die
+Quelle neu verarbeitet werden muss.
+
+**Lehre:** Ein Wert, dessen Bedeutung von einer Konfiguration ausserhalb der
+Datenbank abhaengt, muss diese Konfiguration mitfuehren. Sonst ist er nach dem
+naechsten Wechsel nicht falsch, sondern schlimmer: unentscheidbar. Die
+Bestandszeilen zeigen das -- sie stehen jetzt auf `'unbekannt'`, weil sich
+nachtraeglich nicht mehr feststellen laesst, woher sie kamen.
+
+---
+
 ## Kleinkram aus Versionsunterschieden
 
 Keine Denkfehler, aber Zeitfresser — festgehalten, damit sie es nicht zweimal

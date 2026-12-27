@@ -16,6 +16,7 @@ from typing import Any
 from supabase import Client
 
 from app.config import Settings
+from app.rag.llm import embedding_kennung
 
 logger = logging.getLogger(__name__)
 
@@ -51,6 +52,10 @@ def search_chunks(
         {
             "p_notebook_id": notebook_id,
             "p_query_embedding": query_embedding,
+            # Begrenzt die Suche auf Chunks aus demselben Vektorraum. Die
+            # Datenbankfunktion verlangt den Wert ohne Default -- vergessen
+            # kann man ihn also nicht.
+            "p_embedding_model": embedding_kennung(settings),
             "p_match_count": top_k if top_k is not None else settings.retrieval_top_k,
             "p_min_similarity": (
                 min_similarity
