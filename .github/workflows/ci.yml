@@ -190,7 +190,7 @@ jobs:
         run: docker rm -f pruefung gegenprobe 2>/dev/null || true
 
   # ---------------------------------------------------------------------------
-  # Die sechs Browsertests gegen `ng serve` und uvicorn -- also derselbe Weg, den
+  # Die Browsertests gegen `ng serve` und uvicorn -- also derselbe Weg, den
   # README und CLAUDE.md fuer lokal beschreiben. Gegen den Container zu testen
   # waere aussagekraeftiger, weil es das Auslieferungsartefakt traefe; dann
   # koennte ein Fehlschlag aber von der Anwendung *oder* von der Verpackung
@@ -237,10 +237,16 @@ jobs:
       - name: Supabase starten
         run: |
           npx -y supabase@3.8.0 start
-          # Die Migrationen kommen aus `db reset`, nicht aus `start` -- so steht es
-          # auch im README. Bewusst ohne `--no-seed`: Eine Seed-Datei gibt es
-          # nicht, und kaeme eine dazu, liefe die CI sonst anders als der
-          # dokumentierte lokale Befehl.
+          # `start` spielt die Migrationen bereits selbst ein -- im Protokoll des
+          # ersten Laufs stehen sie zweimal, einmal hier und einmal gleich
+          # darunter. Die urspruengliche Annahme ("nur `db reset` tut das") war
+          # falsch. `db reset` bleibt trotzdem: Es macht den Ausgangszustand
+          # ausdruecklich und ist derselbe Befehl, den das README fuer lokal
+          # nennt. Es kostet im Lauf wenige Sekunden.
+          #
+          # Bewusst ohne `--no-seed`: Eine Seed-Datei gibt es nicht, und kaeme
+          # eine dazu, liefe die CI sonst anders als der dokumentierte lokale
+          # Befehl.
           npx -y supabase@3.8.0 db reset
 
       # Die Werte landen in einer echten .env, weil playwright.config.ts sie mit
