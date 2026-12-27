@@ -1023,6 +1023,74 @@ an der ich die Vorlage fuer reine Dokumentation hielt.
 
 ---
 
+## F-26 — Ein gemergter Branch, der durch einen Push wieder auferstand
+
+**Symptom:** `git push` meldete `* [new branch]   feature/deployment` statt
+eines Updates `855301c..f1f077f`. Zwei Worte Unterschied in einer Ausgabe, die
+man nach dem zwanzigsten Mal nicht mehr liest.
+
+**Ursache:** Waehrend ich am selben Branch weiterarbeitete, wurde der
+zugehoerige Pull Request gemerged -- per Squash, und der Branch dabei
+geloescht. Mein naechster Commit ging auf den lokalen Branch, der davon nichts
+wusste, und der Push legte die geloeschte Referenz wieder an: mit allen fuenf
+Einzelcommits, die in `master` laengst als ein gesquashter Commit lagen.
+
+**Warum gefaehrlich:** Kaputt war nichts, und genau das ist das Unangenehme.
+Der Verlauf haette danach dieselbe Arbeit zweimal gezeigt -- einmal gesquasht
+in `master`, einmal als fuenf Commits auf einem Branch ohne Pull Request --
+und niemandem waere anzusehen gewesen, welche Fassung die gueltige ist. Wer
+spaeter `feature/deployment` auscheckt, findet einen Stand, der plausibel
+aussieht, nirgends mehr angebunden ist und einen Commit enthaelt, den `master`
+nicht hat. Ein halbes Jahr spaeter ist das nicht mehr zu rekonstruieren,
+sondern nur noch zu raten.
+
+**Behoben durch:** Der Inhalt wurde auf einen frischen Branch von
+`origin/master` uebernommen und der wiederbelebte Branch geloescht -- in dieser
+Reihenfolge und erst, nachdem `git diff origin/feature/deployment
+origin/docs/ap-13-uebergabe` leer war und kein offener Pull Request mehr daran
+hing. Loeschen ohne diese beiden Pruefungen waere derselbe Fehler noch einmal
+gewesen, nur andersherum.
+
+**Lehre:** „Git-Status und Branch pruefen" steht in `AGENTS.md` unter *Vor der
+Implementierung* und wird deshalb als Startritual gelesen. Das ist zu eng: Der
+Remote-Zustand ist kein Startwert, sondern veraltet in dem Moment, in dem
+jemand anders handelt -- und bei einer langen Sitzung handelt jemand anders.
+Vor jedem Commit, der auf einen bereits gepushten Branch geht, gehoert der
+Blick darauf, ob dieser Branch ueberhaupt noch existiert.
+
+**Und zwar mit dem richtigen Kommando.** Ein schlichtes `git fetch` entfernt
+die Tracking-Referenz eines von aussen geloeschten Branches nicht -- `git
+branch -r` zeigt ihn danach weiter, und der naechste Push legt ihn wieder an.
+Gemessen mit Git 2.56.0 in einem eigenen Repository: Nach dem Loeschen im
+Fernarchiv steht `origin/wegwerf` nach `git fetch origin` unveraendert da, `git
+fetch --prune` raeumt sie weg, und `git ls-remote --heads origin
+refs/heads/wegwerf` meldet sofort null Treffer. Der erste Versuch dazu war
+selbst untauglich -- dort hatte ich den Branch mit `git push origin --delete`
+aus demselben Klon geloescht, und der Push entfernt die Tracking-Referenz
+gleich mit. Gemessen hatte ich damit nicht das Verhalten von `fetch`, sondern
+das von `push`. Eine Messung, die den gewuenschten Befund bestaetigt, ist
+deshalb noch keine Messung.
+
+**Nachtrag aus dem Review dieses Fundstuecks:** Auch das Kommando hatte noch
+einen Haken. `git ls-remote --heads origin <branch>` vergleicht nicht den
+ganzen Namen, sondern trifft von hinten auf Pfadabschnitten. Gemessen in einem
+eigenen Repository mit Git 2.56.0: Liegt im Fernarchiv nur
+`refs/heads/other/feature/task`, dann meldet `git ls-remote --heads origin
+feature/task` trotzdem genau diesen einen Treffer -- die Pruefung haette den
+geloeschten Branch fuer vorhanden gehalten und damit genau das gemeldet,
+wogegen sie geschrieben wurde. Mit dem vollstaendigen Muster
+`refs/heads/feature/task` sind es null Treffer, und nachdem der Branch wieder
+angelegt ist, wieder einer. Eine Pruefung, die eine Fehlermoeglichkeit
+abstellt, kann dieselbe Fehlermoeglichkeit neu einbauen; sie ist Code und
+gehoert selbst geprueft.
+
+Dazu eine dritte, kleinere: Die Ausgabe von `git push` ist eine Meldung und
+keine Formalie. `* [new branch]` dort, wo ein Update stehen muesste, ist der
+Hinweis -- ich habe ihn im ersten Moment fuer Beiwerk gehalten und erst beim
+zweiten Hinsehen verstanden.
+
+---
+
 ## Kleinkram aus Versionsunterschieden
 
 Keine Denkfehler, aber Zeitfresser — festgehalten, damit sie es nicht zweimal
