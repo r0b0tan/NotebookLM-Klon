@@ -5,7 +5,11 @@ on:
     branches: [master]
   pull_request:
 
-# Der Workflow liest nur. Kein Schreibrecht, kein Zugriff auf Secrets.
+# Der Workflow liest nur. Kein Schreibrecht, kein Zugriff auf Secrets -- auch
+# nicht im Job `browser`: Dessen Supabase-Werte stammen aus einer Instanz, die
+# im Runner entsteht und mit ihm vergeht, und die Pruefkonten-Passwoerter
+# erzeugt der Lauf selbst. Der Job `backend` laeuft dagegen bewusst ganz ohne
+# diese Variablen; das ist dort der eigentliche Regressionsschutz (F-20).
 permissions:
   contents: read
 
@@ -73,6 +77,238 @@ jobs:
       - name: Testumgebung
         working-directory: backend
         run: python -m pytest tests/test_testumgebung.py
+
+  # ---------------------------------------------------------------------------
+  # Das Auslieferungsartefakt. Bewusst ohne Supabase und ohne Secrets: Die drei
+  # geprueften Antworten greifen nicht auf die Datenbank zu, und Platzhalterwerte
+  # genuegen, damit die Pflichtfelder der Konfiguration gesetzt sind.
+  #
+  # Kein Push in eine Registry -- gebaut wird zum Pruefen, nicht zum
+  # Veroeffentlichen. Ein Push braeuchte Schreibrechte und widerspraeche dem
+  # `permissions: contents: read` oben.
+  image:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Image bauen
+        run: docker build -t notebooklm:pruefung .
+
+      - name: Container starten
+        run: |
+          docker run -d --name pruefung -p 127.0.0.1:8000:8000 \
+            -e SUPABASE_URL=http://127.0.0.1:54321 \
+            -e SUPABASE_ANON_KEY=platzhalter \
+            -e SUPABASE_SERVICE_ROLE_KEY=platzhalter \
+            -e LLM_PROVIDER=fake \
+            notebooklm:pruefung
+
+      # Jede Pruefung vergleicht den Status ausdruecklich und bricht mit einer
+      # Meldung ab. Kein `grep` auf eine Ausgabe, die auch leer sein kann, wenn
+      # der Aufruf gar nicht zustande kam -- siehe F-29.
+      - name: Oberflaeche und API pruefen
+        run: |
+          set -uo pipefail
+
+          erwarte() {  # $1 Pfad, $2 Status, $3 Inhaltstyp-Fragment, $4 Zweck
+            local antwort status typ
+            antwort=$(curl -s -o /dev/null -w '%{http_code} %{content_type}' \
+                      "http://127.0.0.1:8000$1") || {
+              echo "::error::curl kam auf $1 gar nicht zustande ($4)"; return 1; }
+            status=${antwort%% *}; typ=${antwort#* }
+            if [ "$status" != "$2" ]; then
+              echo "::error::$1 antwortete $status statt $2 ($4)"; return 1
+            fi
+            case "$typ" in *"$3"*) ;; *)
+              echo "::error::$1 antwortete als '$typ', erwartet war '$3' ($4)"; return 1 ;;
+            esac
+            echo "  ok  $1 -> $status $typ"
+          }
+
+          # Die Obergrenze steht genau einmal. Zweimal geschrieben -- in `seq`
+          # und in der Abbruchbedingung -- schaltet eine geaenderte Zahl die
+          # Zeitueberschreitung still ab, und die Schleife laeuft einfach aus.
+          versuche=60
+          for i in $(seq 1 $versuche); do
+            if curl -fsS http://127.0.0.1:8000/api/health >/dev/null 2>&1; then
+              echo "Container nach ${i}s erreichbar"; break
+            fi
+            if [ "$i" = "$versuche" ]; then
+              echo "::error::Container war nach ${versuche}s nicht erreichbar"; exit 1
+            fi
+            sleep 1
+          done
+
+          fehler=0
+          erwarte /api/health            200 application/json "API antwortet"       || fehler=1
+          # Die beiden entscheidenden: Ein gesunder Container ohne Oberflaeche ist
+          # genau der Fall aus F-25, und /api/health allein merkt davon nichts.
+          erwarte /                      200 text/html        "Oberflaeche"         || fehler=1
+          erwarte /notizbuecher/abc-123  200 text/html        "Tieflink (SPA)"      || fehler=1
+          # Und die Abgrenzung nach oben: Die Oberflaeche darf die API nicht
+          # verschlucken. Ohne diesen Fall waere auch ein Catch-all gruen, das
+          # jeden Pfad mit index.html beantwortet.
+          erwarte /api/gibtsnicht        404 application/json "unbekannter API-Pfad" || fehler=1
+          exit $fehler
+
+      # Gegenprobe zur wichtigsten Zusicherung: Mit leerem FRONTEND_DIST meldet
+      # /api/health weiterhin 200, die Oberflaeche aber 404. Laeuft dieser
+      # Schritt durch, *weil* die Oberflaeche fehlt, ist der Check darueber
+      # aussagekraeftig. Meldet er "unerwartet erreichbar", prueft er nichts.
+      - name: Gegenprobe -- ohne Bundle keine Oberflaeche
+        run: |
+          set -uo pipefail
+          docker run -d --name gegenprobe -p 127.0.0.1:8001:8000 \
+            -e SUPABASE_URL=http://127.0.0.1:54321 \
+            -e SUPABASE_ANON_KEY=platzhalter \
+            -e SUPABASE_SERVICE_ROLE_KEY=platzhalter \
+            -e LLM_PROVIDER=fake -e FRONTEND_DIST= \
+            notebooklm:pruefung
+          versuche=60
+          for i in $(seq 1 $versuche); do
+            curl -fsS http://127.0.0.1:8001/api/health >/dev/null 2>&1 && break
+            if [ "$i" = "$versuche" ]; then
+              echo "::error::Gegenprobe-Container kam nach ${versuche}s nicht hoch"; exit 1
+            fi
+            sleep 1
+          done
+          status=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8001/)
+          if [ "$status" = "200" ]; then
+            echo "::error::Mit leerem FRONTEND_DIST wurde / mit 200 beantwortet."
+            echo "::error::Dann sagt der Oberflaechen-Check oben nichts aus."
+            exit 1
+          fi
+          echo "  ok  leeres FRONTEND_DIST -> / antwortet $status, nicht 200"
+
+      - name: Containerprotokoll bei einem Fehlschlag
+        if: failure()
+        run: docker logs pruefung 2>&1 | tail -50
+
+      - name: Aufraeumen
+        if: always()
+        run: docker rm -f pruefung gegenprobe 2>/dev/null || true
+
+  # ---------------------------------------------------------------------------
+  # Die sechs Browsertests gegen `ng serve` und uvicorn -- also derselbe Weg, den
+  # README und CLAUDE.md fuer lokal beschreiben. Gegen den Container zu testen
+  # waere aussagekraeftiger, weil es das Auslieferungsartefakt traefe; dann
+  # koennte ein Fehlschlag aber von der Anwendung *oder* von der Verpackung
+  # kommen. Diese Trennung ist hier mehr wert: Der Job `image` prueft die
+  # Verpackung, dieser die Anwendung.
+  #
+  # **Ohne jedes Secret.** Die Supabase-Werte kommen aus der Wegwerfinstanz im
+  # Runner, die Pruefkonten-Passwoerter werden hier erzeugt. Damit bleibt die
+  # Zusicherung oben im Workflow gueltig, und die Schranke aus F-13 greift
+  # weiter: PRUEFKONTEN_ZIEL benennt genau diese flüchtige Instanz.
+  browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      # Ein echtes .venv im Wurzelverzeichnis, weil playwright.config.ts
+      # `../.venv/bin/python` und global-setup.ts `./.venv/bin/python`
+      # aufrufen. Diese Pfade bleiben unangetastet: Sie sind dokumentiert, sie
+      # funktionieren, und ein zusaetzlicher Schalter nur fuer die CI waere ein
+      # zweiter Weg, auf dem dasselbe passieren soll.
+      - name: Python-Umgebung wie lokal
+        run: |
+          python -m venv .venv
+          ./.venv/bin/pip install --quiet -e './backend[dev]'
+
+      - name: Frontend-Abhaengigkeiten
+        working-directory: frontend
+        run: npm ci
+
+      # Version festgenagelt. `npx supabase` ohne Angabe zieht, was gerade
+      # aktuell ist -- ein Hauptversionssprung braeche den Lauf an einem Tag,
+      # an dem niemand etwas geaendert hat.
+      - name: Supabase starten
+        run: |
+          npx -y supabase@3.8.0 start
+          # Die Migrationen kommen aus `db reset`, nicht aus `start` -- so steht es
+          # auch im README. Bewusst ohne `--no-seed`: Eine Seed-Datei gibt es
+          # nicht, und kaeme eine dazu, liefe die CI sonst anders als der
+          # dokumentierte lokale Befehl.
+          npx -y supabase@3.8.0 db reset
+
+      # Die Werte landen in einer echten .env, weil playwright.config.ts sie mit
+      # `set -a; source ../.env` einliest. PRUEFKONTEN_ZIEL muss SUPABASE_URL
+      # woertlich wiederholen, sonst bricht globalSetup ab -- absichtlich.
+      - name: Umgebung aus der laufenden Instanz schreiben
+        run: |
+          set -euo pipefail
+          npx -y supabase@3.8.0 status -o json > /tmp/supabase.json
+          python - <<'PY'
+          import json, pathlib, secrets
+          d = json.load(open("/tmp/supabase.json"))
+          api = d["API_URL"]
+          zeilen = [
+              f"SUPABASE_URL={api}",
+              f"SUPABASE_ANON_KEY={d['ANON_KEY']}",
+              f"SUPABASE_SERVICE_ROLE_KEY={d['SERVICE_ROLE_KEY']}",
+              f"SUPABASE_JWT_SECRET={d['JWT_SECRET']}",
+              "SUPABASE_STORAGE_BUCKET=sources",
+              "LLM_PROVIDER=fake",
+              f"PRUEFKONTEN_ZIEL={api}",
+              f"PRUEFER1_PASSWORT={secrets.token_urlsafe(24)}",
+              f"PRUEFER2_PASSWORT={secrets.token_urlsafe(24)}",
+          ]
+          pathlib.Path(".env").write_text("\n".join(zeilen) + "\n")
+          print("\n".join(z.split("=")[0] for z in zeilen), "geschrieben")
+          PY
+
+      # Beide Exporte, in dieser Reihenfolge. Ohne den zweiten fehlt der
+      # Pruefseite das Durchlauf-Dokument, und `zitat-navigation.spec.ts`
+      # scheitert an etwas, das wie ein Anwendungsfehler aussieht.
+      - name: Pruefdaten erzeugen
+        run: |
+          set -euo pipefail
+          set -a; . ./.env; set +a
+          ./.venv/bin/python backend/scripts/export_spike_data.py
+          ./.venv/bin/python backend/scripts/export_pipeline_citation.py
+
+      - name: Chromium installieren
+        working-directory: frontend
+        run: npx playwright install --with-deps chromium
+
+      # `list` bleibt fuer die lesbare Ausgabe, `junit` kommt fuer den Waechter
+      # dazu. Die Ausgabedatei steuert PLAYWRIGHT_JUNIT_OUTPUT_FILE -- gemessen,
+      # nicht aus einer Anleitung uebernommen; aeltere Fassungen nannten
+      # PLAYWRIGHT_JUNIT_OUTPUT_NAME.
+      - name: Browsertests
+        id: browsertests
+        working-directory: frontend
+        env:
+          PLAYWRIGHT_JUNIT_OUTPUT_FILE: bericht.xml
+        run: npx playwright test --reporter=list,junit
+
+      # Derselbe Waechter wie im backend- und im frontend-Job, zum dritten Mal
+      # unveraendert. Gemessen: Mit `test.skip` auf allen Faellen meldet auch
+      # `playwright test` Exit-Code 0 und der Bericht `skipped="2"`. Es ist
+      # keine Eigenheit von pytest (F-20) oder Vitest (F-28), sondern die Folge
+      # davon, dass "uebersprungen" ueberall als "nicht fehlgeschlagen" zaehlt.
+      # Siehe F-29.
+      - name: Es muessen Browsertests ausgefuehrt worden sein
+        if: always() && steps.browsertests.conclusion != 'skipped'
+        run: ./.venv/bin/python .github/scripts/ausgefuehrte_tests.py frontend/bericht.xml
+
+      - name: Protokolle bei einem Fehlschlag
+        if: failure()
+        run: |
+          npx -y supabase@3.8.0 status || true
+          docker ps -a || true
 
   frontend:
     runs-on: ubuntu-24.04
