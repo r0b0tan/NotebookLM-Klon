@@ -1237,6 +1237,22 @@ Repository, auch für die kleinen, die nur einmal laufen. Gerade für die: Ein
 Wegwerfskript bekommt keinen zweiten Blick, und sein Urteil wird trotzdem
 weitergegeben.
 
+**Durchgang durch die vorhandenen Skripte, Ergebnis:** Das Muster kommt im
+Repository nicht vor. Gesucht wurde nach `[ -z "$(...)" ]` und `[ -n "$(...)" ]`
+in Shell und Workflows (keine Treffer), nach `run:`-Blöcken mit mehreren
+Befehlen (einer: der Linting-Schritt mit zwei `ruff`-Aufrufen — unkritisch,
+GitHub Actions führt sie mit `bash -e` aus, belegt durch `shell: /usr/bin/bash
+-e {0}` im Log, der erste Fehlschlag bricht ab) und nach stillen Ausnahmen in
+Python und TypeScript. Von den vier Fängen werfen drei mit mehr Kontext weiter;
+der vierte in `e2e/umgebung.ts` verschluckt eine fehlende `.env` absichtlich,
+und fehlende Werte lässt `noetig()` danach laut auflaufen. Genau genommen
+umschließt er mehr als nötig — nicht nur `readFileSync`, sondern die ganze
+Parse-Schleife —, aber die kann nicht werfen, und ein Fehlschlag bliebe
+folgenlos, weil jeder gebrauchte Wert hinterher einzeln eingefordert wird. Der
+Fehler steckte also allein in einem Wegwerfbefehl, nicht im eingecheckten
+Code. Festgehalten wird er trotzdem: Die Wegwerfbefehle sind es, deren Urteil
+in Zusammenfassungen landet.
+
 Dazu eine Beobachtung über diese Sammlung selbst. F-20 und F-28 stehen beide
 schon hier, und ich habe denselben Fehler trotzdem ein drittes Mal gemacht —
 weil ich ihn als Eigenschaft *von Testläufern* abgelegt hatte, nicht als

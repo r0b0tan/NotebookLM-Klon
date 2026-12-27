@@ -181,7 +181,9 @@ Ergebnisse.
   gesagt. Wenn sie rot sind, wird die Ausgabe gezeigt.
 - **"Gruen" ohne Zahl ist keine Aussage.** Genannt wird, wie viele Tests
   ausgefuehrt wurden; ein Lauf, der nichts ausfuehrt, meldet ebenfalls
-  Exit-Code 0 (F-20).
+  Exit-Code 0. Das gilt nicht nur fuer pytest (F-20), sondern genauso fuer
+  `ng test` (F-28) -- es ist keine Eigenheit eines Werkzeugs, sondern die
+  Folge davon, dass "uebersprungen" als "nicht fehlgeschlagen" zaehlt.
 - Externe KI-Dienste werden in Tests ueber `LLM_PROVIDER=fake` ersetzt. Kein
   automatisierter Test ruft eine kostenpflichtige API auf.
 - Sicherheitsrelevante Annahmen brauchen einen Test, der fehlschlaegt, wenn die
@@ -192,6 +194,15 @@ Ergebnisse.
 - Bibliotheksverhalten wird **gegen die aktuelle Dokumentation oder empirisch**
   geprueft, nicht aus dem Modellwissen behauptet.
 - Unverifizierte Annahmen werden als solche markiert, nicht als Fakten verkauft.
+- **Eine Pruefung, die nicht gelaufen ist, ist keine Pruefung -- und sie sieht
+  aus wie eine bestandene.** Bevor die Ausgabe eines Befehls als Beleg gilt,
+  wird sein Rueckgabewert angesehen. Eine leere Ausgabe ist kein Ergebnis: Sie
+  bedeutet "kein Unterschied" und "gar nicht gelaufen" gleichermassen. Deshalb
+  kein `[ -z "$(befehl)" ]` als Erfolgskriterium, und `2>/dev/null` nicht ueber
+  einem Befehl, dessen Fehlschlag die Aussage traegt. Geprueft wird, ob
+  ueberhaupt etwas geprueft wurde, nicht nur, ob etwas schiefging -- die
+  Antwort auf die falsche dieser beiden Fragen sieht genauso aus wie die
+  erhoffte Antwort auf die richtige. Siehe F-29, und davor schon F-20 und F-28.
 
 ## Git
 
