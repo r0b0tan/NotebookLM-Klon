@@ -1180,6 +1180,71 @@ weil der Fehler im Backend passiert war und das Fundstück nach Python aussieht.
 
 ---
 
+## F-29 — Ein Prüfskript, das Erfolg meldete, weil der Vergleich abstürzte
+
+**Symptom:** Vor dem Löschen zweier lokaler Branches sollte ein kleines Skript
+belegen, dass ihr Inhalt vollständig in `master` liegt. Es meldete für beide
+Branches:
+
+```
+  -> Inhalt vollstaendig in master, kein Unterschied in diesen Dateien
+```
+
+Das stimmte sogar — nur hatte das Skript es nicht festgestellt.
+
+**Ursache:** Die Branches existierten gar nicht mehr; `gh pr merge
+--delete-branch` hatte sie beim Mergen mitgelöscht. `git diff` brach deshalb
+mit `fatal: bad revision` ab und schrieb nichts nach stdout. Die Prüfung sah so
+aus:
+
+```bash
+REST=$(git diff --stat $B origin/master -- $DATEIEN)
+if [ -z "$REST" ]; then echo "  -> Inhalt vollstaendig in master"; ...
+```
+
+`-z` fragt, ob die Ausgabe leer ist. Leer ist sie aber in zwei ganz
+verschiedenen Fällen: wenn es keinen Unterschied gibt — und wenn der Befehl
+überhaupt nicht gelaufen ist. Der Exit-Code, der beide Fälle auseinanderhält,
+wurde nie angesehen.
+
+**Warum das gefährlich ist:** Es war derselbe Denkfehler, gegen den zwei
+Fundstücke weiter vorn bereits geschrieben stehen. F-20: pytest meldet 0,
+obwohl jeder Test übersprungen wurde. F-28: `ng test` meldet 0, obwohl kein
+Test lief. Hier: ein leerer stdout gilt als „kein Unterschied". Jedes Mal
+beantwortet der geprüfte Wert die Frage *ist etwas schiefgegangen?* und nicht
+die Frage *ist überhaupt etwas geprüft worden?*. Und jedes Mal sieht die
+Antwort auf die falsche Frage genau so aus wie die erhoffte Antwort auf die
+richtige.
+
+Aufgefallen ist es nur, weil `fatal: bad revision` sichtbar danebenstand. Ein
+`2>/dev/null` mehr — in einem Prüfskript eine völlig übliche Zeile, um die
+Ausgabe aufgeräumt zu halten — und die Meldung wäre allein dagestanden. Dann
+hätte ich ein Prüfergebnis berichtet, das nie zustande gekommen ist.
+
+**Folgen hatte es keine:** Die Branches waren ohnehin schon weg, und der
+belastbare Vergleich hatte vorher stattgefunden — direkt nach jedem Merge war
+`git diff <branchtip> origin/master` leer, geprüft gegen den Baum des
+Squash-Commits. Das rettet den Befund nicht: Dass eine kaputte Prüfung
+zufällig dasselbe sagt wie eine funktionierende, ist kein mildernder Umstand,
+sondern genau der Grund, warum so etwas lange unentdeckt bleibt.
+
+**Lehre:** Eine leere Ausgabe ist kein Ergebnis, solange der Exit-Code
+ungeprüft ist. Wer in einem Skript auf `[ -z "$(befehl)" ]` prüft, baut die
+Verwechslung ein; richtig ist, den Rückgabewert zu prüfen und die Abwesenheit
+von Ausgabe erst danach zu deuten — oder `set -e` beziehungsweise ein
+ausdrückliches `|| exit` davorzusetzen. Das gilt für jedes Skript in diesem
+Repository, auch für die kleinen, die nur einmal laufen. Gerade für die: Ein
+Wegwerfskript bekommt keinen zweiten Blick, und sein Urteil wird trotzdem
+weitergegeben.
+
+Dazu eine Beobachtung über diese Sammlung selbst. F-20 und F-28 stehen beide
+schon hier, und ich habe denselben Fehler trotzdem ein drittes Mal gemacht —
+weil ich ihn als Eigenschaft *von Testläufern* abgelegt hatte, nicht als
+Eigenschaft von Erfolgskriterien. Ein Fundstück, das am Werkzeug erzählt wird,
+schützt nur dort. Deshalb steht die Lehre hier ohne jedes Werkzeug im Satz.
+
+---
+
 ## Kleinkram aus Versionsunterschieden
 
 Keine Denkfehler, aber Zeitfresser — festgehalten, damit sie es nicht zweimal
