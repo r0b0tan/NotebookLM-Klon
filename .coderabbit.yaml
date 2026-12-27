@@ -1,6 +1,7 @@
 # yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
 #
-# Einstellungen fuer die automatischen Reviews durch CodeRabbit.
+# Einstellungen fuer die Reviews durch CodeRabbit. Sie laufen nicht
+# selbsttaetig, sondern nur auf Zuruf -- siehe `auto_review` weiter unten.
 # Die fachlichen Regeln dahinter stehen in AGENTS.md, CLAUDE.md und docs/adr/.
 
 language: de-DE
@@ -69,8 +70,19 @@ reviews:
   auto_approvals:
     enabled: false
 
+  # CodeRabbit laeuft nicht von allein, sondern wird gerufen:
+  # `@coderabbitai review` als Kommentar am Pull Request prueft, was seit dem
+  # letzten Review dazugekommen ist, `@coderabbitai full review` den ganzen
+  # Pull Request von vorn. Beide Kommandos wirken trotz der Schalter hier.
+  # Beide Schalter sind noetig: `enabled` entscheidet ueber das Review beim
+  # Oeffnen, `auto_incremental_review` ueber jeden weiteren Push.
+  # Gefahrlos ist das nur, weil das Ruleset `protect-main` keine
+  # Status-Checks verlangt. Wird `CodeRabbit` dort einmal zur Pflicht, fehlt
+  # der Check mangels Review -- und ein verlangter Check, der nie entsteht,
+  # blockiert den Merge dauerhaft.
   auto_review:
-    enabled: true
+    enabled: false
+    auto_incremental_review: false
     drafts: false
 
   path_filters:
