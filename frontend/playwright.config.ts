@@ -1,5 +1,7 @@
 import { defineConfig, devices } from '@playwright/test';
 
+import { umgebung } from './e2e/umgebung';
+
 /**
  * Zwei Server, weil die Anwendung aus zwei Teilen besteht: Angular liefert die
  * Oberflaeche, FastAPI die API. Der Dev-Server leitet /api an das Backend
@@ -22,8 +24,18 @@ import { defineConfig, devices } from '@playwright/test';
  * und welches Bundle der Browser saehe, haengt davon ab, wer zuerst da war.
  * Siehe den Deploy-Abschnitt im README.
  */
-/** Gesetzt, wenn gegen eine schon laufende Anwendung getestet wird. */
-const fremdeAdresse = process.env['PLAYWRIGHT_BASE_URL'];
+/**
+ * Gesetzt, wenn gegen eine schon laufende Anwendung getestet wird.
+ *
+ * Gelesen ueber `umgebung()` und nicht ueber `process.env`, weil
+ * `global-setup.ts` es genauso liest. Nur aus `process.env` gelesen, stuende
+ * ein Wert, der allein in der `.env` steht, hier nicht zur Verfuegung: Dann
+ * startete Playwright seine eigenen Server und testete Port 4200, waehrend die
+ * Anbieterpruefung eine ganz andere Instanz befragte. Eine Adresse, zwei
+ * Lesearten -- das ist die Sorte Abweichung, die man erst im Fehlerfall
+ * bemerkt.
+ */
+const fremdeAdresse = umgebung()['PLAYWRIGHT_BASE_URL'];
 
 export default defineConfig({
   testDir: './e2e',

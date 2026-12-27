@@ -152,6 +152,14 @@ def test_index_wird_nicht_gecacht_das_bundle_schon(klient):
     index = klient.get("/notizbuecher")
     assert index.headers.get("cache-control") == "no-cache"
 
+    # Derselbe Inhalt auf dem anderen Weg: /index.html ist eine vorhandene
+    # Datei und wird nicht ueber den Fallback ausgeliefert. Haengt die Regel am
+    # Weg statt am Inhalt, bekommt genau diese Kopie keinen Schutz -- und ein
+    # Cache darf nach dem Deploy die alte Datei weiterverwenden.
+    direkt = klient.get("/index.html")
+    assert MARKE in direkt.text
+    assert direkt.headers.get("cache-control") == "no-cache"
+
     # Gegenprobe nach oben: Die Sperre gilt der index.html, nicht allem.
     datei = klient.get(f"/{BUNDLE_DATEI}")
     assert datei.headers.get("cache-control") != "no-cache"
@@ -178,9 +186,17 @@ def test_leeres_verzeichnis_laesst_die_anwendung_nicht_starten(tmp_path, monkeyp
     Ein Container, der hochkommt und eine leere Oberflaeche ausliefert, faellt
     erst dem Nutzer auf. Einer, der nicht startet, faellt beim Deploy auf.
     """
-    monkeypatch.setenv(UMGEBUNGSVARIABLE, str(tmp_path / "gibtsnicht"))
+    # Erst importieren, dann die Variable setzen. Andersherum laedt der Import
+    # das Modul bereits mit dem fehlenden Bundle, der RuntimeError entsteht
+    # ausserhalb von `pytest.raises`, und der Test faellt um - aber nur, wenn er
+    # allein in einem frischen Prozess laeuft. Ein Test, dessen Ausgang davon
+    # abhaengt, welcher Test vorher lief, prueft nicht mehr, was er behauptet.
+    monkeypatch.delenv(UMGEBUNGSVARIABLE, raising=False)
     import app.main
 
+    importlib.reload(app.main)
+
+    monkeypatch.setenv(UMGEBUNGSVARIABLE, str(tmp_path / "gibtsnicht"))
     with pytest.raises(RuntimeError, match="index.html"):
         importlib.reload(app.main)
 

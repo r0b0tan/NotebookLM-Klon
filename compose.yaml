@@ -19,6 +19,11 @@ services:
       # ein `LLM_PROVIDER=fake` aus einer kopierten Entwicklungs-.env nicht
       # unbemerkt in die Produktion wandert.
       LLM_PROVIDER: openai
+      # Festgenagelt, obwohl das Image denselben Wert mitbringt: `env_file`
+      # sticht die ENV des Images, ein leeres FRONTEND_DIST in der .env des
+      # Hosts schaltete die Oberflaeche also ab. Was hier steht, gewinnt gegen
+      # die .env.
+      FRONTEND_DIST: /opt/oberflaeche
     expose:
       - "8000"
     healthcheck:

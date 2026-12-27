@@ -225,8 +225,8 @@ Container statt gegen `ng serve`:
 
 ```bash
 docker build -t notebooklm-klon:pruef .
-docker run -d --name nlm-pruef --network host \
-    --env-file .env -e LLM_PROVIDER=fake notebooklm-klon:pruef
+docker run -d --name nlm-pruef --network host --env-file .env \
+    -e LLM_PROVIDER=fake -e FRONTEND_DIST=/opt/oberflaeche notebooklm-klon:pruef
 cd frontend && PLAYWRIGHT_BASE_URL=http://127.0.0.1:8000 \
     npx playwright test notizbuch.spec.ts
 ```
@@ -244,6 +244,13 @@ Drei Dinge daran sind nicht beliebig:
   bricht `global-setup.ts` ab, bevor ein Test startet -- es fragt die Instanz
   ueber `/api/config` nach ihrem Anbieter, statt der eigenen Umgebung zu
   glauben. Siehe F-24.
+- **`-e FRONTEND_DIST=/opt/oberflaeche`.** Steht in der `.env` des Hosts ein
+  leeres `FRONTEND_DIST`, reicht `--env-file` es durch und ueberschreibt damit
+  den Wert des Images -- der Container antwortete dann auf `/api/health` mit
+  200 und lieferte trotzdem keine Oberflaeche aus. In der Vorlage ist die
+  Zeile deshalb auskommentiert; hier steht sie zusaetzlich, damit der Befehl
+  auch gegen eine aeltere `.env` stimmt. `compose.yaml` nagelt den Wert aus
+  demselben Grund fest.
 - **`--network host`.** Mit eigenem Netz zeigt `SUPABASE_URL=127.0.0.1` im
   Container auf den Container. Ueber `host.docker.internal` wiederum stimmte
   der Aussteller der Token nicht mehr mit dem ueberein, den das Backend

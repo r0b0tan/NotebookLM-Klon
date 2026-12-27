@@ -39,7 +39,13 @@ import { noetig, umgebung } from './umgebung';
  */
 async function modellanbieterPruefen(werte: Record<string, string>): Promise<void> {
   const adresse = werte['PLAYWRIGHT_BASE_URL'];
-  if (!adresse || werte['PLAYWRIGHT_LLM_PROVIDER']) {
+  // Nur ein ausdruecklich verlangter *kostenpflichtiger* Lauf darf an der
+  // Pruefung vorbei. `PLAYWRIGHT_LLM_PROVIDER=fake` dagegen aendert an einer
+  // schon laufenden Instanz gar nichts -- sie bleibt bei ihrem Anbieter. Wer
+  // damit auf Nummer sicher gehen will, haette genau dadurch die Sperre
+  // abgeschaltet, gegen die er sich absichern wollte.
+  const echtlauf = werte['PLAYWRIGHT_LLM_PROVIDER'];
+  if (!adresse || (echtlauf && echtlauf.trim().toLowerCase() !== 'fake')) {
     return;
   }
 

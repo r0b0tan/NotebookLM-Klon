@@ -25,8 +25,12 @@ frontend/.angular/
 frontend/test-results/
 frontend/playwright-report/
 
-# Geheimnisse. Stehen schon durch `*` oben draussen; hier noch einmal
-# ausdruecklich, damit es beim Lesen niemand nachschlagen muss.
-.env
-.env.*
-*.key
+# Geheimnisse. Mit `**/`, nicht ohne: Ein blosses `.env` greift nur relativ
+# zur Kontextwurzel, und durch `!backend/` und `!frontend/` oben kaeme ein
+# `backend/.env` oder `frontend/.env.local` trotzdem in den Build-Kontext.
+# Ins Laufzeitimage gelangten sie dabei nicht -- aber eine Build-Schicht ist
+# kein sicherer Ort, und der Ausschluss soll gelten, was auch immer spaeter
+# kopiert wird.
+**/.env
+**/.env.*
+**/*.key

@@ -949,12 +949,61 @@ Richtungen: Gegen einen Container mit `openai` bricht der Lauf mit genau dieser
 Meldung ab, gegen denselben Container mit `fake` laufen alle sechs
 Anwendungstests durch.
 
+**Nachspiel: dieselbe Sperre, zweites Loch -- diesmal vom Review gefunden.**
+Die Ausnahme fuer einen gewollten Echtlauf war `if (!adresse ||
+werte['PLAYWRIGHT_LLM_PROVIDER'])` -- also *jeder* gesetzte Wert, auch `fake`.
+Im externen Modus aendert diese Variable am Anbieter der Zielinstanz aber gar
+nichts. Wer `PLAYWRIGHT_LLM_PROVIDER=fake` dazusetzte, um ganz sicher zu gehen,
+schaltete damit genau die Sperre ab, gegen die er sich absichern wollte -- und
+die Instanz blieb bei `openai`. Jetzt kommt nur ein ausdruecklich verlangter
+Anbieter *ungleich* `fake` vorbei. Nachgewiesen: Mit
+`PLAYWRIGHT_LLM_PROVIDER=fake` gegen einen Container mit `openai` bricht der
+Lauf jetzt ab; mit `openai` laeuft er weiterhin durch.
+
 **Lehre:** Wer einen Block abschaltbar macht, schaltet alles mit ab, was darin
 steht. Vor einem `? undefined :` gehoert die Frage, welche Zusicherung in dem
 Zweig steckte -- Sperren sammeln sich dort an, wo der Code sie zufaellig
 braucht, nicht dort, wo sie hingehoeren. Gefunden hat das nicht ein Test,
 sondern das Lesen des eigenen Diffs; ein Diff, der nur aus Einrueckung zu
 bestehen scheint, ist genau der, bei dem man aufhoert hinzusehen.
+
+---
+
+## F-25 — Eine leere Zuweisung in der Vorlage schaltete die Oberflaeche ab
+
+**Symptom:** Der Container startet, der Healthcheck ist gruen, `/api/health`
+antwortet mit 200 -- und jeder Browseraufruf bekommt 404.
+
+**Ursache:** `.env.example` fuehrte die optionale Variable als `FRONTEND_DIST=`
+auf, also mit leerem Wert. Der dokumentierte Ablauf beginnt mit
+`cp .env.example .env`. Compose reicht diese Datei ueber `env_file` weiter, und
+ein dort gesetzter leerer Wert **sticht die `ENV` des Images** -- aus
+`/opt/oberflaeche` wurde die leere Zeichenkette, und die wertet
+`verzeichnis_aus_umgebung()` als „nicht gesetzt" aus. Dasselbe galt fuer den
+dokumentierten Imagetest mit `--env-file .env`.
+
+Nachgemessen, nicht angenommen: Mit `FRONTEND_DIST=` in der Env-Datei meldete
+der Container `FRONTEND_DIST=[]`, `/api/health` 200 und `/notizbuecher` 404.
+Und in einem eigenen Compose-Versuch gewinnt `environment:` gegen `env_file:` --
+`env_file` allein ergab den leeren Wert, beides zusammen den gesetzten.
+
+**Warum gefaehrlich:** Die Anwendung ist nicht kaputt, sie ist halbiert. Ein
+Healthcheck, der `/api/health` abfragt, meldet „gesund"; ein Deploy sieht
+erfolgreich aus; auffallen wuerde es erst dem ersten Besucher. Genau die
+Richtung, in der ein Fehler am teuersten ist -- nach aussen hin alles in
+Ordnung.
+
+**Behoben durch:** In der Vorlage steht die Zeile jetzt auskommentiert, nicht
+leer zugewiesen. Zusaetzlich nagelt `compose.yaml` den Wert fest, und der
+README-Befehl fuer den Imagetest setzt ihn ausdruecklich -- eine `.env` aus
+einer frueheren Fassung soll den Container nicht halbieren koennen.
+
+**Lehre:** Eine auskommentierte Zeile und eine leere Zuweisung sehen in einer
+Vorlage gleich harmlos aus und sind es nicht. „Nicht gesetzt" und „gesetzt,
+aber leer" sind zwei verschiedene Zustaende, sobald die Datei an einen
+Container weitergereicht wird, der eigene Vorgabewerte mitbringt. Gefunden hat
+das nicht ein Test, sondern das automatische Review -- und zwar an der Stelle,
+an der ich die Vorlage fuer reine Dokumentation hielt.
 
 ---
 

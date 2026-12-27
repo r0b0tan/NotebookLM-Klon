@@ -803,6 +803,13 @@ gesetzt oder die Anwendung bleibt eine reine API. Ein Vorgabewert auf
 `frontend/dist/...` machte das Verhalten davon abhaengig, ob jemand zufaellig
 einmal `ng build` aufgerufen hat.
 
+Dass die Variable in der `.env`-Vorlage **auskommentiert** steht und nicht leer
+zugewiesen, ist kein Schoenheitsfehler: Eine leere Zuweisung wandert ueber
+`env_file` in den Container und sticht dort die `ENV` des Images. Der Container
+antwortet dann auf `/api/health` mit 200 und liefert trotzdem keine
+Oberflaeche aus. `compose.yaml` nagelt den Wert deshalb zusaetzlich fest. Siehe
+F-25.
+
 **Offen bleibt:** Die Produktivinstanz, der Hostname und die beiden
 Pruefkonten darauf -- siehe E-12. Ausserdem prueft die CI das Image nicht: Ein
 Dockerfile, das niemand baut, rostet. Das gehoert zu AP 13, nicht hierher.

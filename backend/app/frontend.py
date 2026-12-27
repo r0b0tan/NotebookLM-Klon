@@ -60,6 +60,24 @@ def verzeichnis_aus_umgebung() -> Path | None:
     return Path(roh) if roh else None
 
 
+def _ist_index(pfad: str) -> bool:
+    """Zeigt der angefragte Pfad auf eine index.html?"""
+    return pfad.rsplit("/", 1)[-1] == "index.html"
+
+
+def _ohne_cache(antwort: Response) -> Response:
+    """Verbietet das Zwischenspeichern der Antwort.
+
+    Die Bundles tragen einen Hash im Namen und duerfen beliebig lange im Cache
+    liegen. Die index.html darf das nicht: Sie nennt diese Namen. Eine
+    gecachte index.html verweist nach dem naechsten Deploy auf Dateien, die es
+    nicht mehr gibt -- die Anwendung bliebe weiss, und zwar nur bei den
+    Besuchern, die vorher schon da waren.
+    """
+    antwort.headers["cache-control"] = "no-cache"
+    return antwort
+
+
 def oberflaeche_einhaengen(app: FastAPI, verzeichnis: Path | None) -> bool:
     """Haengt die Auslieferung des Bundles ein. Gibt zurueck, ob das geschah.
 
@@ -99,19 +117,17 @@ def oberflaeche_einhaengen(app: FastAPI, verzeichnis: Path | None) -> bool:
             )
 
         try:
-            return await dateien.get_response(pfad, request.scope)
+            gefunden = await dateien.get_response(pfad, request.scope)
         except StarletteHTTPException as exc:
             if exc.status_code != 404:
                 raise
+        else:
+            # Auch der direkte Aufruf von /index.html liefert die Index-Datei.
+            # Er muss dieselbe Cache-Regel bekommen wie der Fallback darunter,
+            # sonst haengt die Regel am Weg statt am Inhalt.
+            return _ohne_cache(gefunden) if _ist_index(pfad) else gefunden
 
-        antwort = await dateien.get_response("index.html", request.scope)
-        # Die Bundles tragen einen Hash im Namen und duerfen beliebig lange im
-        # Cache liegen. Die index.html darf das nicht: Sie nennt diese Namen.
-        # Eine gecachte index.html verweist nach dem naechsten Deploy auf
-        # Dateien, die es nicht mehr gibt -- die Anwendung bliebe weiss, und
-        # zwar nur bei den Besuchern, die vorher schon da waren.
-        antwort.headers["cache-control"] = "no-cache"
-        return antwort
+        return _ohne_cache(await dateien.get_response("index.html", request.scope))
 
     logger.info("Oberflaeche wird aus %s ausgeliefert.", verzeichnis)
     return True
