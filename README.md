@@ -93,6 +93,9 @@ cd backend && ../.venv/bin/python -m pytest tests/test_extract.py
 set -a; source .env; set +a
 cd backend && ../.venv/bin/python -m pytest
 
+# Frontend: Unit-Tests (Vitest, kein Browser noetig)
+cd frontend && npx ng test
+
 # Frontend: End-to-End im echten Browser
 ./.venv/bin/python backend/scripts/export_spike_data.py       # Pruefdaten
 ./.venv/bin/python backend/scripts/export_pipeline_citation.py # Durchlauf-Beleg

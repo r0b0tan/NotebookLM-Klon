@@ -13,6 +13,10 @@ dort nicht hingehoert.
 - Die Daten der Pruefseite liegen unter `frontend/public/spike/` und sind
   ebenfalls generiert: `./.venv/bin/python backend/scripts/export_spike_data.py`.
   Vor `npx playwright test` ausfuehren, sonst findet die Pruefseite nichts.
+- Frontend-Unit-Tests: `cd frontend && npx ng test`. Brauchen weder Browser
+  noch Supabase noch eine `.env`. **Ein Lauf, in dem alles uebersprungen wird,
+  meldet Exit-Code 0** -- dieselbe Falle wie bei pytest, siehe F-28. Die CI
+  prueft deshalb zusaetzlich den JUnit-Bericht.
 - Browser-Tests: `cd frontend && npx playwright test`. Davor **beide**
   Exportskripte laufen lassen, sonst fehlt der Pruefseite das Durchlauf-
   Dokument: `export_spike_data.py`, dann `export_pipeline_citation.py`.

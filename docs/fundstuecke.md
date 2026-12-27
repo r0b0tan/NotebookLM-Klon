@@ -1145,6 +1145,41 @@ angesehen.
 
 ---
 
+## F-28 — `ng test` meldet Erfolg, wenn alle Tests übersprungen sind
+
+**Symptom:** Keines — wie schon bei F-20. Das Frontend hatte bis zu diesem
+Arbeitspaket keine einzige `.spec.ts`-Datei, und `ng test` brach deshalb
+wenigstens hörbar ab: Exit-Code 1, `No tests found matching **/*.spec.ts,
+**/*.test.ts`. Sobald aber Dateien da sind, verschwindet dieses Signal.
+
+**Gemessen:** Mit `describe.skip` auf allen drei Testdateien meldet
+`ng test` **Exit-Code 0**. In der Oberfläche von GitHub Actions ist das ein
+grüner Haken. Der JUnit-Bericht desselben Laufs weist `skipped="27"` und
+`tests="27"` aus — niemand hätte es gesehen.
+
+**Warum das zweimal passiert:** Es ist dieselbe Lücke wie bei pytest in F-20,
+nur mit einem anderen Werkzeug. Beide Läufer behandeln „übersprungen" als
+„nicht fehlgeschlagen" und geben 0 zurück. Der Exit-Code beantwortet die Frage
+*ist etwas schiefgegangen?*, nicht die Frage *ist überhaupt etwas geprüft
+worden?*. Wer nur den ersten Wert auswertet, kann eine Testsuite verlieren,
+ohne dass irgendwo etwas rot wird.
+
+**Behoben durch:** Der Wächter aus F-20,
+`.github/scripts/ausgefuehrte_tests.py`, läuft jetzt auch über den Bericht des
+Frontend-Laufs — **unverändert**. Er liest JUnit-XML und zählt Fälle ohne
+`<skipped>`; von pytest weiß er nichts, das stand nur in seiner
+Beschreibung. `ng test --reporters=junit --output-file=bericht.xml` liefert
+genau dieses Format. Gegenprobe: Auf den regulären Lauf antwortet er mit
+`27 Tests ausgefuehrt.` und Exit-Code 0, auf den Lauf mit `describe.skip`
+mit Exit-Code 1 und der Meldung aus F-20.
+
+**Lehre:** Ein Wächter, der aus einem konkreten Fehler entstanden ist, gilt
+nicht nur für das Werkzeug, an dem er gelernt wurde. Es hat nichts gekostet,
+ihn auf den zweiten Testlauf zu legen — gesucht hätte ihn dort aber niemand,
+weil der Fehler im Backend passiert war und das Fundstück nach Python aussieht.
+
+---
+
 ## Kleinkram aus Versionsunterschieden
 
 Keine Denkfehler, aber Zeitfresser — festgehalten, damit sie es nicht zweimal
