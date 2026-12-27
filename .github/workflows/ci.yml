@@ -74,6 +74,117 @@ jobs:
         working-directory: backend
         run: python -m pytest tests/test_testumgebung.py
 
+  # ---------------------------------------------------------------------------
+  # Das Auslieferungsartefakt. Bewusst ohne Supabase und ohne Secrets: Die drei
+  # geprueften Antworten greifen nicht auf die Datenbank zu, und Platzhalterwerte
+  # genuegen, damit die Pflichtfelder der Konfiguration gesetzt sind.
+  #
+  # Kein Push in eine Registry -- gebaut wird zum Pruefen, nicht zum
+  # Veroeffentlichen. Ein Push braeuchte Schreibrechte und widerspraeche dem
+  # `permissions: contents: read` oben.
+  image:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Image bauen
+        run: docker build -t notebooklm:pruefung .
+
+      - name: Container starten
+        run: |
+          docker run -d --name pruefung -p 127.0.0.1:8000:8000 \
+            -e SUPABASE_URL=http://127.0.0.1:54321 \
+            -e SUPABASE_ANON_KEY=platzhalter \
+            -e SUPABASE_SERVICE_ROLE_KEY=platzhalter \
+            -e LLM_PROVIDER=fake \
+            notebooklm:pruefung
+
+      # Jede Pruefung vergleicht den Status ausdruecklich und bricht mit einer
+      # Meldung ab. Kein `grep` auf eine Ausgabe, die auch leer sein kann, wenn
+      # der Aufruf gar nicht zustande kam -- siehe F-29.
+      - name: Oberflaeche und API pruefen
+        run: |
+          set -uo pipefail
+
+          erwarte() {  # $1 Pfad, $2 Status, $3 Inhaltstyp-Fragment, $4 Zweck
+            local antwort status typ
+            antwort=$(curl -s -o /dev/null -w '%{http_code} %{content_type}' \
+                      "http://127.0.0.1:8000$1") || {
+              echo "::error::curl kam auf $1 gar nicht zustande ($4)"; return 1; }
+            status=${antwort%% *}; typ=${antwort#* }
+            if [ "$status" != "$2" ]; then
+              echo "::error::$1 antwortete $status statt $2 ($4)"; return 1
+            fi
+            case "$typ" in *"$3"*) ;; *)
+              echo "::error::$1 antwortete als '$typ', erwartet war '$3' ($4)"; return 1 ;;
+            esac
+            echo "  ok  $1 -> $status $typ"
+          }
+
+          # Die Obergrenze steht genau einmal. Zweimal geschrieben -- in `seq`
+          # und in der Abbruchbedingung -- schaltet eine geaenderte Zahl die
+          # Zeitueberschreitung still ab, und die Schleife laeuft einfach aus.
+          versuche=60
+          for i in $(seq 1 $versuche); do
+            if curl -fsS http://127.0.0.1:8000/api/health >/dev/null 2>&1; then
+              echo "Container nach ${i}s erreichbar"; break
+            fi
+            if [ "$i" = "$versuche" ]; then
+              echo "::error::Container war nach ${versuche}s nicht erreichbar"; exit 1
+            fi
+            sleep 1
+          done
+
+          fehler=0
+          erwarte /api/health            200 application/json "API antwortet"       || fehler=1
+          # Die beiden entscheidenden: Ein gesunder Container ohne Oberflaeche ist
+          # genau der Fall aus F-25, und /api/health allein merkt davon nichts.
+          erwarte /                      200 text/html        "Oberflaeche"         || fehler=1
+          erwarte /notizbuecher/abc-123  200 text/html        "Tieflink (SPA)"      || fehler=1
+          # Und die Abgrenzung nach oben: Die Oberflaeche darf die API nicht
+          # verschlucken. Ohne diesen Fall waere auch ein Catch-all gruen, das
+          # jeden Pfad mit index.html beantwortet.
+          erwarte /api/gibtsnicht        404 application/json "unbekannter API-Pfad" || fehler=1
+          exit $fehler
+
+      # Gegenprobe zur wichtigsten Zusicherung: Mit leerem FRONTEND_DIST meldet
+      # /api/health weiterhin 200, die Oberflaeche aber 404. Laeuft dieser
+      # Schritt durch, *weil* die Oberflaeche fehlt, ist der Check darueber
+      # aussagekraeftig. Meldet er "unerwartet erreichbar", prueft er nichts.
+      - name: Gegenprobe -- ohne Bundle keine Oberflaeche
+        run: |
+          set -uo pipefail
+          docker run -d --name gegenprobe -p 127.0.0.1:8001:8000 \
+            -e SUPABASE_URL=http://127.0.0.1:54321 \
+            -e SUPABASE_ANON_KEY=platzhalter \
+            -e SUPABASE_SERVICE_ROLE_KEY=platzhalter \
+            -e LLM_PROVIDER=fake -e FRONTEND_DIST= \
+            notebooklm:pruefung
+          versuche=60
+          for i in $(seq 1 $versuche); do
+            curl -fsS http://127.0.0.1:8001/api/health >/dev/null 2>&1 && break
+            if [ "$i" = "$versuche" ]; then
+              echo "::error::Gegenprobe-Container kam nach ${versuche}s nicht hoch"; exit 1
+            fi
+            sleep 1
+          done
+          status=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8001/)
+          if [ "$status" = "200" ]; then
+            echo "::error::Mit leerem FRONTEND_DIST wurde / mit 200 beantwortet."
+            echo "::error::Dann sagt der Oberflaechen-Check oben nichts aus."
+            exit 1
+          fi
+          echo "  ok  leeres FRONTEND_DIST -> / antwortet $status, nicht 200"
+
+      - name: Containerprotokoll bei einem Fehlschlag
+        if: failure()
+        run: docker logs pruefung 2>&1 | tail -50
+
+      - name: Aufraeumen
+        if: always()
+        run: docker rm -f pruefung gegenprobe 2>/dev/null || true
+
   frontend:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
