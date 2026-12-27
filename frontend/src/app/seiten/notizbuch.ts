@@ -1,11 +1,13 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  ElementRef,
   computed,
   effect,
   inject,
   input,
   signal,
+  viewChild,
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 
@@ -102,6 +104,8 @@ export class Notizbuch {
   protected readonly aktiveQuelle = signal<string | null>(null);
   protected frage = '';
 
+  private readonly verlaufsbereich = viewChild<ElementRef<HTMLElement>>('verlaufsbereich');
+
   protected readonly bereiteQuellen = computed(
     () => this.sources().filter((q) => q.status === 'ready').length,
   );
@@ -116,6 +120,18 @@ export class Notizbuch {
       const id = this.id();
       this.zuruecksetzen();
       void this.laden(id);
+    });
+
+    // Neue Wortmeldungen ans untere Ende scrollen. Ohne das steht nach einer
+    // langen Antwort der Anfang des Verlaufs im Bild und die Antwort darunter
+    // ausserhalb - in einem Bereich mit eigener Hoehe faellt das sofort auf.
+    effect(() => {
+      this.verlauf();
+      this.fragt();
+      const bereich = this.verlaufsbereich()?.nativeElement;
+      if (bereich) {
+        queueMicrotask(() => bereich.scrollTo({ top: bereich.scrollHeight }));
+      }
     });
   }
 

@@ -75,14 +75,26 @@ section {
   padding-right: 0.25rem;
 }
 
+/* Blasen statt gleich breiter Bloecke: Links und rechts sagt, wer spricht,
+   bevor man ein Wort gelesen hat. Die Farben kommen aus der Palette der
+   Anwendung - ein fremdes Messenger-Gruen passt in keine der beiden
+   Fassungen. */
 .wortmeldung {
-  padding: 0.55rem 0.7rem;
-  border-radius: 8px;
+  max-width: 82%;
+  align-self: flex-start;
+  padding: 0.6rem 0.85rem;
+  border-radius: 16px;
+  border-bottom-left-radius: 5px;
   background: var(--grund);
+  border: 1px solid var(--rand);
 }
 
 .wortmeldung.eigen {
+  align-self: flex-end;
   background: var(--eigen);
+  border-color: transparent;
+  border-radius: 16px;
+  border-bottom-right-radius: 5px;
 }
 
 .wortmeldung p {
@@ -115,32 +127,113 @@ section {
   border-radius: 3px;
 }
 
+/* Die Belege unter der Antwort als Chips: eine Aufzaehlung sah aus wie Text,
+   den man lesen soll - angeklickt werden will sie aber. */
 .belegliste {
   list-style: none;
-  margin: 0.5rem 0 0;
+  margin: 0.6rem 0 0;
   padding: 0;
   display: flex;
-  flex-direction: column;
-  gap: 0.2rem;
+  flex-wrap: wrap;
+  gap: 0.3rem;
 }
 
 .belegliste button {
-  background: none;
-  border: none;
-  padding: 0;
-  font-size: 0.8125rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  max-width: 100%;
+  padding: 0.15rem 0.5rem 0.15rem 0.2rem;
+  border: 1px solid var(--rand);
+  border-radius: 999px;
+  background: var(--flaeche);
+  font-size: 0.75rem;
   color: var(--gedaempft);
   cursor: pointer;
   text-align: left;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
-.belegliste button:hover {
+.belegliste .ziffer {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 1.1rem;
+  height: 1.1rem;
+  border-radius: 50%;
+  background: var(--eigen);
   color: var(--betont);
-  text-decoration: underline;
+  font-weight: 600;
+}
+
+.belegliste button:hover,
+.belegliste button:focus-visible {
+  color: var(--text);
+  border-color: var(--betont);
+}
+
+/* Wartehinweis in der Form, die ein Messenger dafuer hat. */
+.tippt {
+  align-self: flex-start;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0.5rem 0.85rem;
+  border-radius: 16px;
+  border-bottom-left-radius: 5px;
+  background: var(--grund);
+  color: var(--gedaempft);
+  font-size: 0.875rem;
+}
+
+.punkte {
+  display: inline-flex;
+  gap: 0.2rem;
+}
+
+.punkte i {
+  width: 0.35rem;
+  height: 0.35rem;
+  border-radius: 50%;
+  background: var(--gedaempft);
+  animation: tippen 1.2s infinite ease-in-out;
+}
+
+.punkte i:nth-child(2) {
+  animation-delay: 0.15s;
+}
+
+.punkte i:nth-child(3) {
+  animation-delay: 0.3s;
+}
+
+@keyframes tippen {
+  0%,
+  60%,
+  100% {
+    opacity: 0.3;
+  }
+  30% {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .punkte i {
+    animation: none;
+  }
+}
+
+.eingabe {
+  flex: none;
+  border-top: 1px solid var(--rand);
+  padding-top: 0.75rem;
 }
 
 .frageform {
-  flex: none;
   display: flex;
   gap: 0.5rem;
   align-items: flex-end;
@@ -149,8 +242,23 @@ section {
 .frageform textarea {
   flex: 1;
   min-width: 0;
+  /* Als Inline-Element haette es unter sich noch den Platz der Grundlinie -
+     der Knopf daneben stuende dann sichtbar hoeher. */
+  display: block;
+  /* Zwei Zeilen: Auf dem Telefon bricht der Platzhalter um, und bei einer
+     Zeile stand seine zweite Haelfte ausserhalb des Feldes. */
+  min-height: 3.25rem;
+  /* Hochziehen darf man es, aber nicht endlos - sonst frisst das Feld den
+     Verlauf, der daneben an Hoehe verliert. */
   resize: vertical;
+  max-height: 10rem;
   font: inherit;
+  border-radius: 10px;
+}
+
+.frageform button {
+  flex: none;
+  border-radius: 10px;
 }
 
 /* --- Dokument ------------------------------------------------------------ */
@@ -294,6 +402,10 @@ section {
   color: var(--gedaempft);
   font-size: 0.875rem;
   margin: 0;
+}
+
+.eingabe .hinweis {
+  margin-bottom: 0.5rem;
 }
 
 /* --- Schmale Geräte ------------------------------------------------------

@@ -42,6 +42,7 @@ Detailanalyse zu allem hier: [discovery.md](discovery.md)
 | E-19 | Chunk-Groesse 600 statt 1200 Zeichen (gemessen) | **entschieden** |
 | E-20 | Modell-Doubles liegen im Anwendungspaket, nicht unter tests/ | **entschieden** |
 | E-21 | Folgefragen werden fuer die Suche noch nicht umformuliert | **offen** |
+| E-22 | Zwei Bereiche statt drei; Dokument zeigt sich ungefragt | **offen** |
 
 ---
 
@@ -726,6 +727,46 @@ Mutmassung: Setzt man `leeway=600` statt der Option, wird
 **Was dagegen *nicht* folgt:** Dass Zeitpruefungen generell weicher werden
 duerfen. Zwei der drei neuen Tests grenzen nach oben ab, damit die Lockerung
 genau an dieser einen Stelle bleibt.
+
+**Im Video in einem Satz:** _(von mir)_
+
+---
+
+## E-22 — Zwei Bereiche statt drei, und das Dokument zeigt sich ungefragt
+
+**Status:** offen · *Vorschlag umgesetzt am 2026-12-27, Bestaetigung steht aus*
+
+**Lage:** Die Notizbuchseite hatte drei Spalten — Quellen, Unterhaltung,
+Fundstelle. Die Quellenliste ist aber nur eine Handvoll Zeilen Metadaten und
+kostete eine ganze Spalte; das Dokument behielt rund 40 Prozent der Breite, zu
+wenig fuer eine A4-Seite. Die Fundstelle blieb ausserdem leer, bis jemand auf
+eine Belegziffer klickte — man konnte das hochgeladene PDF also gar nicht
+lesen, nur nachschlagen.
+
+**Entscheidung (vom Entwickler am 2026-12-27 so beantwortet):**
+
+1. Zwei Bereiche. Quellen und Fundstelle liegen zusammen im Dokumentbereich,
+   weil beides dieselbe Frage beantwortet: welches Dokument sehe ich gerade.
+2. Das Dokument oeffnet sich von selbst, **wenn genau eine Quelle bereit ist**.
+   Bei mehreren wird gewaehlt.
+3. Die Unterhaltung bekommt Messenger-Geometrie — Blasen links und rechts —,
+   aber die Farben der Anwendung, kein fremdes Messenger-Gruen.
+
+**Warum nicht bei jeder Quellenzahl automatisch:** Jede Datei, die hier
+ungefragt aufginge, ist ein vollstaendiger Download. Bei einem Notizbuch mit
+mehreren grossen PDFs waere das Oeffnen der Seite teurer als alles, was man
+darin tut. Bei genau einer Quelle gibt es dagegen nichts zu entscheiden.
+
+**Ungeprueft:** Ob pdf.js ueber die Signed URLs des Storage Range-Requests
+nutzt und damit nur die gebrauchten Bytes holt, ist nicht gemessen. Trifft es
+zu, faellt der Einwand oben weitgehend weg und Punkt 2 koennte grosszuegiger
+ausfallen.
+
+**Offen bleibt:** Ob der Betrachter die Seite auf die Spaltenbreite skalieren
+soll. Heute rendert er mit Zoom 1; in der breiten Spalte bleibt links und
+rechts Rand stehen. Eine Anpassung an die Breite braucht einen ResizeObserver
+und erneutes Zeichnen bei jeder Fensteraenderung — nicht viel Code, aber
+Zustand, den es heute nicht gibt.
 
 **Im Video in einem Satz:** _(von mir)_
 

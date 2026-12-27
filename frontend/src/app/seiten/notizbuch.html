@@ -14,7 +14,7 @@
     <section class="unterhaltung" aria-labelledby="chat-titel">
       <h2 id="chat-titel">Fragen</h2>
 
-      <div class="verlauf" data-testid="verlauf">
+      <div class="verlauf" #verlaufsbereich data-testid="verlauf">
         @for (wortmeldung of verlauf(); track wortmeldung.id) {
           <article
             class="wortmeldung"
@@ -48,9 +48,11 @@
                     <button
                       type="button"
                       [attr.data-testid]="'belegquelle-' + beleg.marker"
+                      [attr.title]="beleg.filename + ', Seite ' + beleg.page_number"
                       (click)="belegOeffnen(beleg, wortmeldung.id)"
                     >
-                      [{{ beleg.marker }}] {{ beleg.filename }}, Seite {{ beleg.page_number }}
+                      <span class="ziffer">{{ beleg.marker }}</span>
+                      {{ beleg.filename }} · Seite {{ beleg.page_number }}
                     </button>
                   </li>
                 }
@@ -62,27 +64,32 @@
         }
 
         @if (fragt()) {
-          <p class="hinweis" role="status" data-testid="antwort-laeuft">Antwort wird gesucht …</p>
+          <p class="tippt" role="status" data-testid="antwort-laeuft">
+            <span class="punkte"><i></i><i></i><i></i></span>
+            Antwort wird gesucht …
+          </p>
         }
       </div>
 
-      <form class="frageform" (ngSubmit)="fragen()">
-        <textarea
-          name="frage"
-          rows="2"
-          aria-label="Frage an die Quellen"
-          placeholder="Frage zu den hochgeladenen PDFs"
-          data-testid="frage"
-          [(ngModel)]="frage"
-          [disabled]="fragt()"
-        ></textarea>
-        <button type="submit" data-testid="absenden" [disabled]="!kannFragen()">Fragen</button>
-      </form>
-      @if (bereiteQuellen() === 0) {
-        <p class="hinweis" data-testid="keine-bereite-quelle">
-          Erst ein PDF hochladen und die Verarbeitung abwarten.
-        </p>
-      }
+      <div class="eingabe">
+        @if (bereiteQuellen() === 0) {
+          <p class="hinweis" data-testid="keine-bereite-quelle">
+            Erst ein PDF hochladen und die Verarbeitung abwarten.
+          </p>
+        }
+        <form class="frageform" (ngSubmit)="fragen()">
+          <textarea
+            name="frage"
+            rows="2"
+            aria-label="Frage an die Quellen"
+            placeholder="Frage zu den hochgeladenen PDFs"
+            data-testid="frage"
+            [(ngModel)]="frage"
+            [disabled]="fragt()"
+          ></textarea>
+          <button type="submit" data-testid="absenden" [disabled]="!kannFragen()">Fragen</button>
+        </form>
+      </div>
     </section>
 
     <!-- Dokument: Quellen und Fundstelle in einem Bereich -->
