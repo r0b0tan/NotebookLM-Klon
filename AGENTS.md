@@ -11,7 +11,8 @@ nur dort, damit es davon nicht zwei auseinanderlaufende Fassungen gibt.
 
 ### 1. Vor der Implementierung
 
-- Git-Status und Branch pruefen.
+- Git-Status und Branch pruefen -- hier, und laut Schritt 5 erneut vor jedem
+  Commit auf einen Branch, der schon gepusht ist.
 - **Ein Arbeitspaket beginnt auf einem sauberen Arbeitsbaum.** Ist er es
   nicht, wird angehalten und gefragt. Nicht committete Aenderungen werden
   nicht angefasst, nicht zurueckgesetzt, nicht gestasht -- auch nicht "nur
@@ -134,6 +135,17 @@ Ergebnisse.
   Rebase oder Force-Push. Keine Umgehung von Git-Hooks (`--no-verify`).
 - Enthaelt eine Datei fremde, nicht committete Aenderungen, wird sie nicht in
   Hunks zerlegt, um den eigenen Anteil herauszuschneiden. Dann wird gefragt.
+- **Vor jedem Commit auf einen bereits gepushten Branch: `git fetch`, und
+  nachsehen, ob es diesen Branch ueberhaupt noch gibt.** Der Remote-Zustand ist
+  kein Startwert -- er veraltet in dem Moment, in dem jemand anders handelt, und
+  bei einer langen Sitzung handelt jemand anders. Wurde der Pull Request
+  zwischenzeitlich gesquasht gemerged und der Branch geloescht, legt der
+  naechste Push ihn wieder an, mit einer Historie, die im Hauptzweig laengst als
+  ein Commit liegt. Kaputt geht dabei nichts; es ist nur hinterher niemandem
+  mehr anzusehen, welche Fassung gilt.
+- **Die Ausgabe von `git push` wird gelesen.** `* [new branch]`, wo ein Update
+  wie `abc1234..def5678` stehen muesste, ist kein Beiwerk, sondern der Hinweis.
+  Siehe F-26.
 - **Vor dem Merge** wird der gesamte Branch gegen den Ausgangsbranch geprueft,
   einschliesslich aller zwischenzeitlichen Commits -- nicht nur der letzte
   Diff.
