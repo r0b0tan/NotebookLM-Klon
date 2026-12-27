@@ -1,58 +1,15 @@
 @if (laedt()) {
   <p role="status">Wird geladen …</p>
 } @else {
-  <h1 data-testid="notizbuch-titel">{{ notebook()?.title }}</h1>
+  <header class="seitenkopf">
+    <h1 data-testid="notizbuch-titel">{{ notebook()?.title }}</h1>
+  </header>
 
   @if (fehler()) {
     <p class="fehler" role="alert" data-testid="seitenfehler">{{ fehler() }}</p>
   }
 
   <div class="raster">
-    <!-- Quellen -->
-    <section class="quellen" aria-labelledby="quellen-titel">
-      <h2 id="quellen-titel">Quellen</h2>
-
-      <label class="hochladen">
-        <input
-          type="file"
-          accept="application/pdf"
-          data-testid="datei"
-          [disabled]="laedtHoch()"
-          (change)="hochladen($event)"
-        />
-      </label>
-      @if (laedtHoch()) {
-        <p class="hinweis" role="status" data-testid="upload-laeuft">
-          Wird hochgeladen und verarbeitet …
-        </p>
-      }
-
-      @if (sources().length === 0) {
-        <p class="leer" data-testid="keine-quellen">Noch kein PDF hochgeladen.</p>
-      } @else {
-        <ul data-testid="quellenliste">
-          @for (quelle of sources(); track quelle.id) {
-            <li [attr.data-status]="quelle.status" [attr.data-testid]="'quelle-' + quelle.id">
-              <span class="name">{{ quelle.filename }}</span>
-              <span class="status" [class.fehler]="quelle.status === 'failed'">
-                {{ statusText(quelle) }}
-              </span>
-              @if (quelle.status === 'failed') {
-                <button
-                  type="button"
-                  class="erneut"
-                  [attr.data-testid]="'erneut-' + quelle.id"
-                  (click)="erneutVerarbeiten(quelle.id)"
-                >
-                  Erneut verarbeiten
-                </button>
-              }
-            </li>
-          }
-        </ul>
-      }
-    </section>
-
     <!-- Unterhaltung -->
     <section class="unterhaltung" aria-labelledby="chat-titel">
       <h2 id="chat-titel">Fragen</h2>
@@ -128,16 +85,71 @@
       }
     </section>
 
-    <!-- Dokument -->
+    <!-- Dokument: Quellen und Fundstelle in einem Bereich -->
     <section class="dokument" aria-labelledby="dokument-titel">
-      <h2 id="dokument-titel">Fundstelle</h2>
-      @if (pdfUrl(); as url) {
-        <app-pdf-viewer [src]="url" [citation]="citation()" />
+      <div class="dokumentkopf">
+        <h2 id="dokument-titel">Dokument</h2>
+
+        <label class="hochladen">
+          <input
+            type="file"
+            accept="application/pdf"
+            data-testid="datei"
+            [disabled]="laedtHoch()"
+            (change)="hochladen($event)"
+          />
+          <span>{{ laedtHoch() ? 'Wird eingelesen …' : 'PDF hinzufügen' }}</span>
+        </label>
+      </div>
+
+      @if (sources().length === 0) {
+        <p class="leer" data-testid="keine-quellen">Noch kein PDF hochgeladen.</p>
       } @else {
-        <p class="leer" data-testid="kein-dokument">
-          Auf eine Belegziffer in der Antwort klicken, um die Stelle im PDF zu sehen.
-        </p>
+        <ul class="quellen" data-testid="quellenliste">
+          @for (quelle of sources(); track quelle.id) {
+            <li [attr.data-status]="quelle.status" [attr.data-testid]="'quelle-' + quelle.id">
+              <button
+                type="button"
+                class="quelle"
+                [class.aktiv]="aktiveQuelle() === quelle.id"
+                [attr.aria-pressed]="aktiveQuelle() === quelle.id"
+                [disabled]="quelle.status !== 'ready'"
+                [attr.data-testid]="'waehlen-' + quelle.id"
+                (click)="quelleWaehlen(quelle.id)"
+              >
+                <span class="name">{{ quelle.filename }}</span>
+                <span class="status" [class.fehler]="quelle.status === 'failed'">
+                  {{ statusText(quelle) }}
+                </span>
+              </button>
+              @if (quelle.status === 'failed') {
+                <button
+                  type="button"
+                  class="erneut"
+                  [attr.data-testid]="'erneut-' + quelle.id"
+                  (click)="erneutVerarbeiten(quelle.id)"
+                >
+                  Erneut verarbeiten
+                </button>
+              }
+            </li>
+          }
+        </ul>
       }
+
+      <div class="betrachter">
+        @if (pdfUrl(); as url) {
+          <app-pdf-viewer [src]="url" [citation]="citation()" />
+        } @else {
+          <p class="leer" data-testid="kein-dokument">
+            @if (bereiteQuellen() === 0) {
+              Sobald ein PDF eingelesen ist, steht es hier zum Lesen bereit.
+            } @else {
+              Eine Quelle oben auswählen oder in der Antwort auf eine Belegziffer klicken.
+            }
+          </p>
+        }
+      </div>
     </section>
   </div>
 }

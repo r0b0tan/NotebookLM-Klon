@@ -63,7 +63,12 @@ const POLL_FEHLER_MAX = 3;
 const POLL_MAX = 90;
 
 /**
- * Ein Notizbuch: Quellen links, Unterhaltung in der Mitte, PDF rechts.
+ * Ein Notizbuch: links die Unterhaltung, rechts das Dokument.
+ *
+ * Quellen und Fundstelle liegen in einem Bereich, weil beides dieselbe Frage
+ * beantwortet - welches Dokument sehe ich gerade. Ist genau eine Quelle
+ * bereit, wird sie beim Oeffnen von sich aus angezeigt; bei mehreren waehlt
+ * der Nutzer, damit nicht ungefragt mehrere Dateien heruntergeladen werden.
  *
  * Der gesamte Zustand wird beim Betreten aus der API geladen - Notizbuch,
  * Quellen und Verlauf. Deshalb ueberlebt alles das Neuladen der Seite, ohne
@@ -93,6 +98,8 @@ export class Notizbuch {
   protected readonly pdfUrl = signal<string | null>(null);
   protected readonly citation = signal<Citation | null>(null);
   protected readonly aktiverBeleg = signal<string | null>(null);
+  /** Quelle, deren Datei im Betrachter steht. */
+  protected readonly aktiveQuelle = signal<string | null>(null);
   protected frage = '';
 
   protected readonly bereiteQuellen = computed(
@@ -120,6 +127,7 @@ export class Notizbuch {
     this.pdfUrl.set(null);
     this.citation.set(null);
     this.aktiverBeleg.set(null);
+    this.aktiveQuelle.set(null);
     this.fehler.set(null);
   }
 
@@ -152,6 +160,25 @@ export class Notizbuch {
       if (quelle.status === 'pending' || quelle.status === 'processing') {
         void this.verarbeitungAbwarten(quelle.id);
       }
+    }
+
+    this.automatischWaehlen();
+  }
+
+  /** Zeigt das Dokument ungefragt, solange die Wahl eindeutig ist.
+   *
+   * Bei genau einer bereiten Quelle gibt es nichts zu entscheiden - dann soll
+   * man den Inhalt sehen, ohne erst klicken zu muessen. Bei mehreren wird
+   * nicht geraten: Jede Datei, die hier automatisch aufginge, waere ein
+   * vollstaendiger Download, den niemand verlangt hat.
+   */
+  private automatischWaehlen(): void {
+    if (this.aktiveQuelle()) {
+      return;
+    }
+    const bereit = this.sources().filter((q) => q.status === 'ready');
+    if (bereit.length === 1) {
+      void this.quelleWaehlen(bereit[0].id);
     }
   }
 
@@ -219,6 +246,7 @@ export class Notizbuch {
     this.wirdAbgefragt.add(sourceId);
     try {
       await this.abfrageschleife(sourceId);
+      this.automatischWaehlen();
     } finally {
       this.wirdAbgefragt.delete(sourceId);
     }
@@ -338,15 +366,45 @@ export class Notizbuch {
 
   protected async belegOeffnen(beleg: ApiCitation, wortmeldungId: string): Promise<void> {
     const id = `${wortmeldungId}-${beleg.marker}`;
+    const notizbuch = this.id();
     this.aktiverBeleg.set(id);
+    this.aktiveQuelle.set(beleg.source_id);
     try {
-      this.pdfUrl.set(await this.dateiUrl(beleg.source_id));
+      const url = await this.dateiUrl(beleg.source_id);
+      if (this.id() !== notizbuch) {
+        return;
+      }
+      this.pdfUrl.set(url);
       this.citation.set({
         id,
         page: beleg.page_number,
         quote: beleg.quote ?? '',
         rects: beleg.rects,
       });
+    } catch (fehler) {
+      this.fehler.set(this.text(fehler));
+    }
+  }
+
+  /** Oeffnet eine Quelle ohne Fundstelle - zum Lesen, nicht zum Nachschlagen.
+   *
+   * Die Markierung muss dabei weg: Sie gehoert zu einem Beleg aus einem
+   * anderen Dokument und stuende sonst willkuerlich auf einer Seite, die
+   * nichts damit zu tun hat.
+   */
+  protected async quelleWaehlen(sourceId: string): Promise<void> {
+    if (this.aktiveQuelle() === sourceId) {
+      return;
+    }
+    const notizbuch = this.id();
+    this.aktiveQuelle.set(sourceId);
+    this.citation.set(null);
+    this.aktiverBeleg.set(null);
+    try {
+      const url = await this.dateiUrl(sourceId);
+      if (this.id() === notizbuch) {
+        this.pdfUrl.set(url);
+      }
     } catch (fehler) {
       this.fehler.set(this.text(fehler));
     }
