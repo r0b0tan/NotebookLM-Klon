@@ -7,11 +7,12 @@ PDF springen.
 > **Stand (2026-12-27):** Die Anwendung ist bedienbar. Anmelden, Notizbuch
 > anlegen, PDF hochladen, fragen, aufs Zitat klicken, nachhaken, neu laden --
 > der Verlauf ist danach noch da. Dazu Authentifizierung, Row Level Security,
-> Fragenkontingent und Fehlerbehandlung. CI prueft Linting, Unit-Tests und
-> Build. Das Deployment ist als Image, Compose-Aufbau und nginx-Server-Block
-> vorbereitet und lokal gegen einen echten nginx geprueft, aber noch nirgends
-> in Betrieb. Offen: der Betrieb selbst und die Umformulierung von
-> Folgefragen fuer die Suche (E-21).
+> Fragenkontingent und Fehlerbehandlung. CI prueft Linting, Unit-Tests, Build,
+> das Image samt Rauchtest und die Browsertests gegen eine Supabase-Instanz,
+> die im Lauf entsteht. Das Deployment ist als Image, Compose-Aufbau und
+> nginx-Server-Block vorbereitet und lokal gegen einen echten nginx geprueft,
+> aber noch nirgends in Betrieb. Offen: der Betrieb selbst und die
+> Umformulierung von Folgefragen fuer die Suche (E-21).
 
 ## Architektur
 

@@ -17,6 +17,10 @@ dort nicht hingehoert.
   noch Supabase noch eine `.env`. **Ein Lauf, in dem alles uebersprungen wird,
   meldet Exit-Code 0** -- dieselbe Falle wie bei pytest, siehe F-28. Die CI
   prueft deshalb zusaetzlich den JUnit-Bericht.
+- Browser-Tests laufen auch in der CI (Job `browser`): Dort entsteht eine
+  eigene Supabase-Instanz, die `.env` wird aus `supabase status` geschrieben
+  und die Pruefkonten-Passwoerter erzeugt der Lauf selbst -- es braucht kein
+  Secret. Lokal gilt weiter das Folgende.
 - Browser-Tests: `cd frontend && npx playwright test`. Davor **beide**
   Exportskripte laufen lassen, sonst fehlt der Pruefseite das Durchlauf-
   Dokument: `export_spike_data.py`, dann `export_pipeline_citation.py`.

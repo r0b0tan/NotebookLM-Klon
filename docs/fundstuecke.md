@@ -1173,6 +1173,15 @@ genau dieses Format. Gegenprobe: Auf den regulären Lauf antwortet er mit
 `27 Tests ausgefuehrt.` und Exit-Code 0, auf den Lauf mit `describe.skip`
 mit Exit-Code 1 und der Meldung aus F-20.
 
+**Nachgemessen beim dritten Läufer:** Auch `playwright test` meldet Exit-Code
+**0**, wenn jeder Fall ein `test.skip` trägt; der JUnit-Bericht weist dann
+`skipped="2"` bei `tests="2"` aus. Geprüft in einem Wegwerfprojekt, damit keine
+Projektdaten angefasst werden. Die Ausgabedatei steuert dort
+`PLAYWRIGHT_JUNIT_OUTPUT_FILE` — ältere Anleitungen nennen
+`PLAYWRIGHT_JUNIT_OUTPUT_NAME`, diese Fassung nicht mehr. Derselbe Wächter
+liest auch diesen Bericht unverändert. Damit sind es drei Testläufer mit
+demselben Verhalten; es ist offensichtlich die Regel und nicht die Ausnahme.
+
 **Lehre:** Ein Wächter, der aus einem konkreten Fehler entstanden ist, gilt
 nicht nur für das Werkzeug, an dem er gelernt wurde. Es hat nichts gekostet,
 ihn auf den zweiten Testlauf zu legen — gesucht hätte ihn dort aber niemand,
