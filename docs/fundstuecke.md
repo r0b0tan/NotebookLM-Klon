@@ -1023,6 +1023,48 @@ an der ich die Vorlage fuer reine Dokumentation hielt.
 
 ---
 
+## F-26 — Ein gemergter Branch, der durch einen Push wieder auferstand
+
+**Symptom:** `git push` meldete `* [new branch]   feature/deployment` statt
+eines Updates `855301c..f1f077f`. Zwei Worte Unterschied in einer Ausgabe, die
+man nach dem zwanzigsten Mal nicht mehr liest.
+
+**Ursache:** Waehrend ich am selben Branch weiterarbeitete, wurde der
+zugehoerige Pull Request gemerged -- per Squash, und der Branch dabei
+geloescht. Mein naechster Commit ging auf den lokalen Branch, der davon nichts
+wusste, und der Push legte die geloeschte Referenz wieder an: mit allen fuenf
+Einzelcommits, die in `master` laengst als ein gesquashter Commit lagen.
+
+**Warum gefaehrlich:** Kaputt war nichts, und genau das ist das Unangenehme.
+Der Verlauf haette danach dieselbe Arbeit zweimal gezeigt -- einmal gesquasht
+in `master`, einmal als fuenf Commits auf einem Branch ohne Pull Request --
+und niemandem waere anzusehen gewesen, welche Fassung die gueltige ist. Wer
+spaeter `feature/deployment` auscheckt, findet einen Stand, der plausibel
+aussieht, nirgends mehr angebunden ist und einen Commit enthaelt, den `master`
+nicht hat. Ein halbes Jahr spaeter ist das nicht mehr zu rekonstruieren,
+sondern nur noch zu raten.
+
+**Behoben durch:** Der Inhalt wurde auf einen frischen Branch von
+`origin/master` uebernommen und der wiederbelebte Branch geloescht -- in dieser
+Reihenfolge und erst, nachdem `git diff origin/feature/deployment
+origin/docs/ap-13-uebergabe` leer war und kein offener Pull Request mehr daran
+hing. Loeschen ohne diese beiden Pruefungen waere derselbe Fehler noch einmal
+gewesen, nur andersherum.
+
+**Lehre:** „Git-Status und Branch pruefen" steht in `AGENTS.md` unter *Vor der
+Implementierung* und wird deshalb als Startritual gelesen. Das ist zu eng: Der
+Remote-Zustand ist kein Startwert, sondern veraltet in dem Moment, in dem
+jemand anders handelt -- und bei einer langen Sitzung handelt jemand anders.
+Vor jedem Commit, der auf einen bereits gepushten Branch geht, gehoert ein
+`git fetch` und ein Blick darauf, ob dieser Branch ueberhaupt noch existiert.
+
+Dazu eine zweite, kleinere: Die Ausgabe von `git push` ist eine Meldung und
+keine Formalie. `* [new branch]` dort, wo ein Update stehen muesste, ist der
+Hinweis -- ich habe ihn im ersten Moment fuer Beiwerk gehalten und erst beim
+zweiten Hinsehen verstanden.
+
+---
+
 ## Kleinkram aus Versionsunterschieden
 
 Keine Denkfehler, aber Zeitfresser — festgehalten, damit sie es nicht zweimal
