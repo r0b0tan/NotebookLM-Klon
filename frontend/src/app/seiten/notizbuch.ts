@@ -48,6 +48,7 @@ const FEHLER_TEXT: Record<string, string> = {
   embedding_failed: 'Konnte nicht durchsuchbar gemacht werden.',
   ingestion_failed: 'Verarbeitung fehlgeschlagen.',
   ingestion_interrupted: 'Verarbeitung wurde unterbrochen.',
+  embeddings_outdated: 'Mit einem anderen Modell eingelesen — bitte erneut verarbeiten.',
   upload_failed: 'Datei konnte nicht gespeichert werden.',
 };
 

@@ -25,6 +25,7 @@ class ErrorCode(StrEnum):
     EMBEDDING_FAILED = "embedding_failed"
     INGESTION_FAILED = "ingestion_failed"
     INGESTION_INTERRUPTED = "ingestion_interrupted"
+    EMBEDDINGS_OUTDATED = "embeddings_outdated"
     NOT_RETRYABLE = "not_retryable"
     # Fragebetrieb
     NO_SOURCES = "no_sources"
@@ -66,21 +67,24 @@ MESSAGES: dict[ErrorCode, str] = {
     ErrorCode.NO_RELEVANT_PASSAGE: (
         "Zu dieser Frage findet sich keine passende Stelle in den Quellen."
     ),
-    # Bewusst nicht "erneut verarbeiten": Das waere die naheliegende
-    # Anweisung und eine Sackgasse. `reingest` nimmt nur Quellen im Status
-    # `failed` an (409 `not_retryable`), und eine betroffene Quelle ist
-    # `ready`. Eine Meldung, der niemand folgen kann, ist schlechter als eine
-    # unbequeme.
+    # "Erneut verarbeiten" war einmal eine Sackgasse: `reingest` nahm nur
+    # Quellen im Status `failed` an. Seit betroffene Quellen beim Lesen der
+    # Liste freigegeben werden, steht der Knopf dort tatsaechlich -- und der
+    # Weg ist der bessere, weil die Datei im Storage bleibt.
     ErrorCode.STALE_EMBEDDINGS: (
         "Die Quellen dieses Notizbuchs wurden mit einem anderen Modell "
         "eingelesen und sind deshalb nicht durchsuchbar. "
-        "Bitte die betroffenen Quellen löschen und neu hochladen."
+        "Bitte die betroffenen Quellen erneut verarbeiten."
     ),
     ErrorCode.NO_VALID_CITATION: (
         "Es ließ sich keine Antwort belegen, die sich auf die Quellen stützt."
     ),
     ErrorCode.INGESTION_INTERRUPTED: (
         "Die Verarbeitung wurde unterbrochen. Bitte erneut verarbeiten."
+    ),
+    ErrorCode.EMBEDDINGS_OUTDATED: (
+        "Diese Quelle wurde mit einem anderen Modell eingelesen und ist "
+        "deshalb nicht durchsuchbar. Bitte erneut verarbeiten."
     ),
     ErrorCode.NOT_RETRYABLE: (
         "Diese Quelle wird gerade verarbeitet oder ist bereits fertig."

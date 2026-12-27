@@ -198,10 +198,11 @@ def test_fremder_vektorraum_wird_benannt_statt_als_fehltreffer_ausgegeben(
     antwort = response.json()
     assert antwort["code"] == "stale_embeddings"
     # Die Meldung muss einen Weg nennen, den es auch gibt. "Erneut
-    # verarbeiten" waere eine Sackgasse: `reingest` lehnt fertige Quellen mit
-    # 409 ab, und genau `ready` sind die betroffenen.
-    assert "neu hochladen" in antwort["text"].lower()
-    assert "erneut verarbeiten" not in antwort["text"].lower()
+    # verarbeiten" war einmal eine Sackgasse -- `reingest` nahm nur Quellen im
+    # Status `failed` an. Seit betroffene Quellen beim Lesen der Liste
+    # freigegeben werden, steht der Knopf dort wirklich, und der Weg ist der
+    # bessere: Die Datei bleibt im Storage.
+    assert "erneut verarbeiten" in antwort["text"].lower()
 
 
 def test_ohne_fremde_chunks_bleibt_es_bei_der_bisherigen_meldung(

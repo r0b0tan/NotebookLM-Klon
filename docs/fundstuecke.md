@@ -890,6 +890,25 @@ Fehler von "still falsch" zu "still leer" verschoben -- der Nutzer haette
 "nichts gefunden" gelesen und den Fehler in seinem PDF gesucht, obwohl die
 Quelle neu verarbeitet werden muss.
 
+**Nachspiel: der Filter machte eine Sackgasse auf.** Die Meldung riet zum
+erneuten Verarbeiten -- und `reingest` lehnte genau das mit 409 ab, weil der
+Endpunkt nur Quellen im Status `failed` annimmt und eine betroffene Quelle
+`ready` ist. Die Oberflaeche zeigte den Knopf aus demselben Grund nicht. Der
+Hinweis war also richtig und unbefolgbar zugleich; aufgefallen ist es erst
+beim Nachklicken in der laufenden Anwendung, nicht in den Tests.
+
+Behoben nach dem Vorbild von `_abgebrochene_freigeben`: Beim Lesen der
+Quellenliste wird eine fertige Quelle mit fremder Kennung auf `failed` mit
+dem Code `embeddings_outdated` gesetzt. Danach greift der vorhandene Knopf,
+und `reingest` nimmt sie an -- ohne neuen Upload, die Datei liegt im Storage.
+Dass dieselbe Mechanik im Projekt schon einmal gebraucht wurde, war der
+Hinweis darauf, dass sie hier richtig ist.
+
+**Lehre dazu:** Wer eine Abkuerzung sperrt, muss den verbleibenden Weg
+nachgehen, nicht nur benennen. Eine Meldung, die zu einer Handlung auffordert,
+gehoert einmal angeklickt -- die Tests pruefen den Text, nicht seine
+Befolgbarkeit.
+
 **Lehre:** Ein Wert, dessen Bedeutung von einer Konfiguration ausserhalb der
 Datenbank abhaengt, muss diese Konfiguration mitfuehren. Sonst ist er nach dem
 naechsten Wechsel nicht falsch, sondern schlimmer: unentscheidbar. Die

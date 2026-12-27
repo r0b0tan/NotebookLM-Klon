@@ -28,6 +28,7 @@ from app.config import Settings, get_settings
 from app.db import service_client, user_client
 from app.errors import ErrorCode, api_error, not_found
 from app.rag.ingest import IngestionError, ingest_source
+from app.rag.llm import embedding_kennung
 
 logger = logging.getLogger(__name__)
 
@@ -171,6 +172,76 @@ def _abgebrochene_freigeben(settings: Settings, zeilen: list[dict]) -> list[dict
     return zeilen
 
 
+def _veraltete_freigeben(
+    settings: Settings, client, notebook_id: str, zeilen: list[dict]
+) -> list[dict]:
+    """Holt fertige Quellen aus ``ready``, deren Chunks die Suche nicht erreicht.
+
+    Nach einem Anbieterwechsel liegen die Vektoren einer Quelle in einem
+    Vektorraum, den die aktuelle Konfiguration nicht mehr erzeugt. `match_chunks`
+    filtert sie seit F-23 heraus -- die Quelle sieht fertig aus, traegt aber
+    nichts mehr zur Antwort bei.
+
+    Ohne diesen Schritt waere das eine Sackgasse: `reingest` nimmt nur Quellen
+    im Status ``failed`` an, und die Oberflaeche zeigt den Knopf auch nur dort.
+    Der Nutzer liest "bereit", bekommt keine Treffer und hat keine Handhabe.
+
+    Dasselbe Vorgehen wie bei `_abgebrochene_freigeben`, und aus denselben
+    Gruenden: beim Lesen des Status statt in einem Hintergrunddienst. Kein
+    zweiter Prozess, kein Scheduler, und es wirkt genau dann, wenn jemand
+    hinsieht.
+
+    Gelesen wird ueber den **Nutzer**-Client, damit RLS entscheidet, welche
+    Chunks sichtbar sind. Geschrieben wird mit dem Service-Client: Den Status
+    einer Quelle darf ein Nutzer nicht selbst setzen (ADR 0002). Die
+    Zugehoerigkeit steht zu diesem Zeitpunkt fest -- die Zeilen stammen aus
+    einer Abfrage, die bereits unter RLS lief.
+    """
+    fertige = {zeile["id"] for zeile in zeilen if zeile["status"] == "ready"}
+    if not fertige:
+        return zeilen
+
+    # Ein Aufruf je Liste, unabhaengig von der Zahl der Chunks: Die Funktion
+    # liefert je betroffener Quelle eine Zeile, nicht je Chunk.
+    try:
+        ergebnis = client.rpc(
+            "sources_mit_fremder_kennung",
+            {
+                "p_notebook_id": notebook_id,
+                "p_embedding_model": embedding_kennung(settings),
+            },
+        ).execute()
+    except Exception:
+        # Die Liste ist wichtiger als diese Zusatzauskunft. Scheitert sie,
+        # bleibt der bisherige Status stehen -- schlechter waere, die
+        # Quellenliste deswegen gar nicht auszuliefern.
+        logger.exception(
+            "Kennung der Chunks von Notizbuch %s konnte nicht geprueft werden",
+            notebook_id,
+        )
+        return zeilen
+
+    veraltet = {str(z["source_id"]) for z in (ergebnis.data or [])} & fertige
+    if not veraltet:
+        return zeilen
+
+    service = service_client(settings)
+    for zeile in zeilen:
+        if zeile["id"] not in veraltet:
+            continue
+        logger.warning(
+            "Quelle %s wurde mit einem anderen Modell eingelesen - zum erneuten "
+            "Verarbeiten freigegeben",
+            zeile["id"],
+        )
+        service.table("sources").update(
+            {"status": "failed", "error_code": str(ErrorCode.EMBEDDINGS_OUTDATED)}
+        ).eq("id", zeile["id"]).execute()
+        zeile["status"] = "failed"
+        zeile["error_code"] = str(ErrorCode.EMBEDDINGS_OUTDATED)
+    return zeilen
+
+
 @router.get("/notebooks/{notebook_id}/sources", response_model=list[SourceOut])
 def list_sources(notebook_id: str, user: CurrentUserDep, settings: SettingsDep) -> list[dict]:
     _owned_notebook_id(notebook_id, user, settings)
@@ -182,7 +253,8 @@ def list_sources(notebook_id: str, user: CurrentUserDep, settings: SettingsDep) 
         .order("created_at")
         .execute()
     )
-    return _abgebrochene_freigeben(settings, result.data or [])
+    zeilen = _abgebrochene_freigeben(settings, result.data or [])
+    return _veraltete_freigeben(settings, client, notebook_id, zeilen)
 
 
 @router.post(
