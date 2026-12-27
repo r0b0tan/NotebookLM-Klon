@@ -11,6 +11,7 @@ from pydantic import BaseModel
 
 from app.api import chat, notebooks, sources
 from app.config import Settings, get_settings
+from app.frontend import oberflaeche_einhaengen, verzeichnis_aus_umgebung
 
 logger = logging.getLogger(__name__)
 
@@ -63,3 +64,9 @@ def public_config(settings: Annotated[Settings, Depends(get_settings)]) -> Publi
         supabase_url=settings.supabase_url,
         supabase_anon_key=settings.supabase_anon_key,
     )
+
+
+# Zuletzt, nach allen Routern: Die Oberflaeche beantwortet den Rest und darf
+# den API-Routen nicht vorgreifen. Siehe app/frontend.py - dort steht auch,
+# warum die Reihenfolge allein als Absicherung nicht genuegt.
+oberflaeche_einhaengen(app, verzeichnis_aus_umgebung())
