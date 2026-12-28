@@ -12,6 +12,7 @@ import {
 import { FormsModule } from '@angular/forms';
 
 import { Api } from '../core/api';
+import { Hinweise } from '../core/hinweise';
 import type { ApiCitation, Message, Notebook, Source } from '../core/api-model';
 import type { Citation } from '../pdf/citation';
 import { PdfViewer } from '../pdf/pdf-viewer';
@@ -35,6 +36,36 @@ const STATUS_TEXT: Record<string, string> = {
   processing: 'wird verarbeitet …',
   ready: 'bereit',
   failed: 'fehlgeschlagen',
+};
+
+
+
+
+/** Fehler, an denen ein zweiter Versuch nichts aendert.
+ *
+ * Sie beschreiben eine Eigenschaft des Dokuments, keine Stoerung. Bei ihnen
+ * waere "Erneut verarbeiten" ein Versprechen, das die Anwendung nicht halten
+ * kann -- der Versuch endete zwangslaeufig mit demselben Code. Dieselbe Liste
+ * steht im Backend als DAUERHAFTE_FEHLER und wird dort auch durchgesetzt;
+ * hier geht es nur darum, den Knopf gar nicht erst anzubieten.
+ */
+const DAUERHAFT = new Set([
+  'not_a_pdf',
+  'file_too_large',
+  'empty_file',
+  'too_many_pages',
+  'pdf_encrypted',
+  'no_extractable_text',
+]);
+
+/** Was statt des Knopfes dasteht: ein naechster Schritt, kein Vorwurf. */
+const AUSWEG: Record<string, string> = {
+  not_a_pdf: 'Bitte eine PDF-Datei hochladen.',
+  file_too_large: 'Bitte eine kleinere Datei hochladen.',
+  empty_file: 'Bitte eine Datei mit Inhalt hochladen.',
+  too_many_pages: 'Bitte ein kürzeres Dokument hochladen.',
+  pdf_encrypted: 'Bitte ein PDF ohne Passwortschutz hochladen.',
+  no_extractable_text: 'Bitte ein PDF mit auslesbarem Text hochladen.',
 };
 
 const FEHLER_TEXT: Record<string, string> = {
@@ -63,6 +94,8 @@ const URL_GUELTIG_MS = 200_000;
 const POLL_MS = 1000;
 /** So viele misslungene Abrufe hintereinander, bevor aufgegeben wird. */
 const POLL_FEHLER_MAX = 3;
+
+
 const POLL_MAX = 90;
 
 /**
@@ -89,6 +122,7 @@ export class Notizbuch {
   readonly id = input.required<string>();
 
   private readonly api = inject(Api);
+  private readonly hinweise = inject(Hinweise);
 
   protected readonly notebook = signal<Notebook | null>(null);
   protected readonly sources = signal<readonly Source[]>([]);
@@ -279,7 +313,14 @@ export class Notizbuch {
         const quelle = await this.api.source(sourceId);
         fehlschlaege = 0;
         this.sources.set(this.sources().map((q) => (q.id === sourceId ? quelle : q)));
-        if (quelle.status === 'ready' || quelle.status === 'failed') {
+        if (quelle.status === 'failed') {
+          // Der Status an der Quelle bleibt stehen; der Streifen sagt es
+          // zusaetzlich. Nach einer Minute Wartezeit wechselt sonst nur ein
+          // Wort in der Liste, und genau das wird uebersehen.
+          this.hinweise.melden(this.fehlschlagText(quelle), `quelle-${quelle.id}`);
+          return;
+        }
+        if (quelle.status === 'ready') {
           return;
         }
       } catch (fehler) {
@@ -306,6 +347,25 @@ export class Notizbuch {
     this.fehler.set(
       'Die Verarbeitung dauert ungewöhnlich lange. Bitte die Seite später neu laden.',
     );
+  }
+
+  /** Der Text fuer den Hinweisstreifen: was war, und was nun zu tun ist. */
+  protected fehlschlagText(quelle: Source): string {
+    const code = quelle.error_code ?? '';
+    const grund = FEHLER_TEXT[code] ?? 'Verarbeitung fehlgeschlagen.';
+    const ausweg = AUSWEG[code];
+    const name = quelle.filename;
+    return ausweg ? `${name}: ${grund} ${ausweg}` : `${name}: ${grund}`;
+  }
+
+  /** Ob ein zweiter Versuch ueberhaupt etwas aendern kann. */
+  protected wiederholbar(quelle: Source): boolean {
+    return quelle.status === 'failed' && !DAUERHAFT.has(quelle.error_code ?? '');
+  }
+
+  /** Was statt des Knopfes dasteht, wenn Wiederholen nichts braechte. */
+  protected ausweg(quelle: Source): string | null {
+    return AUSWEG[quelle.error_code ?? ''] ?? null;
   }
 
   protected statusText(quelle: Source): string {

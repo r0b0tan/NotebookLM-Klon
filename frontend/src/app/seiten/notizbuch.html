@@ -129,7 +129,7 @@
                   {{ statusText(quelle) }}
                 </span>
               </button>
-              @if (quelle.status === 'failed') {
+              @if (wiederholbar(quelle)) {
                 <button
                   type="button"
                   class="erneut"
@@ -138,6 +138,10 @@
                 >
                   Erneut verarbeiten
                 </button>
+              } @else if (quelle.status === 'failed' && ausweg(quelle)) {
+                <span class="ausweg" [attr.data-testid]="'ausweg-' + quelle.id">
+                  {{ ausweg(quelle) }}
+                </span>
               }
             </li>
           }

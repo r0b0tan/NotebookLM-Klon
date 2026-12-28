@@ -210,6 +210,29 @@ test.describe('Ein Notizbuch benutzen', () => {
       await expect(quelle).toContainText('Kein auslesbarer Text');
       // Und die Oberflaeche laesst dann auch keine Frage zu.
       await expect(page.getByTestId('absenden')).toBeDisabled();
+
+      // Der Streifen sagt es zusaetzlich, unten mittig und bleibend.
+      //
+      // Der Status an der Quelle allein genuegt nicht: Dort wechselt nach
+      // langer Wartezeit nur ein Wort, und genau das wurde uebersehen.
+      const streifen = page.locator('[data-testid="hinweise"] .streifen');
+      await expect(streifen).toHaveCount(1);
+      await expect(streifen).toContainText('Kein auslesbarer Text');
+      await expect(streifen).toContainText('Bitte ein PDF mit auslesbarem Text hochladen.');
+
+      // Er verschwindet nicht von allein.
+      await page.waitForTimeout(6000);
+      await expect(streifen).toHaveCount(1);
+
+      // Erst das Wegklicken raeumt ihn weg.
+      await streifen.getByRole('button').click();
+      await expect(page.locator('[data-testid="hinweise"]')).toHaveCount(0);
+
+      // Und "Erneut verarbeiten" wird gar nicht erst angeboten: Das Dokument
+      // haette beim zweiten Versuch immer noch keinen Text.
+      const id = (await quelle.getAttribute('data-testid'))!.replace('quelle-', '');
+      await expect(page.getByTestId(`erneut-${id}`)).toHaveCount(0);
+      await expect(page.getByTestId(`ausweg-${id}`)).toContainText('auslesbarem Text');
     } finally {
       await aufraeumen(page, titel);
     }
