@@ -49,6 +49,16 @@ dort nicht hingehoert.
   jedem Lauf **ueberschrieben**; die Auswertung dazu steht in E-21. Was an ihr
   zugesichert ist, liegt in `backend/tests/test_e21_mechanik.py` und laeuft
   immer mit.
+- **Die Nachmessung mit dem echten Embedding kostet Geld und laeuft nur mit
+  `pytest -m kostet -s`** (braucht Supabase, `.env` und `OPENAI_API_KEY`).
+  Rund 50 Einbettungen je Lauf, also Bruchteile eines Cents. Der Marker ist
+  **getrennt** von `eval` abgewaehlt, damit auch `-m eval` nichts bezahlt.
+  Ergebnis: `docs/messungen/e21-echtes-embedding.md`, ebenfalls ueberschreibend.
+- **Das Doppel hat in E-21 nicht ungenau gemessen, sondern verkehrt herum** --
+  acht von zehn Feldern wichen vom echten Modell ab, und die empfohlene
+  Strategie war mit echten Vektoren wirkungslos. Wer eine Strategie bewertet,
+  die an einem Messwert verzweigt, muss zaehlen, **wie oft jeder Zweig genommen
+  wurde**. Siehe F-32.
 - **Der lexikalische Doppel taugt nicht fuer Aussagen ueber absolute
   Aehnlichkeit.** `HashingEmbeddings` ist Bag-of-Words: Dieselbe Textstelle
   kommt bei einer laengeren Anfrage auf einen hoeheren Wert (gemessen: 0,2951
