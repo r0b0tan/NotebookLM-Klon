@@ -1,0 +1,247 @@
+# QA-Katalog — Abnahme von Hand vor dem Betrieb
+
+Abgeleitet aus den neun Anforderungen des Arbeitgebers
+([discovery.md, Abschnitt 1](discovery.md)). Jede Anforderung bekommt eigene
+Faelle; nichts darueber hinaus. Was nicht in der Liste des Arbeitgebers steht,
+steht auch hier nicht.
+
+**Wofuer dieser Katalog da ist.** Die automatischen Tests pruefen Einzelteile
+und einen Durchstich. Was sie nicht pruefen, ist der Eindruck: ob die
+Anwendung als Ganzes benutzbar ist, ob Meldungen verstaendlich sind, ob etwas
+hakt. Das entscheidet ein Mensch, nicht eine Zusicherung.
+
+**Wofuer er nicht da ist.** Er ersetzt keinen automatischen Test. Faellt hier
+etwas auf, gehoert die Zusicherung danach in die Testsuite — sonst faellt es
+beim naechsten Mal wieder von Hand auf.
+
+**Die Spalte „Automatisch?"** sagt, ob derselbe Sachverhalt bereits
+automatisch geprueft wird. Faelle mit **nein** sind die, bei denen dieser
+Durchgang allein steht; sie sind zuerst zu machen, wenn die Zeit knapp wird.
+
+---
+
+## Vorbereitung
+
+```bash
+# 1. Supabase lokal starten, Migrationen einspielen
+supabase start
+supabase db reset
+
+# 2. .env fuellen (Werte aus der laufenden Instanz)
+supabase status -o json
+
+# 3. Pruefdaten und Fixtures erzeugen
+./.venv/bin/python backend/tests/fixtures/make_fixtures.py
+set -a; source .env; set +a
+./.venv/bin/python backend/scripts/export_spike_data.py
+./.venv/bin/python backend/scripts/export_pipeline_citation.py
+
+# 4. Backend und Frontend starten (zwei Terminals)
+set -a; source .env; set +a
+cd backend && ../.venv/bin/python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
+cd frontend && npm start
+```
+
+Dann `http://127.0.0.1:4200` im Browser oeffnen.
+
+**Zwei Pruefkonten anlegen.** Der Katalog braucht sie fuer die Abgrenzung
+(Abschnitt 7). Eine Registrierung in der Oberflaeche gibt es **bewusst nicht**
+(E-17) — die Konten legt ein Skript an. Dafuer muessen `PRUEFKONTEN_ZIEL`
+(woertlich gleich `SUPABASE_URL`), `PRUEFER1_PASSWORT` und `PRUEFER2_PASSWORT`
+in der `.env` stehen:
+
+```bash
+set -a; source .env; set +a
+./.venv/bin/python backend/scripts/pruefkonten.py
+```
+
+Das ergibt `pruefer1@example.test` und `pruefer2@example.test`. Im Katalog
+sind das **Konto A** und **Konto B**.
+
+`PRUEFKONTEN_ZIEL` ist die Sicherung dagegen, dass dieses Skript versehentlich
+auf eine andere Instanz zeigt (F-13). Es gehoert nur in die lokale `.env`,
+nie in die des Servers.
+
+**Vor dem ersten Durchgang: `LLM_PROVIDER` bewusst waehlen.**
+
+| Wert | Was geprueft wird | Kostet |
+|---|---|---|
+| `fake` | Ablaeufe, Fehlerwege, Zitatmechanik, Oberflaeche | nein |
+| `openai` | zusaetzlich die Antwortqualitaet und die echte Einbettung | ja, wenige Cent |
+
+Der Katalog ist fuer `fake` geschrieben und dort vollstaendig durchfuehrbar.
+Die mit **[echt]** markierten Faelle sagen erst mit `openai` etwas aus.
+
+### Testdaten
+
+Die Fixtures liegen nach Schritt 3 in `backend/tests/fixtures/`:
+
+| Datei | Wofuer |
+|---|---|
+| `rag.pdf` | der normale Fall: mehrere Seiten, durchsuchbarer Text |
+| `multipage.pdf` | viele Seiten, fuer den Sprung auf eine hintere Seite |
+| `no_text.pdf` | Seiten ohne Textschicht (gescanntes Dokument) |
+| `broken.pdf` | beschaedigt, nicht lesbar |
+| `gross.pdf` | ueberschreitet die Seitengrenze |
+| `cropbox.pdf`, `rotated_cropbox.pdf` | beschnitten und gedreht — fuer den Sitz der Markierung |
+| `folgefrage.pdf` | zwei aehnliche Bauteile, fuer Folgefragen |
+
+Eine Datei, die **kein** PDF ist, braucht es auch — etwa ein Bildschirmfoto.
+
+---
+
+## 1. Notizbuecher anlegen, umbenennen, loeschen
+
+| ID | Fall | Schritte | Erwartet | Automatisch? |
+|---|---|---|---|---|
+| QA-01 | Anlegen | Titel eingeben, „Anlegen" | Das Notizbuch steht **genau einmal** in der Liste, **oben**. Das Eingabefeld ist leer. | ja |
+| QA-02 | Anlegen ohne Titel | Feld leer lassen | Die Schaltflaeche ist nicht bedienbar. | nein |
+| QA-03 | Anlegen im Wettlauf | Seite neu laden und **sofort** Titel tippen und abschicken, bevor die Liste erscheint | Das Notizbuch steht genau einmal da und verschwindet nicht wieder. Siehe F-33. | ja |
+| QA-04 | Umbenennen | „Umbenennen", neuen Titel, „Speichern" | Die Zeile zeigt den neuen Titel, die Liste springt nicht. | nein |
+| QA-05 | Umbenennen abbrechen | „Umbenennen", Titel aendern, „Abbrechen" | Der alte Titel steht wieder da. | nein |
+| QA-06 | Loeschen mit Rueckfrage | „Loeschen" | Es wird **gefragt**, bevor etwas passiert, und der Hinweis nennt Quellen und Verlauf. | nein |
+| QA-07 | Loeschen abbrechen | Rueckfrage verneinen | Nichts passiert. | nein |
+| QA-08 | Loeschen bestaetigen | Rueckfrage bejahen | Das Notizbuch verschwindet; nach dem Neuladen ist es weg. | ja |
+| QA-09 | Leere Liste | Alle Notizbuecher loeschen | Die Seite sagt, dass noch keines da ist, und erklaert den naechsten Schritt. | nein |
+
+## 2. PDFs hochladen und verarbeiten
+
+| ID | Fall | Schritte | Erwartet | Automatisch? |
+|---|---|---|---|---|
+| QA-10 | Normaler Upload | `rag.pdf` waehlen | Die Quelle erscheint, zeigt einen Zwischenstand und wird **fertig**. Ohne Neuladen. | ja |
+| QA-11 | Zweite Quelle | `multipage.pdf` dazu | Beide stehen in der Liste, beide fertig. | nein |
+| QA-12 | Kein PDF | Bildschirmfoto waehlen | „Nur PDF-Dateien werden unterstuetzt." Kein Eintrag bleibt haengen. | nein |
+| QA-13 | Ohne Textschicht | `no_text.pdf` | „Gescannte Dokumente werden nicht unterstuetzt." — die Meldung sagt, **woran** es lag. | ja |
+| QA-14 | Beschaedigt | `broken.pdf` | „Die Datei konnte nicht gelesen werden." | nein |
+| QA-15 | Zu viele Seiten | `gross.pdf` | „Das Dokument hat zu viele Seiten." (Grenze: 200) | nein |
+| QA-16 | Zu gross | Datei ueber 25 MB | „Die Datei ist zu gross." | nein |
+| QA-17 | Waehrend der Verarbeitung fragen | Direkt nach dem Upload eine Frage stellen | „Die Quellen werden noch verarbeitet." — keine halbe Antwort. | nein |
+
+## 3. Fragen stellen, Antwort mit Zitaten
+
+| ID | Fall | Schritte | Erwartet | Automatisch? |
+|---|---|---|---|---|
+| QA-18 | Frage mit Treffer | Frage zum Inhalt von `rag.pdf` | Antwort erscheint, mit mindestens einem anklickbaren Beleg. Jeder Beleg nennt Datei und Seite. | ja |
+| QA-19 | Keine passende Stelle | Frage zu einem voellig fremden Thema | „Zu dieser Frage findet sich keine passende Stelle in den Quellen." **Kein** erfundener Text. | nein |
+| QA-20 | Leere Frage | Absenden ohne Eingabe | „Bitte eine Frage eingeben." | nein |
+| QA-21 | Ohne Quelle | Neues Notizbuch, sofort fragen | „Bitte zuerst ein PDF hochladen." | ja |
+| QA-22 | Waehrend die Antwort laeuft | Absenden und zusehen | Es ist sichtbar, dass etwas laeuft; kein doppeltes Absenden moeglich. | nein |
+| QA-23 | **[echt]** Antwortqualitaet | Drei inhaltliche Fragen | Die Antworten stimmen inhaltlich und stuetzen sich auf die Belege. | nein |
+| QA-24 | Kontingent | 50 Fragen an einem Tag stellen (oder `MAX_QUESTIONS_PER_DAY=2` setzen und neu starten) | „Das Fragenkontingent fuer heute ist aufgebraucht." | ja |
+
+## 4. Vom Zitat zur Fundstelle springen
+
+| ID | Fall | Schritte | Erwartet | Automatisch? |
+|---|---|---|---|---|
+| QA-25 | Sprung | Auf einen Beleg klicken | Das PDF oeffnet **die genannte Seite**, die Markierung sitzt **auf dem belegten Text** — nicht daneben, nicht ueber der ganzen Seite. | ja |
+| QA-26 | Hintere Seite | Beleg aus `multipage.pdf`, Seite weit hinten | Die richtige Seite wird gerendert, nicht die erste. | ja |
+| QA-27 | Zoom | Auf 175 % stellen, Beleg erneut anklicken | Die Markierung skaliert mit und verrutscht nicht. | ja |
+| QA-28 | Beschnitten und gedreht | Beleg aus `rotated_cropbox.pdf` | Die Markierung sitzt richtig. Siehe F-01. | ja |
+| QA-29 | Blaettern | Seite vor, Seite zurueck | Die Seitenanzeige stimmt; die Markierung bleibt an ihrer Seite. | nein |
+| QA-30 | Zweiter Beleg | Einen anderen Beleg derselben Antwort anklicken | Es wird umgeschaltet, ohne dass das PDF komplett neu laedt. Siehe F-15. | nein |
+
+## 5. Folgefragen im selben Verlauf
+
+| ID | Fall | Schritte | Erwartet | Automatisch? |
+|---|---|---|---|---|
+| QA-31 | Folgefrage ohne Subjekt | `folgefrage.pdf` hochladen, nach einem Bauteil fragen, dann „Und was kostet das?" | Die Antwort bezieht sich auf **dasselbe** Bauteil; die Belege zeigen auf dessen Seite. Siehe E-21. | ja |
+| QA-32 | Themenwechsel | Danach nach dem **anderen** Bauteil fragen | Die Antwort springt mit; der Verlauf zieht nicht beim alten Thema fest. | nein |
+| QA-33 | Verlauf sichtbar | Nach drei Runden hochscrollen | Fragen und Antworten stehen in der richtigen Reihenfolge, Belege an ihren Antworten. | nein |
+
+## 6. Persistenz ueber Reload
+
+| ID | Fall | Schritte | Erwartet | Automatisch? |
+|---|---|---|---|---|
+| QA-34 | Neu laden | Nach einer beantworteten Frage F5 | Verlauf, Quellen und Belege sind noch da. | ja |
+| QA-35 | Beleg nach Reload | Nach dem Neuladen einen alten Beleg anklicken | Der Sprung funktioniert weiterhin. | ja |
+| QA-36 | Neuer Browser-Tab | Dasselbe Notizbuch in einem zweiten Tab oeffnen | Derselbe Stand. | nein |
+| QA-37 | Nach dem Abmelden | Abmelden, wieder anmelden | Die Notizbuecher sind noch da. | nein |
+
+## 7. Login, nur eigene Notizbuecher
+
+| ID | Fall | Schritte | Erwartet | Automatisch? |
+|---|---|---|---|---|
+| QA-38 | Anmelden | Gueltige Zugangsdaten | Weiterleitung auf die Notizbuchliste. | ja |
+| QA-39 | Falsches Passwort | Falsche Zugangsdaten | Verstaendliche Meldung, **keine** Auskunft darueber, ob die Adresse existiert. | nein |
+| QA-40 | Ohne Anmeldung | `/notizbuecher` direkt aufrufen | Weiterleitung zur Anmeldung. | ja |
+| QA-41 | Nach dem Neuladen angemeldet | Angemeldet F5 druecken | Man landet **nicht** kurz auf der Anmeldeseite. | ja |
+| QA-42 | Fremdes Notizbuch | Konto A legt ein Notizbuch an, Konto B ruft dessen URL direkt auf | Kein Zugriff, verstaendliche Meldung — keine Inhalte von A. | ja |
+| QA-43 | Fremde Quelle | Als Konto B den Dateiendpunkt einer Quelle von A aufrufen — Rezept unten | Kein Zugriff, keine signierte URL. | ja |
+| QA-44 | Abmelden | „Abmelden" | Zurueck zur Anmeldung; „Zurueck" im Browser zeigt keine Inhalte mehr. | nein |
+
+## 8. Verstaendliche Fehlerfaelle
+
+Hier geht es nicht darum, **dass** eine Meldung kommt — das pruefen die Tests
+—, sondern **ob sie jemandem hilft**, der den Code nicht kennt.
+
+| ID | Fall | Schritte | Erwartet | Automatisch? |
+|---|---|---|---|---|
+| QA-45 | Backend weg | Uvicorn beenden, Frage stellen | Verstaendliche Meldung, kein Haenger, kein englischer Stacktrace. | nein |
+| QA-46 | Backend kommt zurueck | Uvicorn wieder starten, erneut fragen | Es geht weiter, ohne Neuladen. | nein |
+| QA-47 | Modell nicht konfiguriert | `LLM_PROVIDER=openai` ohne `OPENAI_API_KEY` starten, Frage stellen | Meldung „spaeter erneut versuchen" — und der Nutzer wird **nicht abgemeldet**. Siehe F-11. | ja |
+| QA-48 | Jede Meldung lesen | Alle in diesem Katalog ausgeloesten Meldungen durchgehen | Deutsch, ohne Fachjargon, mit einem naechsten Schritt. Keine Codes, keine IDs. | nein |
+
+## 9. Mobil benutzbar
+
+Im Browser auf ein schmales Geraet umstellen (z. B. 390 × 844) **und** auf
+einem echten Telefon, falls erreichbar.
+
+| ID | Fall | Schritte | Erwartet | Automatisch? |
+|---|---|---|---|---|
+| QA-49 | Alles erreichbar | Durchlauf von Anmeldung bis Beleg auf schmalem Geraet | Jeder Schritt ist erreichbar, nichts ueberlappt, nichts scrollt waagerecht. | ja |
+| QA-50 | PDF auf schmalem Geraet | Beleg anklicken | Das PDF ist lesbar, die Markierung sichtbar. | nein |
+| QA-51 | Tippen statt Klicken | Auf einem echten Telefon bedienen | Schaltflaechen sind gross genug, die Tastatur verdeckt das Eingabefeld nicht. | nein |
+
+---
+
+## Ergebnis festhalten
+
+| Feld | |
+|---|---|
+| Datum | |
+| Commit | `git rev-parse --short HEAD` |
+| `LLM_PROVIDER` | |
+| Browser und Version | |
+| Faelle bestanden / gesamt | |
+
+**Jeder Fehlschlag gehoert notiert mit:** ID, was passiert ist, was erwartet
+war, und ob es ein Fehler in der Anwendung oder im Katalog ist. Ein Fall, der
+nicht durchfuehrbar war, ist **nicht bestanden** — „uebersprungen" als
+„in Ordnung" zu zaehlen ist der Fehler, der in diesem Projekt schon dreimal
+Zeit gekostet hat (F-20, F-28, F-29).
+
+## Rezept fuer QA-43
+
+Der Dateiendpunkt liefert eine signierte URL und ist nicht ueber die
+Oberflaeche erreichbar. Von Hand geht es so — `<A-ID>` ist die Quellen-ID aus
+einem Notizbuch von Konto A, abzulesen in der Adresszeile oder im
+Netzwerkprotokoll des Browsers:
+
+```bash
+set -a; source .env; set +a
+
+# Token fuer Konto B holen
+TOKEN=$(curl -s "$SUPABASE_URL/auth/v1/token?grant_type=password" \
+  -H "apikey: $SUPABASE_ANON_KEY" \
+  -H 'Content-Type: application/json' \
+  -d "{\"email\":\"pruefer2@example.test\",\"password\":\"$PRUEFER2_PASSWORT\"}" \
+  | ./.venv/bin/python -c 'import json,sys; print(json.load(sys.stdin)["access_token"])')
+
+# Damit die fremde Quelle anfragen
+curl -s -o /dev/null -w '%{http_code}\n' \
+  -H "Authorization: Bearer $TOKEN" \
+  "http://127.0.0.1:8000/api/sources/<A-ID>/file"
+```
+
+Erwartet: **404**, nicht 200 und nicht 500. Dass es 404 und nicht 403 ist, ist
+Absicht — die Existenz fremder Daten wird nicht bestaetigt.
+
+## Was dieser Katalog nicht prueft
+
+- Den Betrieb: TLS, Hostname, Produktivinstanz, Neustartverhalten. Das ist der
+  Abnahmelauf **nach** dem Deployment und braucht eine eigene Liste.
+- Last und gleichzeitige Nutzer.
+- Was der Arbeitgeber ausdruecklich nicht erwartet — alles ausserhalb der
+  neun Funktionen.
+- Das Loeschen einer Quelle und einen Passwort-Reset: beides gibt es nicht.
+  Siehe die Stand-Zeile im README.
