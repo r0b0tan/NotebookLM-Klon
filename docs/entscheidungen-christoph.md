@@ -41,7 +41,7 @@ Detailanalyse zu allem hier: [discovery.md](discovery.md)
 | E-18 | Viewer rendert bedarfsweise statt durchgehend scrollbar | **entschieden**, noch nicht gebaut |
 | E-19 | Chunk-Groesse 600 statt 1200 Zeichen (gemessen) | **entschieden** |
 | E-20 | Modell-Doubles liegen im Anwendungspaket, nicht unter tests/ | **entschieden** |
-| E-21 | Folgefragen werden fuer die Suche noch nicht umformuliert | **offen** |
+| E-21 | Folgefragen: zwei Suchen, zusammengefuehrt ueber RRF | **entschieden**, noch nicht gebaut |
 | E-27 | Zwei Bereiche statt drei; Dokument zeigt sich ungefragt | **offen** |
 | E-28 | Deployment-Artefakte: ein Image, ein Worker, Anbieter abfragbar | **offen** |
 
@@ -526,9 +526,30 @@ grün und wertlos machte (F-09). Seitdem hat es eigene Tests.
 
 ---
 
-## E-21 — Folgefragen werden fuer die Suche noch nicht umformuliert
+## E-21 — Folgefragen: zwei Suchen, zusammengefuehrt ueber RRF
 
-**Status:** offen
+**Status:** entschieden am 2026-12-28 · *Umsetzung steht aus, eigenes
+Arbeitspaket*
+
+**Gewaehlt ist S2b:** Jede Frage mit Verlauf loest zwei Suchen aus — eine mit
+dem blossen Wortlaut, eine mit der um den Verlauf angereicherten Anfrage — und
+die beiden Trefferlisten werden ueber Reciprocal Rank Fusion (`1/(60+Rang)`)
+zusammengefuehrt und auf dasselbe `retrieval_top_k` gekuerzt.
+
+Der Ausschlag gab nicht die hoechste Zahl, sondern ihre Unabhaengigkeit: S2b
+erreicht 11 von 12 unter **beiden** Historienvarianten. Die Entscheidung ueber
+den Gespraechsverlauf (F-31) soll nicht an der Retrieval-Strategie haengen, und
+umgekehrt. S2a ist unter H1 gleichauf, faellt unter H0 aber auf 9 zurueck — wer
+S2a nimmt, entscheidet zwei Fragen mit einer.
+
+**Woraus die Entscheidung folgt, und woraus nicht.** Sie steht auf der Messung
+weiter unten: zwoelf Dialoge, eine Fixture, `text-embedding-3-small`, und die
+Antworten kamen weiterhin vom lexikalischen Doppel. Gemessen ist die
+Trefferqualitaet an der erwarteten Seite, **nicht** die Guete der erzeugten
+Antwort. Das ist ausdruecklich *kein* allgemeiner Nachweis, dass RRF der
+Zusammenfuehrung ueber die Aehnlichkeit ueberlegen ist — es ist die begruendete
+Wahl auf der vorliegenden Datenlage. Faellt eine breitere Messung anders aus,
+ist das kein Widerspruch zu dieser Entscheidung, sondern ihre Fortschreibung.
 
 **Lage:** Der Gespraechsverlauf wandert in den Prompt, damit das Modell
 sprachlich anknuepfen kann. Die *Suche* laeuft aber weiterhin nur mit dem
@@ -575,6 +596,229 @@ Festgehalten in `backend/tests/integration/test_folgefragen.py`: ein Test, der
 die erste Frage absichert, und zwei mit `xfail(strict=True)` fuer die Luecke.
 Wird die Umformulierung gebaut, schlagen sie als XPASS fehl und erzwingen, dass
 jemand den Test anfasst. Die Luecke meldet sich dann von selbst.
+
+**Breiter nachgemessen am 2026-12-28.** Zwölf Dialoge, fünf Strategien, zwei
+Historienvarianten; vollständige Tabelle in
+`docs/messungen/e21-folgefragen.md`. Die Dialoge decken explizite und implizite
+Folgefragen ab, Pronomen, mehrdeutige Rückbezüge, Bezüge über mehrere Runden,
+Themenwechsel, Rückkehr zu einem früheren Thema, Vergleichsfragen, eigenständige
+Fragen trotz Historie und die Folgefrage auf eine falsch belegte Antwort. Eigene
+Fixture mit vier Bauteilen, zwei davon mit gemeinsamem Wortstamm —
+`folgefrage.pdf` blieb unangetastet, damit die Zahlen oben reproduzierbar
+bleiben.
+
+**Zuerst ein Messfehler, der die erste Auswertung wertlos machte.** Der erste
+Lauf zeigte die Anreicherung weit vorn: 4 von 12 für den heutigen Zustand gegen
+9 von 12 für die Anreicherung. Das war ein Artefakt des Doppels.
+`HashingEmbeddings` ist Bag-of-Words, und eine längere Anfrage überlappt
+mechanisch mit mehr Wörtern des Textes. Gemessen an *derselben* Textstelle:
+
+| Anfrage | Wörter | Ähnlichkeit |
+|---|---|---|
+| nur die Frage | 7 | 0,2951 |
+| mit einer Runde Vorgeschichte | 14 | 0,3904 |
+
+Die feste Mindestähnlichkeit von 0,25 belohnt also jede Verlängerung der
+Anfrage, unabhängig davon, ob sie besser trifft. Seitdem misst die Auswertung
+zweimal: die Rangfolge ohne Schwelle (vergleichbar) und das Verhalten mit
+Schwelle (so handelt die Anwendung).
+
+**Danach kehrt sich das Bild um.** Erwartete Seite auf Rang 1, ohne Schwelle:
+
+| Historie | S0 heute | S1 anreichern | S2a vereinigen | S2b RRF | S3 bedingt |
+|---|---|---|---|---|---|
+| H0 (beide Rollen, heute) | 9/12 | **7/12** | 8/12 | 8/12 | **10/12** |
+| H1 (nur Nutzerfragen) | 9/12 | 9/12 | **11/12** | 9/12 | 10/12 |
+
+> Auch diese Zahlen sind weniger fest, als sie aussehen: Sie stammen aus einem
+> Lauf, und spätere Läufe desselben Codes wichen um bis zu einen Fall je Zelle
+> ab. Grund und Spanne stehen in **F-32**.
+
+**Die bedingungslose Anreicherung ist unterm Strich schlechter als nichts zu
+tun.** Sie repariert genau die zwei Fälle, für die sie gedacht ist — implizite
+Folgefrage und Pronomen — und bricht dabei vier, die heute funktionieren:
+Themenwechsel, Rückkehr zu einem früheren Thema, eigenständige Frage trotz
+Historie, und die Folgefrage nach einer falsch belegten Antwort. Möglichkeit 1
+aus der Liste oben ist damit erledigt.
+
+**Empfehlung: die bedingte Anreicherung (S3).** Nur anreichern, wenn der
+Wortlaut der Frage nichts über der Mindestähnlichkeit findet.
+
+> **Diese Empfehlung ist zurückgezogen.** Die Nachmessung mit dem echten
+> Embedding-Modell (weiter unten, „Mit `text-embedding-3-small` nachgemessen")
+> hat ihr die Grundlage entzogen: Die Bedingung von S3 trifft im Betrieb nie zu.
+> Was in diesem Abschnitt steht, bleibt als Protokoll stehen — es zeigt, wie
+> weit eine Messung unter dem lexikalischen Doppel tragen kann, nämlich nicht
+> bis zu einer Empfehlung.
+
+* 10 von 12 gegen 9 von 12 heute. Wichtiger als die eine Zahl ist das
+  Verhältnis von Gewinn zu Schaden: S3 repariert zwei Fälle (implizite
+  Folgefrage, Pronomen) und bricht **einen** (eigenständige Frage trotz
+  Historie). Die bedingungslose Anreicherung repariert dieselben zwei und bricht
+  **vier**. Der Grund liegt in der Bauart: Wo die Rohsuche über der Schwelle
+  trägt, greift die Anreicherung gar nicht erst ein — und das ist in neun von
+  zwölf Fällen so.
+* Beim Beleg auf der erwarteten Seite: 8 von 12 gegen 4 von 12 heute.
+* Von 12 Fällen gingen bisher 8 ohne Ergebnis aus („keine passende Stelle"),
+  danach noch einer.
+* Kosten: ein zweites Embedding, und nur in den Fällen, in denen heute ohnehin
+  nichts herauskäme. **Kein zusätzlicher Chataufruf.** Möglichkeit 2 kostet
+  einen — bei jeder Folgefrage, dauerhaft.
+
+Die zwei Fehlschläge sind erklärbar. Der eine ist alt und nicht durch mehr
+Zusammenhang zu heilen: Der Bezug liegt drei Runden zurück, angereichert wird
+eine. Der andere ist der neue — eine eigenständige Frage, deren Rohsuche
+zufällig unter der Schwelle bleibt; S3 reichert daraufhin an, obwohl die Frage
+es nicht nötig hätte, und zieht sie auf die falsche Seite. **Das ist die
+Schwäche der Bedingung**: Sie fragt „hat die Rohsuche etwas gefunden", nicht
+„braucht diese Frage Zusammenhang". Eine Frage kann aus ganz anderen Gründen
+unter der Schwelle liegen — zum Beispiel, weil sie kurz ist.
+
+**S2a ist knapp besser, aber nur unter H1** (11/12). Das ist ein Hinweis, keine
+Empfehlung: Der Vorsprung hängt an einem einzigen Fall, zwei nicht vergleichbare
+Ähnlichkeitsmaße stehen dabei in einer Rangfolge nebeneinander, und es kostet in
+*jeder* Frage ein zweites Embedding statt nur in den aussichtslosen.
+
+**RRF bringt hier nichts** — 8/12 und 9/12, in beiden Historienvarianten nicht
+besser als die einfache Zusammenführung über die Ähnlichkeit. Der erhoffte
+Vorteil, von nicht vergleichbaren Ähnlichkeiten unabhängig zu sein, wiegt den
+Nachteil nicht auf: RRF wirft weg, *wie gut* ein Treffer war. Als Versuch
+abgeschlossen, nicht weiterverfolgt.
+
+> **Auch das war falsch.** Mit echten Vektoren ist RRF die beste und als einzige
+> gegen beide Historienvarianten stabile Strategie. Der Satz oben steht
+> stellvertretend dafür, wie gründlich das Doppel in die Irre geführt hat: Der
+> „erhoffte Vorteil" ist genau der, der sich dann eingestellt hat.
+
+**Möglichkeit 2 bleibt bewusst unbewertet.** Nicht aus Bequemlichkeit: Die von
+Hand umformulierte Idealfrage („Was kostet der Austausch des Druckventils?")
+landet mit dem Doppel **unter** der Schwelle, weil sie kurz ist. Das Doppel kann
+einen Vorteil der Umformulierung also gar nicht zeigen, nur ihren
+Längennachteil. Gegen Möglichkeit 2 spricht unabhängig davon der Preis: ein
+Chataufruf je Folgefrage, dauerhaft.
+
+Der Halbsatz, echte Embeddings seien nicht messbar, weil `AGENTS.md` den Aufruf
+einer kostenpflichtigen API ausschließt, war übrigens voreilig. Die Regel
+verbietet, dass ein *automatisierter* Lauf bezahlt — nicht, dass man eine
+Messung von Hand anstößt. Genau das tut jetzt der Marker `kostet`.
+
+**Was die Messung nicht sagen kann.** Die Kennzahl „falsch belegte Aussage"
+steht in jeder Zeile auf null — und das heißt hier *nicht* „tritt nicht auf".
+Das Doppel antwortet immer mit einem wörtlichen Satz aus dem Block, den es
+zitiert; behaupteter Wert und Beleg stimmen bauartbedingt überein. Der Fehler,
+um den es in E-21 geht, ist mit diesem Werkzeug nicht beobachtbar. Aussagekräftig
+ist stattdessen, ob der Beleg auf der erwarteten Seite liegt — bei einem echten
+Modell wäre ein Beleg auf der falschen Seite genau die belegte Fehlaussage.
+
+**Unabhängiger Nebenbefund:** Dieselbe Messung hat gezeigt, dass eine
+Tatsachenbehauptung aus einer früheren Antwort auch dann im Prompt steht, wenn
+die zugrunde liegende Quelle inzwischen neu eingelesen wurde und die Angabe dort
+nicht mehr vorkommt. Festgehalten als **F-31**, mit dem Vorschlag, den Verlauf
+nur noch aus den Wortmeldungen des Nutzers zu bauen. Die Messung hat diese
+Variante als H1 mitgeführt; mit echten Vektoren ist sie der Trefferqualität
+sogar deutlich zuträglich (siehe unten).
+
+### Mit `text-embedding-3-small` nachgemessen, am 2026-12-28
+
+Christophs Einwand gegen die Empfehlung oben: Zwölf Fälle unter einem
+Bag-of-Words-Doppel tragen keine Aussage über das Retrieval des Produkts. Also
+dieselben zwölf Dialoge noch einmal, durch denselben Code, nur mit echten
+Vektoren im Index — `backend/tests/integration/test_eval_e21_echt.py`, Marker
+`kostet`, abgewählt und nur von Hand aufzurufen. Gemessen hat der Lauf 49
+bezahlte Einbettungen, also Bruchteile eines Cents. Geantwortet hat weiterhin
+das Doppel: gemessen ist das Retrieval, nicht die Antwort.
+
+Erwartete Seite auf Rang 1, zwölf Fälle. In Klammern der Wert des Doppels:
+
+| Historie | S0 heute | S1 anreichern | S2a vereinigen | S2b RRF | S3 bedingt |
+|---|---|---|---|---|---|
+| H0 (beide Rollen) | 7 (8) | 7 (7) | 9 (8) | **11** (8) | 7 (10) |
+| H1 (nur Nutzerfragen) | 7 (8) | 10 (9) | **11** (10) | **11** (9) | 7 (10) |
+
+Die Klammerwerte schwanken um bis zu einen Fall je Zelle, die linken nicht: Drei
+Läufe mit echten Vektoren ergaben dieselben Zahlen, drei mit dem Doppel wichen
+von zwei früheren ab. Warum, steht in **F-32** — bei der Pronomenfrage haben 13
+von 16 Chunks die Ähnlichkeit *exakt* null, und `match_chunks` sortiert ohne
+zweites Ordnungskriterium. Ernst zu nehmen sind deshalb nur Unterschiede ab zwei
+Fällen; genau die liegen bei S2b und S3 vor.
+
+**Vier Felder weichen um mindestens zwei Fälle ab, und es sind genau die
+beiden Strategien, um die es ging.** Das Doppel hat nicht ungenau gemessen,
+sondern in die falsche Richtung. Drei Schlüsse von oben sind damit hinfällig:
+
+1. **S3 hat im Betrieb keine Wirkung.** Seine Bedingung lautet „die Rohsuche
+   findet nichts über der Mindestähnlichkeit" — und die trifft mit echten
+   Vektoren nie zu. Gemessen, Fall für Fall:
+
+   | | niedrigste Top-1-Ähnlichkeit der blanken Frage | Schwelle | S3 weicht aus |
+   |---|---|---|---|
+   | zwölf Fälle | **0,3408** | 0,25 | **0 von 12** |
+
+   Der schlechteste Fall liegt noch um ein Drittel über der Schwelle, der beste
+   bei 0,7846. S3 ist damit nicht „die vorsichtige Variante", sondern **exakt
+   S0** — die Spalten sind Fall für Fall identisch. Unter dem Doppel sah das
+   anders aus, weil dort acht von zwölf Rohsuchen unter der Schwelle blieben.
+   Die Empfehlung beruhte also auf einer Eigenschaft des Messwerkzeugs, nicht
+   auf einer des Produkts.
+
+2. **Die bedingungslose Anreicherung ist nicht schlechter als nichts zu tun.**
+   Unter H0 gleichauf (7 zu 7), unter H1 klar besser (10 zu 7). Der gemessene
+   Schaden von vier gebrochenen Fällen war ein Artefakt des Doppels.
+
+3. **RRF ist die beste Strategie, nicht die nutzlose.** 11 von 12 unter *beiden*
+   Historienvarianten — als einzige. Genau das, wofür es gedacht war: Es
+   vergleicht Ränge statt Ähnlichkeiten und ist deshalb unempfindlich dagegen,
+   dass zwei verschiedene Suchanfragen verschieden hohe Werte liefern.
+
+**Ein vierter Befund stützt F-31 von einer ganz anderen Seite.** H1 — Verlauf nur
+aus Nutzerfragen — ist mit echten Vektoren nicht neutral, sondern besser: S1
++3 Fälle, S2a +2, S2b ±0, und keine Strategie wird schlechter. Die Maßnahme aus
+F-31, die dort mit der Konsistenz begründet ist, zahlt sich hier ein zweites Mal
+aus. Die Begründungen bleiben getrennt, wie Christoph es verlangt hat — aber sie
+zeigen in dieselbe Richtung.
+
+**Daraus folgt die Entscheidung: S2b, die Zusammenführung über RRF.** Zwei
+Suchen, die blanke Frage und die um den Verlauf angereicherte, zusammengeführt
+über `1/(60+Rang)`, gekürzt auf dasselbe `retrieval_top_k`. Festgehalten oben im
+Kopf dieses Eintrags.
+
+* 11 von 12 gegen 7 von 12 heute, und zwar **unabhängig davon, wie E-21 und
+  F-31 über die Historie entscheiden.** Das ist der Hauptgrund: Die Entscheidung
+  über H steht noch aus, und S2b ist die einzige Strategie, die sie nicht
+  vorwegnehmen muss.
+* S2a ist unter H1 gleichauf (11), fällt unter H0 aber auf 9 zurück. Wer S2a
+  nimmt, entscheidet damit zugleich über die Historie — zwei Fragen in einer.
+* Kosten: ein zweites Embedding je Frage mit Verlauf, rund 20 Token. Kein
+  Chataufruf. Das ist teurer als S3, dessen Bedingung aber nie greift — der
+  scheinbar billigere Weg kauft schlicht nichts.
+* Gegen S0 bleiben: F05 (Bezug drei Runden zurück, angereichert wird eine).
+
+**Und was diese Zahlen wiederum nicht tragen.** Es bleiben zwölf Fälle, eine
+Fixture, ein Embedding-Modell, und geantwortet hat das Doppel. Die Umkehrung
+oben ist selbst die beste Mahnung: Eine Empfehlung aus dieser Messung ist eine
+begründete Wahl, keine erwiesene. Was sie **ausschließt**, ist belastbarer als
+das, was sie empfiehlt — dass S3 nichts bewirkt, hängt an einer einzigen Zahl
+(0,3408 gegen 0,25) und nicht an einer Rangfolge.
+
+**Noch nicht umgesetzt.** Dieses Arbeitspaket hat nur gemessen; `chat.py`,
+`answer.py` und `retrieval.py` sind unverändert, die beiden `xfail`-Marken in
+`test_folgefragen.py` stehen weiter. Die Umsetzung von S2b ist ein eigenes
+Arbeitspaket nach dem Review.
+
+**Drei Dinge bleiben ausdrücklich getrennt** — keines davon wird nebenbei
+miterledigt:
+
+| | |
+|---|---|
+| **E-21** (dieser Eintrag) | entschieden: S2b. Umsetzung offen. |
+| **F-31** — Historie nur aus Nutzerfragen | eigenständige Entscheidung, offen. Dass H1 der Trefferquote nützt, ist ein Nebenbefund und kein Grund, die Historienbehandlung im Zuge von E-21 zu ändern. |
+| **F-32** — zweites Ordnungskriterium in `match_chunks` | sinnvoll, aber eine Migration. Nicht in diesem Branch. |
+
+**Und hier ist Schluss mit Messen.** Man könnte zehn weitere PDFs nehmen,
+hundert Fragen formulieren und drei Embedding-Modelle vergleichen. Das Ziel ist
+ein NotebookLM-Klon als Bewerbungsaufgabe, kein eigenes Retrieval-Framework. Die
+Datenlage trägt eine begründete Wahl; mehr soll sie nicht tragen.
+
 
 **Im Video in einem Satz:** _(von mir)_
 

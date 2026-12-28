@@ -195,6 +195,14 @@ Ergebnisse.
   Folge davon, dass "uebersprungen" als "nicht fehlgeschlagen" zaehlt.
 - Externe KI-Dienste werden in Tests ueber `LLM_PROVIDER=fake` ersetzt. Kein
   automatisierter Test ruft eine kostenpflichtige API auf.
+  - **Eine Messung von Hand ist davon nicht betroffen, und diese Regel ist kein
+    Grund, auf sie zu verzichten.** Verboten ist, dass ein Routinelauf bezahlt,
+    nicht, dass man eine Frage am echten Modell nachprueft. Dafuer gibt es den
+    Marker `kostet`: in `addopts` ausgeschlossen, und zwar **getrennt** von
+    `eval`, damit auch `-m eval` nichts kostet. Erreichbar nur mit
+    `-m kostet`. Eine Empfehlung, die allein auf den Doubles beruht, ist ein
+    Vorschlag fuer eine Messung, keiner fuer eine Umsetzung -- einmal hat
+    dieser Schluss eine Empfehlung gekostet, siehe F-32.
 - Sicherheitsrelevante Annahmen brauchen einen Test, der fehlschlaegt, wenn die
   Annahme verletzt wird -- insbesondere jede RLS-Policy.
 

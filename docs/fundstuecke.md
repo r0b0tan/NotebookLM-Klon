@@ -1359,6 +1359,195 @@ haben heißt nicht, sie angewandt zu haben.
 
 ---
 
+## F-31 — Eine Tatsache überlebt die Quelle, aus der sie stammt
+
+**Symptom:** Keines. Der Zitatvertrag greift, die Belege sind gültig, die
+Oberfläche zeigt nichts Auffälliges. Gefunden beim Lesen, nicht beim Benutzen.
+
+**Ursache:** `_verlauf` in `chat.py` nimmt die letzten sechs Wortmeldungen
+**beider** Rollen, und `build_messages` setzt sie als `HumanMessage` und
+`AIMessage` in den Prompt. `ohne_belegmarker` entfernt dabei die Belegziffern —
+aber nicht die Aussagen. Eine frühere Antwort wie „Der Austausch des
+Druckventils kostet 480 Euro" steht damit weiter im Prompt, auch wenn die Quelle
+inzwischen neu eingelesen wurde und dort jetzt 640 steht oder gar nichts mehr.
+
+**Gemessen, über den echten Pfad** (`docs/messungen/e21-folgefragen.md`,
+Abschnitt d): Datei im Storage unter demselben Pfad ausgetauscht, Quelle über
+`POST /sources/{id}/reingest` neu eingelesen, dann denselben Prompt gebaut, den
+die nächste Frage erzeugt:
+
+| | |
+|---|---|
+| Alter Preis `480` in den übergebenen Textstellen | **nein** |
+| Alter Preis `480` im Prompt, als Gesprächsverlauf | **ja** |
+| `chunk_id` der alten Zitatzeile | auf `null` gesetzt |
+| Schnappschuss des Zitats (Datei, Seite, Rechtecke, Zitat) | vollständig erhalten |
+
+Die Angabe liegt dem Modell also vor und steht in keiner aktuellen Quelle mehr.
+
+**Warum gefährlich:** Der Zitatvertrag prüft Belegziffern gegen die Chunks
+*dieser* Runde. Über Aussagen, die aus dem Gespräch stammen, sagt er nichts.
+Behauptet das Modell die alte Zahl erneut und hängt eine gültige Ziffer der
+aktuellen Runde daran, entsteht ein formal einwandfreier Beleg unter einer
+Angabe, die so nirgends mehr steht — derselbe Fehler wie in E-21, nur über eine
+andere Tür. Behauptet es sie *ohne* Ziffer, greift der vorhandene Schutz und die
+Antwort wird verworfen; dieser Pfad ist abgedeckt.
+
+**Nicht nachgewiesen — und warum das nichts entlastet:** Das lexikalische Doppel
+liest in `_generate` ausschließlich die letzte Nachricht vom Typ `human`. Die
+Historie erreicht seine Antwort strukturell nie. Die Messung *kann* den Fehler
+also gar nicht hervorbringen. Das ist eine Grenze des Messwerkzeugs, kein
+Freispruch — und genau der Unterschied, den F-15 schon einmal gekostet hat: Eine
+Probe, die nicht anschlägt, ist kein Entwarnungssignal. Nachgewiesen ist, was
+sich nachweisen lässt: dass die Angabe dem Modell vorliegt.
+
+**Was in Ordnung ist, und bewusst so:** Der historische Zitat-Schnappschuss
+übersteht die Neuindexierung vollständig. `citations.chunk_id` wird beim
+Löschen der Chunks auf `null` gesetzt, Datei, Seite, Rechtecke und Zitattext
+bleiben — so entworfen in der Migration `citation_snapshot`, damit eine alte
+Antwort weiter zeigt, worauf sie sich damals gestützt hat. Ein Zitat ist ein
+historischer Beleg, kein Zeiger auf den jeweils aktuellen Stand. Das ist kein
+Fehler und soll keiner werden.
+
+**Vorschlag, einfachste Fassung:** `_verlauf` filtert auf `role == "user"`. Eine
+Zeile. Die eigenen alten Behauptungen der Anwendung gehen dann nicht mehr in den
+Prompt; der Rückbezug bleibt, weil die Fragen des Nutzers den Gesprächsgegenstand
+tragen. Das ist genau die Trennung, um die es geht: Die Historie darf
+Folgefragen auflösen, Tatsachen müssen aus den aktuellen Quellen kommen.
+
+Gemessen kostet das in der Trefferqualität nichts — mit echten Vektoren bringt
+es sogar etwas ein: Verlauf nur aus Nutzerfragen hebt die anreichernden
+Strategien um bis zu drei Fälle, und keine wird schlechter (E-21, Nachmessung
+mit `text-embedding-3-small`). Die Begründung bleibt davon unberührt: Diese
+Maßnahme steht hier wegen der Konsistenz, nicht wegen der Trefferquote. Dass
+beide in dieselbe Richtung zeigen, ist ein Glücksfall und kein Argument.
+
+Zwei Grenzen gehören dazu, beide gemessen:
+
+1. **Wiederholt der Nutzer selbst eine falsche Zahl**, steht sie weiter im
+   Prompt (Fall F12). Die Maßnahme nimmt der Anwendung ihre eigenen alten
+   Behauptungen, nicht die des Nutzers.
+2. **Ein Bezug, der nur in einer Antwort fiel**, fehlt dem Modell danach
+   (Fall F11: „Welches Bauteil wird alle acht Monate gewartet?" — der Name
+   steht nur in der Antwort). Dieser Fall verliert dadurch seinen Rang 1.
+
+Umgesetzt ist nichts davon. Die Änderung wäre produktiv und steht aus.
+
+---
+
+## F-32 — Ein Doppel misst nicht ungenau, es misst verkehrt herum
+
+**Symptom:** Eine Messung über zwölf Fälle, fünf Strategien und zwei
+Historienvarianten, sauber getrennt in Rangfolge und Verhalten, mit eigenen
+Tests für die Kennzahlen — und am Ende eine Empfehlung, die mit dem echten
+Modell nicht nur schwächer ausfällt, sondern gegenstandslos ist.
+
+**Die Zahlen nebeneinander** (erwartete Seite auf Rang 1, zwölf Fälle):
+
+| Historie | S0 | S1 | S2a | S2b (RRF) | S3 |
+|---|---|---|---|---|---|
+| H0, Doppel | 9 | 7 | 8 | 8 | **10** |
+| H0, echt | 7 | 7 | 9 | **11** | 7 |
+| H1, Doppel | 9 | 9 | **11** | 9 | 10 |
+| H1, echt | 7 | 10 | **11** | **11** | 7 |
+
+Acht von zehn Feldern weichen ab. Die beiden Ränder kehren sich um: Die vom
+Doppel empfohlene Strategie (S3) ist mit echten Vektoren wirkungslos, die vom
+Doppel verworfene (RRF) ist die beste.
+
+**Ursache:** `HashingEmbeddings` ist Bag-of-Words. Es kennt keine Bedeutung, nur
+gemeinsame Wörter — und erzeugt dadurch ein Ähnlichkeitsniveau, das mit dem
+echten um Größenordnungen nicht übereinstimmt. Konkret:
+
+| | Doppel | `text-embedding-3-small` |
+|---|---|---|
+| Top-1-Ähnlichkeit, blanke Frage, schlechtester Fall | unter 0,25 | **0,3408** |
+| bester Fall | 0,3904 | **0,7846** |
+| Rohsuchen unter der Schwelle 0,25 (12 Fälle) | **8** | **0** |
+
+Die empfohlene Strategie hatte die Bedingung „reichere an, wenn die Rohsuche
+nichts über der Schwelle findet". Beim Doppel trifft das in acht von zwölf
+Fällen zu, mit echten Vektoren in **keinem**. Die Strategie hat also nicht
+schlechter abgeschnitten — sie existiert im Betrieb gar nicht. **Gemessen wurde
+eine Eigenschaft des Messwerkzeugs, und zwar genau die, an der die Empfehlung
+hing.**
+
+**Warum die übliche Vorsicht nicht gereicht hat.** Dass absolute Ähnlichkeiten
+des Doppels nichts taugen, war bekannt und berücksichtigt: Die Messung lief
+deshalb zweimal, einmal ohne Schwelle für die Rangfolge und einmal mit ihr fürs
+Verhalten. Das war richtig und hat trotzdem nicht geholfen, weil der Fehler eine
+Ebene tiefer saß. Nicht die *Werte* waren unvergleichbar, sondern die *Frage, ob
+ein Zweig überhaupt betreten wird*. Eine Strategie mit einer Verzweigung an
+einem Zahlenwert erbt die Verteilung des Doppels als Steuerlogik — und das fällt
+nicht auf, solange man Ergebnisse vergleicht statt Verzweigungen zu zählen.
+
+**Regel:** Verzweigt eine zu bewertende Strategie an einem Messwert, dann gehört
+zur Auswertung die Angabe, **wie oft jeder Zweig genommen wurde**. Ein Zweig mit
+null Durchläufen ist keine Strategie, sondern eine Zeile in der Tabelle. Steht
+dieselbe Zahl in beiden Spalten wie hier bei S0 und S3 — Fall für Fall identisch
+—, ist das kein Nebenbefund, sondern das Ergebnis.
+
+**Und es gibt noch eine Ebene darunter: Die Zahlen des Doppels sind nicht
+einmal reproduzierbar.** Aufgefallen, weil ein zweiter Lauf desselben Codes
+gegen dieselbe Fixture den Bericht veraenderte — in acht Zellen um je einen
+Fall. Die Ursache ist dieselbe Bag-of-Words-Eigenschaft, nur von der anderen
+Seite: Wo keine Woerter uebereinstimmen, ist die Aehnlichkeit nicht *klein*,
+sondern **exakt null**. Gemessen für die Pronomenfrage „Und wie oft muss es
+gewartet werden?":
+
+| | |
+|---|---|
+| Chunks der Fixture | 16 |
+| davon Ähnlichkeit genau `0.000000` | **13** |
+| `retrieval_top_k` | 8 |
+
+Acht Plätze werden also unter dreizehn gleichwertigen Zeilen vergeben, und
+`match_chunks` sortiert mit `order by c.embedding <=> p_query_embedding` ohne
+zweites Ordnungskriterium. Welche Zeilen gewinnen, entscheidet damit die
+physische Reihenfolge in der Tabelle — die sich ändert, sobald Testläufe Zeilen
+hinzufügen. Beobachtet: Drei Läufe kurz hintereinander stimmten überein, wichen
+aber von zwei früheren ab. Die Spanne über alle beobachteten Läufe:
+
+| Strategie (H0) | S0 | S1 | S2a | S2b | S3 |
+|---|---|---|---|---|---|
+| beobachtete Spanne | 8–9 | 7–8 | 8–9 | 8–9 | 10–11 |
+
+Mit echten Vektoren tritt das nicht auf: Der niedrigste gemessene Wert war
+0,3408, exakte Gleichstände gibt es nicht, und drei Läufe ergaben dieselben
+Zahlen. **Die Instabilität ist eine Eigenschaft des Doppels, nicht der Suche.**
+
+Zwei Folgerungen:
+
+1. Wer Messwerte aus einem Lauf einträgt, muss sie **zweimal** erzeugen, bevor
+   er sie als Zahl behandelt. Eine Tabelle aus einem einzigen Lauf ist eine
+   Stichprobe der Größe eins, auch wenn der Code deterministisch aussieht.
+2. Die Gegenüberstellung in `test_eval_e21_echt.py` liest die Vergleichszahlen
+   deshalb aus dem eingecheckten Bericht, statt sie festzuschreiben, und meldet
+   erst ab zwei Fällen Unterschied eine Abweichung. Ein festgeschriebener Wert
+   wäre still veraltet.
+
+`match_chunks` ein zweites Ordnungskriterium zu geben (`, c.id`) würde die Suche
+reproduzierbar machen. Das wäre eine Migration und damit außerhalb dessen, was
+für E-21 freigegeben ist — hier nur notiert. Im Betrieb ist der Effekt gering,
+weil echte Vektoren praktisch nie exakt gleich sind; für Messungen und für die
+Fehlersuche ist er es nicht.
+
+**Zweite Regel, die mehr kostet:** Eine Empfehlung, die auf einem Doppel beruht,
+ist ein Vorschlag für eine Messung, nicht für eine Umsetzung. Hier war die
+Nachmessung billig — 49 Einbettungen, Bruchteile eines Cents, zwanzig Sekunden —
+und sie hat die Empfehlung umgeworfen. Dass sie nicht von Anfang an lief, lag an
+einem zu schnell gezogenen Schluss aus `AGENTS.md`: Die Regel verbietet, dass
+ein *automatisierter* Lauf eine kostenpflichtige API ruft, nicht, dass man eine
+Messung von Hand anstößt. Der Unterschied steht jetzt im Marker `kostet`, der
+getrennt von `eval` abgewählt ist, damit auch `-m eval` nichts bezahlt.
+
+Verwandt mit F-09 (ein Testdouble ist Produktionscode für die Aussagekraft der
+Tests) und F-15 (eine Probe, die nicht anschlägt, ist kein Entwarnungssignal).
+F-09 ging um ein *fehlerhaftes* Double. Hier war das Double fehlerfrei und tat
+genau, was es sollte; es war nur kein Modell der Wirklichkeit.
+
+---
+
 ## Kleinkram aus Versionsunterschieden
 
 Keine Denkfehler, aber Zeitfresser — festgehalten, damit sie es nicht zweimal
