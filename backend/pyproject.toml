@@ -22,9 +22,19 @@ dev = ["pytest>=8.0", "pytest-asyncio>=0.24", "ruff>=0.6", "reportlab>=5.0"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["."]
-addopts = "-q"
+# `-m "not eval"`: Die Evaluation zu E-21 ist eine Messung, keine Zusicherung.
+# Sie laeuft mehrere Minuten, haengt an einer Fixture mit festgelegten Zahlen und
+# wuerde bei jedem Lauf dieselbe Tabelle neu erzeugen. Aufruf ausdruecklich mit
+# `-m eval`; das Ergebnis steht eingecheckt in `docs/messungen/`.
+#
+# Wichtig: Das macht sie zu einem Lauf, der normalerweise *nicht* laeuft - die
+# Familie aus F-20 und F-28. Sie ist deshalb ausdruecklich keine Pruefung und
+# darf auch nicht als eine gelesen werden. Was sie zusichert, steht in
+# `tests/test_e21_mechanik.py`, und das laeuft immer mit.
+addopts = "-q -m \"not eval\""
 markers = [
     "integration: benoetigt eine laufende lokale Supabase-Instanz",
+    "eval: Messung statt Zusicherung, laeuft nur mit -m eval",
 ]
 
 [tool.ruff]

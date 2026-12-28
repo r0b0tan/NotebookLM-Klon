@@ -42,6 +42,19 @@ dort nicht hingehoert.
 - Integrationstests brauchen eine laufende lokale Supabase-Instanz und die
   Werte aus `supabase status -o json` in der `.env`:
   `set -a; source .env; set +a; cd backend && ../.venv/bin/python -m pytest`
+- **Die Evaluation zu E-21 ist abgewaehlt und laeuft nur auf Zuruf:**
+  `pytest -m eval -s` (braucht Supabase und die `.env`). Sie misst, sie sichert
+  nichts zu -- ein gruener Lauf beweist nichts ueber die Anwendung. Ihr
+  Ergebnis steht eingecheckt in `docs/messungen/e21-folgefragen.md` und wird bei
+  jedem Lauf **ueberschrieben**; die Auswertung dazu steht in E-21. Was an ihr
+  zugesichert ist, liegt in `backend/tests/test_e21_mechanik.py` und laeuft
+  immer mit.
+- **Der lexikalische Doppel taugt nicht fuer Aussagen ueber absolute
+  Aehnlichkeit.** `HashingEmbeddings` ist Bag-of-Words: Dieselbe Textstelle
+  kommt bei einer laengeren Anfrage auf einen hoeheren Wert (gemessen: 0,2951
+  gegen 0,3904 fuer dieselbe Stelle). Wer zwei Suchstrategien ueber eine feste
+  Mindestaehnlichkeit vergleicht, misst damit die Laenge der Anfrage. Rangfolgen
+  innerhalb *einer* Anfrage sind dagegen brauchbar. Siehe E-21.
 - **Nicht zweimal `-q` an pytest geben.** `pyproject.toml` setzt es bereits;
   ein zweites macht daraus `-qq` und unterdrueckt die Zusammenfassung -- dann
   sieht ein Skript nicht mehr, ob Tests fehlgeschlagen sind.
