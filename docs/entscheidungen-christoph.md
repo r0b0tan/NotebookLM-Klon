@@ -576,6 +576,113 @@ die erste Frage absichert, und zwei mit `xfail(strict=True)` fuer die Luecke.
 Wird die Umformulierung gebaut, schlagen sie als XPASS fehl und erzwingen, dass
 jemand den Test anfasst. Die Luecke meldet sich dann von selbst.
 
+**Breiter nachgemessen am 2026-12-28.** Zwölf Dialoge, fünf Strategien, zwei
+Historienvarianten; vollständige Tabelle in
+`docs/messungen/e21-folgefragen.md`. Die Dialoge decken explizite und implizite
+Folgefragen ab, Pronomen, mehrdeutige Rückbezüge, Bezüge über mehrere Runden,
+Themenwechsel, Rückkehr zu einem früheren Thema, Vergleichsfragen, eigenständige
+Fragen trotz Historie und die Folgefrage auf eine falsch belegte Antwort. Eigene
+Fixture mit vier Bauteilen, zwei davon mit gemeinsamem Wortstamm —
+`folgefrage.pdf` blieb unangetastet, damit die Zahlen oben reproduzierbar
+bleiben.
+
+**Zuerst ein Messfehler, der die erste Auswertung wertlos machte.** Der erste
+Lauf zeigte die Anreicherung weit vorn: 4 von 12 für den heutigen Zustand gegen
+9 von 12 für die Anreicherung. Das war ein Artefakt des Doppels.
+`HashingEmbeddings` ist Bag-of-Words, und eine längere Anfrage überlappt
+mechanisch mit mehr Wörtern des Textes. Gemessen an *derselben* Textstelle:
+
+| Anfrage | Wörter | Ähnlichkeit |
+|---|---|---|
+| nur die Frage | 7 | 0,2951 |
+| mit einer Runde Vorgeschichte | 14 | 0,3904 |
+
+Die feste Mindestähnlichkeit von 0,25 belohnt also jede Verlängerung der
+Anfrage, unabhängig davon, ob sie besser trifft. Seitdem misst die Auswertung
+zweimal: die Rangfolge ohne Schwelle (vergleichbar) und das Verhalten mit
+Schwelle (so handelt die Anwendung).
+
+**Danach kehrt sich das Bild um.** Erwartete Seite auf Rang 1, ohne Schwelle:
+
+| Historie | S0 heute | S1 anreichern | S2a vereinigen | S2b RRF | S3 bedingt |
+|---|---|---|---|---|---|
+| H0 (beide Rollen, heute) | 9/12 | **7/12** | 8/12 | 8/12 | **10/12** |
+| H1 (nur Nutzerfragen) | 9/12 | 9/12 | **11/12** | 9/12 | 10/12 |
+
+**Die bedingungslose Anreicherung ist unterm Strich schlechter als nichts zu
+tun.** Sie repariert genau die zwei Fälle, für die sie gedacht ist — implizite
+Folgefrage und Pronomen — und bricht dabei vier, die heute funktionieren:
+Themenwechsel, Rückkehr zu einem früheren Thema, eigenständige Frage trotz
+Historie, und die Folgefrage nach einer falsch belegten Antwort. Möglichkeit 1
+aus der Liste oben ist damit erledigt.
+
+**Empfehlung: die bedingte Anreicherung (S3).** Nur anreichern, wenn der
+Wortlaut der Frage nichts über der Mindestähnlichkeit findet.
+
+* 10 von 12 gegen 9 von 12 heute. Wichtiger als die eine Zahl ist das
+  Verhältnis von Gewinn zu Schaden: S3 repariert zwei Fälle (implizite
+  Folgefrage, Pronomen) und bricht **einen** (eigenständige Frage trotz
+  Historie). Die bedingungslose Anreicherung repariert dieselben zwei und bricht
+  **vier**. Der Grund liegt in der Bauart: Wo die Rohsuche über der Schwelle
+  trägt, greift die Anreicherung gar nicht erst ein — und das ist in neun von
+  zwölf Fällen so.
+* Beim Beleg auf der erwarteten Seite: 8 von 12 gegen 4 von 12 heute.
+* Von 12 Fällen gingen bisher 8 ohne Ergebnis aus („keine passende Stelle"),
+  danach noch einer.
+* Kosten: ein zweites Embedding, und nur in den Fällen, in denen heute ohnehin
+  nichts herauskäme. **Kein zusätzlicher Chataufruf.** Möglichkeit 2 kostet
+  einen — bei jeder Folgefrage, dauerhaft.
+
+Die zwei Fehlschläge sind erklärbar. Der eine ist alt und nicht durch mehr
+Zusammenhang zu heilen: Der Bezug liegt drei Runden zurück, angereichert wird
+eine. Der andere ist der neue — eine eigenständige Frage, deren Rohsuche
+zufällig unter der Schwelle bleibt; S3 reichert daraufhin an, obwohl die Frage
+es nicht nötig hätte, und zieht sie auf die falsche Seite. **Das ist die
+Schwäche der Bedingung**: Sie fragt „hat die Rohsuche etwas gefunden", nicht
+„braucht diese Frage Zusammenhang". Eine Frage kann aus ganz anderen Gründen
+unter der Schwelle liegen — zum Beispiel, weil sie kurz ist.
+
+**S2a ist knapp besser, aber nur unter H1** (11/12). Das ist ein Hinweis, keine
+Empfehlung: Der Vorsprung hängt an einem einzigen Fall, zwei nicht vergleichbare
+Ähnlichkeitsmaße stehen dabei in einer Rangfolge nebeneinander, und es kostet in
+*jeder* Frage ein zweites Embedding statt nur in den aussichtslosen.
+
+**RRF bringt hier nichts** — 8/12 und 9/12, in beiden Historienvarianten nicht
+besser als die einfache Zusammenführung über die Ähnlichkeit. Der erhoffte
+Vorteil, von nicht vergleichbaren Ähnlichkeiten unabhängig zu sein, wiegt den
+Nachteil nicht auf: RRF wirft weg, *wie gut* ein Treffer war. Als Versuch
+abgeschlossen, nicht weiterverfolgt.
+
+**Möglichkeit 2 bleibt bewusst unbewertet.** Nicht aus Bequemlichkeit: Die von
+Hand umformulierte Idealfrage („Was kostet der Austausch des Druckventils?")
+landet mit dem Doppel **unter** der Schwelle, weil sie kurz ist. Das Doppel kann
+einen Vorteil der Umformulierung also gar nicht zeigen, nur ihren
+Längennachteil. Ein Urteil darüber wäre erst möglich, wenn echte Embeddings
+messbar sind — und dafür müsste ein Test die kostenpflichtige API rufen, was
+`AGENTS.md` ausschließt. Gegen Möglichkeit 2 spricht unabhängig davon der Preis:
+ein Chataufruf je Folgefrage gegen einen Fehler, den S3 ohne Modellaufruf
+weitgehend abstellt.
+
+**Was die Messung nicht sagen kann.** Die Kennzahl „falsch belegte Aussage"
+steht in jeder Zeile auf null — und das heißt hier *nicht* „tritt nicht auf".
+Das Doppel antwortet immer mit einem wörtlichen Satz aus dem Block, den es
+zitiert; behaupteter Wert und Beleg stimmen bauartbedingt überein. Der Fehler,
+um den es in E-21 geht, ist mit diesem Werkzeug nicht beobachtbar. Aussagekräftig
+ist stattdessen, ob der Beleg auf der erwarteten Seite liegt — bei einem echten
+Modell wäre ein Beleg auf der falschen Seite genau die belegte Fehlaussage.
+
+**Unabhängiger Nebenbefund:** Dieselbe Messung hat gezeigt, dass eine
+Tatsachenbehauptung aus einer früheren Antwort auch dann im Prompt steht, wenn
+die zugrunde liegende Quelle inzwischen neu eingelesen wurde und die Angabe dort
+nicht mehr vorkommt. Festgehalten als **F-31**, mit dem Vorschlag, den Verlauf
+nur noch aus den Wortmeldungen des Nutzers zu bauen. Die Messung hat diese
+Variante als H1 mitgeführt; sie kostet in der Trefferqualität nichts.
+
+**Noch nicht umgesetzt.** Dieses Arbeitspaket hat nur gemessen; `chat.py`,
+`answer.py` und `retrieval.py` sind unverändert, die beiden `xfail`-Marken in
+`test_folgefragen.py` stehen weiter.
+
+
 **Im Video in einem Satz:** _(von mir)_
 
 ---

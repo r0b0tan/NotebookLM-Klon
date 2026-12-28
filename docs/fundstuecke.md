@@ -1359,6 +1359,77 @@ haben heißt nicht, sie angewandt zu haben.
 
 ---
 
+## F-31 — Eine Tatsache überlebt die Quelle, aus der sie stammt
+
+**Symptom:** Keines. Der Zitatvertrag greift, die Belege sind gültig, die
+Oberfläche zeigt nichts Auffälliges. Gefunden beim Lesen, nicht beim Benutzen.
+
+**Ursache:** `_verlauf` in `chat.py` nimmt die letzten sechs Wortmeldungen
+**beider** Rollen, und `build_messages` setzt sie als `HumanMessage` und
+`AIMessage` in den Prompt. `ohne_belegmarker` entfernt dabei die Belegziffern —
+aber nicht die Aussagen. Eine frühere Antwort wie „Der Austausch des
+Druckventils kostet 480 Euro" steht damit weiter im Prompt, auch wenn die Quelle
+inzwischen neu eingelesen wurde und dort jetzt 640 steht oder gar nichts mehr.
+
+**Gemessen, über den echten Pfad** (`docs/messungen/e21-folgefragen.md`,
+Abschnitt d): Datei im Storage unter demselben Pfad ausgetauscht, Quelle über
+`POST /sources/{id}/reingest` neu eingelesen, dann denselben Prompt gebaut, den
+die nächste Frage erzeugt:
+
+| | |
+|---|---|
+| Alter Preis `480` in den übergebenen Textstellen | **nein** |
+| Alter Preis `480` im Prompt, als Gesprächsverlauf | **ja** |
+| `chunk_id` der alten Zitatzeile | auf `null` gesetzt |
+| Schnappschuss des Zitats (Datei, Seite, Rechtecke, Zitat) | vollständig erhalten |
+
+Die Angabe liegt dem Modell also vor und steht in keiner aktuellen Quelle mehr.
+
+**Warum gefährlich:** Der Zitatvertrag prüft Belegziffern gegen die Chunks
+*dieser* Runde. Über Aussagen, die aus dem Gespräch stammen, sagt er nichts.
+Behauptet das Modell die alte Zahl erneut und hängt eine gültige Ziffer der
+aktuellen Runde daran, entsteht ein formal einwandfreier Beleg unter einer
+Angabe, die so nirgends mehr steht — derselbe Fehler wie in E-21, nur über eine
+andere Tür. Behauptet es sie *ohne* Ziffer, greift der vorhandene Schutz und die
+Antwort wird verworfen; dieser Pfad ist abgedeckt.
+
+**Nicht nachgewiesen — und warum das nichts entlastet:** Das lexikalische Doppel
+liest in `_generate` ausschließlich die letzte Nachricht vom Typ `human`. Die
+Historie erreicht seine Antwort strukturell nie. Die Messung *kann* den Fehler
+also gar nicht hervorbringen. Das ist eine Grenze des Messwerkzeugs, kein
+Freispruch — und genau der Unterschied, den F-15 schon einmal gekostet hat: Eine
+Probe, die nicht anschlägt, ist kein Entwarnungssignal. Nachgewiesen ist, was
+sich nachweisen lässt: dass die Angabe dem Modell vorliegt.
+
+**Was in Ordnung ist, und bewusst so:** Der historische Zitat-Schnappschuss
+übersteht die Neuindexierung vollständig. `citations.chunk_id` wird beim
+Löschen der Chunks auf `null` gesetzt, Datei, Seite, Rechtecke und Zitattext
+bleiben — so entworfen in der Migration `citation_snapshot`, damit eine alte
+Antwort weiter zeigt, worauf sie sich damals gestützt hat. Ein Zitat ist ein
+historischer Beleg, kein Zeiger auf den jeweils aktuellen Stand. Das ist kein
+Fehler und soll keiner werden.
+
+**Vorschlag, einfachste Fassung:** `_verlauf` filtert auf `role == "user"`. Eine
+Zeile. Die eigenen alten Behauptungen der Anwendung gehen dann nicht mehr in den
+Prompt; der Rückbezug bleibt, weil die Fragen des Nutzers den Gesprächsgegenstand
+tragen. Das ist genau die Trennung, um die es geht: Die Historie darf
+Folgefragen auflösen, Tatsachen müssen aus den aktuellen Quellen kommen.
+
+Gemessen kostet das in der Trefferqualität nichts — in der Rangfolge liegt diese
+Variante nirgends schlechter als heute und bei zwei Strategien besser (siehe
+E-21). Zwei Grenzen gehören dazu, beide gemessen:
+
+1. **Wiederholt der Nutzer selbst eine falsche Zahl**, steht sie weiter im
+   Prompt (Fall F12). Die Maßnahme nimmt der Anwendung ihre eigenen alten
+   Behauptungen, nicht die des Nutzers.
+2. **Ein Bezug, der nur in einer Antwort fiel**, fehlt dem Modell danach
+   (Fall F11: „Welches Bauteil wird alle acht Monate gewartet?" — der Name
+   steht nur in der Antwort). Dieser Fall verliert dadurch seinen Rang 1.
+
+Umgesetzt ist nichts davon. Die Änderung wäre produktiv und steht aus.
+
+---
+
 ## Kleinkram aus Versionsunterschieden
 
 Keine Denkfehler, aber Zeitfresser — festgehalten, damit sie es nicht zweimal
