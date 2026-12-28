@@ -2,11 +2,12 @@ import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { Router, RouterLink, RouterOutlet } from '@angular/router';
 
 import { Auth } from './core/auth';
+import { HinweiseLeiste } from './core/hinweise-leiste';
 
 /** Rahmen der Anwendung: Kopfzeile und Platz fuer die jeweilige Seite. */
 @Component({
   selector: 'app-root',
-  imports: [RouterOutlet, RouterLink],
+  imports: [RouterOutlet, RouterLink, HinweiseLeiste],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styleUrl: './app.css',
   template: `
@@ -22,6 +23,7 @@ import { Auth } from './core/auth';
     <main>
       <router-outlet />
     </main>
+    <app-hinweise />
   `,
 })
 export class App {

@@ -26,8 +26,8 @@ from pydantic import BaseModel
 from app.auth import CurrentUserDep
 from app.config import Settings, get_settings
 from app.db import service_client, user_client
-from app.errors import ErrorCode, api_error, not_found
-from app.rag.ingest import IngestionError, ingest_source
+from app.errors import DAUERHAFTE_FEHLER, ErrorCode, api_error, not_found
+from app.rag.ingest import FORTSCHRITT_LEER, IngestionError, ingest_source
 from app.rag.llm import embedding_kennung
 
 logger = logging.getLogger(__name__)
@@ -40,7 +40,8 @@ PDF_MAGIC = b"%PDF-"
 CHUNK = 64 * 1024
 
 FIELDS = (
-    "id, notebook_id, filename, status, error_code, page_count, byte_size, created_at, updated_at"
+    "id, notebook_id, filename, status, error_code, page_count, byte_size, "
+    "phase, phase_fertig, phase_gesamt, created_at, updated_at"
 )
 
 
@@ -52,6 +53,12 @@ class SourceOut(BaseModel):
     error_code: str | None = None
     page_count: int | None = None
     byte_size: int | None = None
+    # Fortschritt der laufenden Phase. Alle drei sind null, sobald die Quelle
+    # einen Endstatus hat; `phase_gesamt` ist null, solange die Zahl nicht
+    # feststeht. Die Oberflaeche zeigt dann keinen Balken.
+    phase: str | None = None
+    phase_fertig: int | None = None
+    phase_gesamt: int | None = None
     created_at: str
     # Wird gebraucht, um ein abgebrochenes Einlesen zu erkennen.
     updated_at: str | None = None
@@ -164,11 +171,24 @@ def _abgebrochene_freigeben(settings: Settings, zeilen: list[dict]) -> list[dict
             zeile["updated_at"],
             zeile["status"],
         )
+        # Der Fortschritt muss mit weg.
+        #
+        # Beim geordneten Ende raeumt `ingest_source` ihn selbst auf. Hier
+        # gab es kein geordnetes Ende: Wird der Prozess erschlagen -- etwa vom
+        # OOM-Killer, nachdem `mem_limit` greift --, laeuft kein `except` mehr.
+        # `phase` und Zaehler stehen dann noch auf dem letzten geschriebenen
+        # Stand. Bliebe das so, traege eine gescheiterte Quelle fuer immer
+        # einen Balken bei 60 Prozent mit sich herum.
         service.table("sources").update(
-            {"status": "failed", "error_code": str(ErrorCode.INGESTION_INTERRUPTED)}
+            {
+                "status": "failed",
+                "error_code": str(ErrorCode.INGESTION_INTERRUPTED),
+                **FORTSCHRITT_LEER,
+            }
         ).eq("id", zeile["id"]).execute()
         zeile["status"] = "failed"
         zeile["error_code"] = str(ErrorCode.INGESTION_INTERRUPTED)
+        zeile.update(FORTSCHRITT_LEER)
     return zeilen
 
 
@@ -349,7 +369,7 @@ def reingest_source(
     client = user_client(settings, user.token)
     result = (
         client.table("sources")
-        .select("id, notebook_id, storage_path, status")
+        .select("id, notebook_id, storage_path, status, error_code")
         .eq("id", source_id)
         .execute()
     )
@@ -359,6 +379,16 @@ def reingest_source(
 
     if quelle["status"] != "failed":
         raise api_error(ErrorCode.NOT_RETRYABLE, status.HTTP_409_CONFLICT)
+
+    # Gescheitert ist nicht gleich wiederholbar.
+    #
+    # Ein Dokument mit 318 Seiten hat beim zweiten Versuch immer noch 318
+    # Seiten. Frueher lief der Versuch trotzdem los und endete nach derselben
+    # Arbeit mit demselben Code. Die Oberflaeche bietet den Knopf jetzt gar
+    # nicht mehr an -- aber die Oberflaeche ist nicht die Grenze, deshalb
+    # steht die Entscheidung hier.
+    if quelle.get("error_code") in {c.value for c in DAUERHAFTE_FEHLER}:
+        raise api_error(ErrorCode.RETRY_POINTLESS, status.HTTP_409_CONFLICT)
 
     service = service_client(settings)
     service.table("sources").update({"status": "pending", "error_code": None}).eq(

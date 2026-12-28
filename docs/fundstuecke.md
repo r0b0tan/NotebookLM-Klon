@@ -1760,6 +1760,158 @@ eine Sperre, die nicht greift, meldet sich nicht.
 
 ---
 
+## F-35 — Nicht das Dokument war zu groß, sondern der Cache wurde nie geleert
+
+**Status: behoben am 2026-12-28.** Gefunden durch einen Hinweis in der
+pdfplumber-Dokumentation, nachdem ich bereits einen Umbau vorbereitet hatte.
+
+**Symptom:** Christoph lud einen Geschäftsbericht der Deutschen Bahn hoch,
+8 MB, 318 Seiten, und sagte: „Das dauert ja ewig." Der Serverprozess stand
+danach bei **3,2 GB** — auch im Leerlauf, bis zum Neustart. „Erneut
+verarbeiten" löste dasselbe aus.
+
+**Die naheliegende Deutung, die falsch war:** Ich habe das als Eigenschaft
+großer Dokumente gelesen und zwei Vorschläge daraus gemacht. Erst, die
+Seitengrenze von 200 auf 1000 zu heben — auf die Frage „Ist das weise?" habe
+ich das zurückgenommen, weil die Grenze genau die Absicherung gegen diesen
+Engpass *war* und ich einen Preis empfohlen hatte, den ich nicht gemessen
+hatte. Dann, auf Christophs Vorschlag „oooder die PDF bereits beim Hochladen
+chunken", einen Umbau auf seitenweise Verarbeitung. Dafür habe ich gemessen:
+
+| Stufe (`gross.pdf`, 200 Seiten, reiner Text) | Zeit | Speicherspitze |
+|---|---:|---:|
+| nur laden | 0,00 s | 12 MB |
+| + Rotation neutralisieren | 0,19 s | 46 MB |
+| + alle Seiten extrahieren | 5,15 s | **498 MB** |
+| + chunken | 4,81 s | 498 MB |
+| seitenweise extrahieren und chunken | 3,84 s | **49 MB** |
+
+Daraus habe ich geschlossen, der Umbau sei nötig. Das war ein Fehlschluss aus
+einer richtigen Messung: Der Prototyp gab **zwei** Dinge je Seite frei —
+pdfplumbers Cache *und* unsere eigene Ausgabe —, und ich habe die beiden
+Anteile als ein Ergebnis dargestellt.
+
+**Ursache:** Christoph las die Dokumentation und stellte eine engere Frage:
+pdfplumber hält Layout und Objekte jeder angefassten Seite in
+zwischengespeicherten Eigenschaften, und dafür gibt es ausdrücklich
+`Page.close()`. Seine Frage war, ob allein das schon reiche. Die Trennung der
+beiden Anteile beantwortet sie:
+
+| Variante | 200 S. Text | 318 S. Grafik |
+|---|---:|---:|
+| A — wie zuvor | 498 MB | **3883 MB** |
+| B — nur `page.close()` | 59 MB | **183 MB** |
+| C — voller Umbau auf seitenweise | 49 MB | 108 MB |
+
+**Eine Zeile holt 95 % der Ersparnis.** Der Umbau, den ich vorbereitet hatte,
+bringt darüber hinaus noch 75 MB. Das Ergebnis ändert sich dadurch
+nachweislich nicht: gleicher Fingerabdruck über alle Wortrechtecke,
+Zeichen-Offsets und Chunk-Texte, geprüft auf allen 16 Fixtures und am schweren
+Dokument.
+
+**Lehre, zwei Stück.**
+
+Die erste gilt mir: Ich habe aus einer Messung, die zwei Variablen zugleich
+änderte, auf die Notwendigkeit eines Umbaus geschlossen — und war dabei, am
+Kern der Verarbeitung zu bauen, kurz vor dem Betrieb. Wer einen Prototyp
+misst, der mehrere Dinge anders macht, hat **nicht** gemessen, welches davon
+wirkt. Die Trennung kostete zwei Läufe à einer Minute.
+
+Die zweite gilt der Bibliothek: Bei einer Bibliothek, die pro Element
+zwischenspeichert, ist die erste Frage nicht „wie baue ich das um", sondern
+„was sagt sie selbst über das Freigeben". Die Antwort stand in ihrer
+Dokumentation. Verwandt mit F-06 — nachmessen statt vermuten —, nur lag der
+Fehler diesmal nicht in der Hypothese, sondern im Versuchsaufbau.
+
+**Was dabei noch auffiel:** Die Oberfläche gab nach 90 Sekunden auf
+(`POLL_MAX = 90` bei einem Takt von einer Sekunde) und meldete „Die
+Verarbeitung dauert ungewöhnlich lange", während das Backend weiterarbeitete.
+Für 318 Seiten reicht das nicht — allein das Extrahieren braucht rund 50
+Sekunden. Seit es einen gezählten Fortschritt gibt, wird statt der
+verstrichenen Zeit der **Stillstand** gezählt: Solange sich Phase oder Zähler
+bewegen, wird weiter gefragt.
+
+**Abgesichert durch:** `backend/tests/test_seitencache.py` sichert zu, dass
+sich Lesen und Freigeben *abwechseln* — ein Test, der nur zählt, wie oft
+`close()` gerufen wurde, wäre auch dann grün, wenn alle Seiten erst am Schluss
+freigegeben würden, also genau in der Fassung, die den Speicher nicht
+begrenzt. Eine Messung der Speicherspitze im Regellauf wäre ehrlicher, kostet
+mit `tracemalloc` aber 18,7 statt 3,8 Sekunden und würde den Lauf dominieren.
+
+---
+
+## F-36 — Mein Test war gruen, weil ich ihm den Fehlerfall nicht gegeben habe
+
+**Status: behoben am 2026-12-28.** Gefunden durch Christophs Frage nach einem
+Akzeptanztest, nicht durch einen Testlauf.
+
+**Symptom:** Keines im Alltag. Beim geordneten Ende -- fertig oder
+fehlgeschlagen -- raeumt `ingest_source` die Fortschrittsspalten selbst weg,
+und dann stimmt alles.
+
+**Der Fall, den es trifft:** Der Serverprozess wird *waehrend* des Einlesens
+erschlagen. Seit `compose.yaml` ein `mem_limit` setzt (E-31), ist das der
+**vorgesehene** Ausgang, wenn ein Dokument zu viel Speicher braucht; dasselbe
+passiert bei einem Deploy zur Unzeit. Dann laeuft kein `except`. Die Zeile
+bleibt auf `processing` stehen, mit `phase='lesen'` und `phase_fertig=100`.
+
+Dagegen gibt es seit F-19 die Freigabe nach Frist: Beim naechsten Statusabruf
+wird so eine Quelle auf `failed` / `ingestion_interrupted` gesetzt. Nur
+raeumte sie den **Fortschritt nicht mit weg** -- und die Oberflaeche
+entschied am Vorhandensein von `phase`, ob sie einen Balken zeigt, nicht am
+Status. Ergebnis: eine gescheiterte Quelle mit einem fuer immer
+stehengebliebenen Balken bei 25 Prozent, direkt neben dem Wort
+„fehlgeschlagen".
+
+**Warum kein Test das gefunden hat -- und das ist der eigentliche Fund:**
+
+Es *gab* einen Test mit genau dem richtigen Namen:
+
+```ts
+it('zeigt nichts mehr, wenn die Quelle gescheitert ist', async () => {
+  const fixture = await aufbauen(
+    quelle({ status: 'failed', error_code: 'too_many_pages' }),
+  );
+  expect(el(fixture, 'fortschritt-q-1')).toBeNull();
+});
+```
+
+Die Hilfsfunktion `quelle()` setzt `phase: null` als Vorgabe. Der Test hat
+also eine gescheiterte Quelle geprueft, **der schon jemand aufgeraeumt
+hatte** -- und damit genau den Fall ausgelassen, fuer den er da war. Gruen
+war er, weil `phase` fehlte, nicht weil der Status stimmte. Dieselbe
+Zusicherung mit `phase: 'lesen', phase_fertig: 240` ist sofort rot.
+
+**Lehre:** Eine Hilfsfunktion, die plausible Vorgaben setzt, baut mir den
+Normalfall -- und der Normalfall ist nie der, den ich absichern will. Wenn
+ein Test „nach einem Fehlschlag" heisst, muss der Zustand, den der Fehlschlag
+*hinterlaesst*, ausdruecklich in der Zusicherung stehen, nicht aus Vorgaben
+entstehen. Verwandt mit F-08 und F-15: ein Test, der nie rot war, hat nichts
+bewiesen. Neu daran ist, wo das Loch sass -- nicht in der Zusicherung,
+sondern in den Daten, mit denen ich sie gefuettert habe.
+
+Und: Gefunden hat es niemand, der den Code gelesen hat. Gefunden hat es die
+Frage „welcher Fehlerfall fehlt noch".
+
+**Behoben an beiden Enden, weil eines nicht reicht:**
+
+* Die Freigabe setzt jetzt `FORTSCHRITT_LEER` mit
+  (`backend/app/api/sources.py`). Das ist die eigentliche Korrektur.
+* Die Oberflaeche zeigt einen Balken nur noch bei `pending` oder
+  `processing`, unabhaengig davon, was in der Zeile steht. Sie darf sich auf
+  fremdes Aufraeumen nicht verlassen -- in der Datenbank koennen Zeilen aus
+  einer aelteren Fassung liegen.
+
+**Abgesichert durch:** `TestHarterAbbruchMittenImEinlesen` in
+`backend/tests/integration/test_quellen_lebenszyklus.py` (fuenf Faelle, dabei
+die Abgrenzung nach unten: ein *laufender* Lauf behaelt seinen Balken) und
+zwei Faelle in `frontend/src/app/seiten/notizbuch-fortschritt.spec.ts`.
+Zusaetzlich einmal von Hand am laufenden System nachgestellt -- Upload,
+`kill -9` bei Seite 100 von 400, Neustart --, und als QA-52 in den Katalog
+aufgenommen, weil kein Test den echten Prozesstod abdeckt.
+
+---
+
 ## Kleinkram aus Versionsunterschieden
 
 Keine Denkfehler, aber Zeitfresser — festgehalten, damit sie es nicht zweimal

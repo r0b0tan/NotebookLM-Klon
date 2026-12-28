@@ -98,6 +98,9 @@
             "include": [
               "**/*.spec.ts",
               "../e2e/**/*.test.ts"
+            ],
+            "setupFiles": [
+              "src/test-setup.ts"
             ]
           }
         }

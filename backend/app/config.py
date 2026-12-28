@@ -21,7 +21,7 @@ class Settings(BaseSettings):
     supabase_jwt_secret: str | None = Field(default=None, alias="SUPABASE_JWT_SECRET")
 
     max_upload_bytes: int = Field(default=26_214_400, alias="MAX_UPLOAD_BYTES")
-    max_pages_per_pdf: int = Field(default=200, alias="MAX_PAGES_PER_PDF")
+    max_pages_per_pdf: int = Field(default=400, alias="MAX_PAGES_PER_PDF")
     # Obergrenze fuer die Modellkosten je Nutzer. 0 schaltet die Grenze ab -
     # nur fuer Tests gedacht, nicht fuer den Betrieb.
     max_questions_per_day: int = Field(default=50, alias="MAX_QUESTIONS_PER_DAY")
