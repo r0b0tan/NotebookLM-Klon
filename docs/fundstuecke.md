@@ -1548,6 +1548,124 @@ genau, was es sollte; es war nur kein Modell der Wirklichkeit.
 
 ---
 
+## F-33 — Der Browsertest bricht beim ersten Notizbuch ab. Ursache offen.
+
+**Status: ungeklaert.** Dieses Fundstueck beschreibt einen Fehler, der noch
+nicht verstanden ist. Es steht hier, damit die Untersuchung nicht bei null
+anfaengt — nicht, weil sie abgeschlossen waere. Drei Laeufe anstossen, bis die
+CI gruen ist, ist keine Fehlerbehebung.
+
+**Der wichtigste Teil dieses Fundstuecks ist nicht der Fehler, sondern was
+fehlt, um ihn zu finden.** Nach einem roten Browserlauf bleibt von der CI
+nichts uebrig, woran sich etwas nachvollziehen liesse: Der Schritt „Protokolle
+bei einem Fehlschlag" sichert `supabase status` und `docker ps -a`, mehr nicht.
+Weder das Protokoll von `ng serve` noch der Playwright-Bericht ueberleben den
+Lauf. Solange das so bleibt, laesst sich nach einem Fehlschlag **nicht
+entscheiden, ob das Problem im Test oder in der Anwendung liegt** — und jede
+Antwort darauf bliebe geraten. Das ist unabhaengig von diesem einen Fehler und
+trifft jeden kuenftigen Browser-Fehlschlag genauso.
+
+**Fehlerbild.** Immer dieselbe Stelle, immer dasselbe Zeitlimit:
+
+```
+Error: locator.click: Test timeout of 30000ms exceeded.
+  - waiting for getByRole('link', { name: 'Durchklicken 1798459040013' })
+  at notizbuchAnlegen (frontend/e2e/notizbuch.spec.ts:71:49)
+```
+
+Zeile 71 ist der Klick auf den Titel in der Notizbuchliste, direkt nach
+`anlegen`. Das Zeitlimit ist die Playwright-Vorgabe von 30 s — in
+`playwright.config.ts` steht **kein** globales `timeout`, die 60 s und 180 s
+dort gehoeren den beiden `webServer`-Eintraegen.
+
+**Die betroffenen Laeufe**, alle am 2026-12-28, Branch
+`feature/e21-evaluation` (PR #13):
+
+| Lauf | Versuch | Ergebnis |
+|---|---|---|
+| 52288669224 | 1 | **2 Fehlschlaege**: `notizbuch.spec.ts:125` und `:192`, 16 bestanden |
+| 52288669224 | 2 | **1 Fehlschlag**: nur `:125`; `:192` bestand in 1,0 s, 17 bestanden |
+| 52288669224 | 3 | gruen, 18 bestanden |
+| 52243219925 (`master`, f4bac79) | Gegenprobe | gruen, alle vier Jobs |
+| 52237105666 (`master`, a29a61e) | — | Browser-Job rot, **anderes** Symptom: „Die Komponente meldet keine gerenderte Seite" |
+
+Dass derselbe Hilfsaufruf im zweiten Versuch einmal scheitert und einmal in
+1,0 s durchlaeuft, schliesst einen Fehler im Hilfsaufruf selbst praktisch aus.
+Betroffen ist jeweils das **erste** Notizbuch, das ein Lauf anlegt.
+
+**Was dagegen spricht — und was es nicht ausschliesst.** Die Tabelle sammelt
+Gegenproben, keine Beweise. Zwei Fehlschlaege auf dem Branch gegen einen gruenen
+Lauf auf `master` sind drei Datenpunkte; **ein Einfluss des Branches ist damit
+nicht ausgeschlossen**, nur unwahrscheinlich gemacht.
+
+| Verdacht | Gegenprobe |
+|---|---|
+| Inhalt des Branches | fasst nur `backend/tests/**`, `backend/pyproject.toml` und Dokumente an — nichts, was das Frontend oder die API beruehrt. Ein Wirkungspfad ist nicht ersichtlich; „nicht ersichtlich" ist aber kein Nachweis. |
+| Die drei neuen Fixture-PDFs kosten Zeit | Schritt „Pruefdaten erzeugen" dauerte **3 s**, in meinem Lauf wie in dem von `master` |
+| Die neuen PDFs landen im Frontend | nein: `export_spike_data.py` kopiert nur die Dateien seiner festen `DOCUMENTS`-Liste, und `make_fixtures()` laeuft nur, wenn `simple.pdf` fehlt |
+| `master` ist inzwischen allgemein rot | nein, Gegenprobe gruen — **ein** Lauf |
+
+Wer das spaeter aufgreift, sollte den Branch-Einfluss zuerst sauber ausschliessen
+und nicht aus dieser Tabelle folgern: Denselben Stand mehrfach gegen `master`
+laufen lassen und die Fehlschlaege zaehlen, statt einzelne Laeufe zu vergleichen.
+
+**Die naheliegendste Hypothese — und sie ist nicht geprueft.** Der zweite
+`webServer` startet `npm start`, also `ng serve`. Playwright wartet darauf, dass
+`http://127.0.0.1:4200` **antwortet**, nicht darauf, dass das Bundle fertig ist.
+Eine verwandte Falle steht lokal schon in `CLAUDE.md`: „Der erste Browserlauf
+nach einer Codeaenderung ist unzuverlaessig. `ng serve` baut dann noch, und
+Tests laufen gegen ein altes Bundle."
+
+**Verwandt, aber nicht dasselbe, und der Unterschied gehoert dazu:** Lokal ist
+das Symptom ein *veraltetes* Bundle. In der CI gibt es keines — der Checkout ist
+frisch. Dort muesste der Mechanismus also „noch nicht gebaut" heissen und nicht
+„noch das alte", etwa weil ein nachgeladener Teil des Bundles beim ersten Zugriff
+noch nicht uebersetzt ist. Das ist eine Vermutung ueber einen anderen Vorgang
+als den lokal beobachteten, und genau deshalb ungeprueft.
+
+Dass es ueberhaupt bis in einen roten Job durchschlaegt, liegt an `retries: 0`:
+Ein einzelner langsamer Start macht den ganzen Job rot. Die Hypothese wuerde
+erklaeren, warum es den ersten schweren Test trifft, warum die Zahl der
+Fehlschlaege zwischen Versuchen schwankt und warum ein Neustart hilft, ohne dass
+sich etwas geaendert haette.
+
+Erklaeren heisst nicht nachweisen. Offen ist insbesondere, ob die Liste
+ueberhaupt nicht gerendert wurde oder ob `POST /api/notebooks` nicht
+zurueckkam — das Fehlerbild unterscheidet beides nicht.
+
+**Was zuerst zu tun waere, um die drei Moeglichkeiten zu trennen** (Test,
+CI-Umgebung, Anwendung):
+
+1. **Beweise sichern, bevor weiter geraten wird.** Der Schritt „Protokolle bei
+   einem Fehlschlag" sichert heute nur `supabase status` und `docker ps -a`.
+   Weder das Protokoll von `ng serve` noch der Playwright-Bericht ueberleben den
+   Lauf. Solange das so ist, ist nach einem Fehlschlag **nichts** zu
+   untersuchen. Das ist der erste Schritt, und er allein behebt noch nichts.
+   (Traces bleiben aussen vor: Sie enthalten `Authorization`-Kopfzeilen.)
+2. **Nachsehen, ob der Entwicklungsserver fertig war**, als der erste Test lief
+   — im Protokoll von `ng serve` nach der Meldung ueber den fertigen Bundle-Bau
+   suchen und ihren Zeitstempel mit dem Teststart vergleichen. Das entscheidet
+   zwischen „CI-Umgebung/Testaufbau" und „Anwendung".
+3. **Die Anwendung getrennt pruefen:** Im Fehlerfall festhalten, ob
+   `POST /api/notebooks` mit 201 geantwortet hat und ob die Liste das Notizbuch
+   zurueckgibt. Kommt beides sauber, liegt es am Rendern oder am Bau — nicht am
+   Backend.
+
+**Was keine Behebung waere:** das Zeitlimit hochsetzen. Das macht den Lauf
+gruen, ohne die Frage zu beantworten, und nimmt dem Test genau die Eigenschaft,
+die ihn wertvoll macht. Dasselbe gilt fuer `retries` — ein wiederholter Versuch
+versteckt die Sache, statt sie zu zeigen. Sollte sich der Verdacht auf `ng serve`
+bestaetigen, waere die saubere Loesung, in der CI einmal zu bauen und das
+Ergebnis statisch auszuliefern, statt gegen einen Entwicklungsserver zu testen.
+Das waere ein eigenes Arbeitspaket.
+
+Verwandt mit F-20, F-28 und F-29 — aber spiegelverkehrt: Dort ging es darum,
+dass ein Lauf gruen meldet, ohne etwas geprueft zu haben. Hier meldet er rot,
+ohne dass etwas kaputt ist. Beides hat dieselbe Wurzel, naemlich dass die Farbe
+des Laufs fuer das Ergebnis gehalten wird.
+
+---
+
 ## Kleinkram aus Versionsunterschieden
 
 Keine Denkfehler, aber Zeitfresser — festgehalten, damit sie es nicht zweimal
