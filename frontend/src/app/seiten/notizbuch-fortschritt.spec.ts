@@ -1,0 +1,237 @@
+import { provideZonelessChangeDetection } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import type { ComponentFixture } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
+import { beforeEach, describe, expect, it } from 'vitest';
+
+import { Api } from '../core/api';
+import type { Message, Notebook, Source, SourcePhase } from '../core/api-model';
+import { Notizbuch } from './notizbuch';
+
+/**
+ * Der Fortschrittsbalken beim Einlesen.
+ *
+ * Grosse Dokumente dauern -- gemessen rund 50 Sekunden allein fuer das
+ * Extrahieren eines Geschaeftsberichts mit 318 Seiten, das Einbetten kommt
+ * dazu. Vorher stand in der Liste eine Minute lang nur "wird verarbeitet …".
+ *
+ * Die Zusicherungen hier sind die vier, an denen sich ein ehrlicher Balken von
+ * einem beruhigenden unterscheidet:
+ *
+ * 1. Er zeigt nur gezaehlte Werte. Fehlt der Nenner, fehlt der Balken.
+ * 2. Er erreicht 100 Prozent nur, wenn die Phase wirklich durch ist.
+ * 3. Er verschwindet rueckstandsfrei, sobald die Quelle fertig oder
+ *    gescheitert ist.
+ * 4. Er sagt, *was* er zaehlt -- Seiten und Textstellen sind nicht dasselbe.
+ */
+
+const NOTIZBUCH: Notebook = {
+  id: 'nb-1',
+  title: 'Berichte',
+  created_at: '2026-12-28T10:00:00Z',
+  updated_at: '2026-12-28T10:00:00Z',
+};
+
+function quelle(felder: Partial<Source> = {}): Source {
+  return {
+    id: 'q-1',
+    notebook_id: 'nb-1',
+    filename: 'bericht_2024.pdf',
+    status: 'processing',
+    error_code: null,
+    page_count: null,
+    byte_size: 8_000_000,
+    phase: null,
+    phase_fertig: null,
+    phase_gesamt: null,
+    created_at: '2026-12-28T10:00:00Z',
+    ...felder,
+  };
+}
+
+/** Eine Quelle mitten in einer Phase. */
+function inPhase(phase: SourcePhase, fertig: number | null, gesamt: number | null): Source {
+  return quelle({ status: 'processing', phase, phase_fertig: fertig, phase_gesamt: gesamt });
+}
+
+/**
+ * Ein Api-Double, das immer denselben Zustand liefert.
+ *
+ * Die Abfrageschleife der Komponente fragt `source` sekuendlich nach. Hier
+ * bekommt sie stets dieselbe Antwort: Der gerenderte Zustand bleibt damit
+ * stehen, und die Tests pruefen die Darstellung, nicht das Nachfragen.
+ */
+class ApiDouble {
+  constructor(private readonly zustand: Source) {}
+
+  notebook(): Promise<Notebook> {
+    return Promise.resolve(NOTIZBUCH);
+  }
+  sources(): Promise<Source[]> {
+    return Promise.resolve([this.zustand]);
+  }
+  messages(): Promise<Message[]> {
+    return Promise.resolve([]);
+  }
+  source(): Promise<Source> {
+    return Promise.resolve(this.zustand);
+  }
+}
+
+type Fixture = ComponentFixture<Notizbuch>;
+
+/**
+ * Mikrotasks abarbeiten lassen und danach rendern.
+ *
+ * `whenStable()` allein reicht nicht: Die Ladepromises der Komponente stehen
+ * dann noch aus, und im DOM steht "Wird geladen …". Siehe notizbuecher.spec.ts.
+ */
+async function beruhigen(fixture: Fixture): Promise<void> {
+  await new Promise((r) => setTimeout(r, 0));
+  fixture.detectChanges();
+  await fixture.whenStable();
+}
+
+async function aufbauen(zustand: Source): Promise<Fixture> {
+  TestBed.configureTestingModule({
+    providers: [
+      provideZonelessChangeDetection(),
+      provideRouter([]),
+      { provide: Api, useValue: new ApiDouble(zustand) },
+    ],
+  });
+  const fixture = TestBed.createComponent(Notizbuch);
+  fixture.componentRef.setInput('id', 'nb-1');
+  fixture.detectChanges();
+  await beruhigen(fixture);
+  return fixture;
+}
+
+function el(fixture: Fixture, testid: string): HTMLElement | null {
+  return fixture.nativeElement.querySelector(`[data-testid="${testid}"]`);
+}
+
+describe('Fortschrittsbalken beim Einlesen', () => {
+  beforeEach(() => TestBed.resetTestingModule());
+
+  describe('waehrend einer Phase mit bekannter Gesamtzahl', () => {
+    let fixture: Fixture;
+
+    beforeEach(async () => {
+      fixture = await aufbauen(inPhase('lesen', 140, 318));
+    });
+
+    it('zeigt ein echtes progress-Element mit Wert und Maximum', () => {
+      const balken = el(fixture, 'balken-q-1') as HTMLProgressElement | null;
+      expect(balken).not.toBeNull();
+      expect(balken!.tagName.toLowerCase()).toBe('progress');
+      expect(balken!.value).toBe(140);
+      expect(balken!.max).toBe(318);
+    });
+
+    it('uebersetzt den Phasennamen, statt ihn durchzureichen', () => {
+      const text = el(fixture, 'phase-q-1')?.textContent ?? '';
+      expect(text).toContain('Text wird gelesen');
+      expect(text).not.toContain('lesen,');
+      expect(text.trim()).not.toBe('lesen');
+    });
+
+    it('nennt Stand, Gesamtzahl, Einheit und Prozent', () => {
+      const text = (el(fixture, 'fortschritt-zahlen-q-1')?.textContent ?? '').replace(/\s+/g, ' ');
+      expect(text).toContain('140 von 318 Seiten');
+      expect(text).toContain('44 %');
+    });
+
+    it('beschriftet den Balken fuer Vorlesehilfen', () => {
+      const label = el(fixture, 'balken-q-1')?.getAttribute('aria-label') ?? '';
+      expect(label).toContain('Text wird gelesen');
+      expect(label).toContain('44');
+      expect(label).toContain('Prozent');
+    });
+  });
+
+  it('zaehlt in der Einbettungsphase Textstellen, nicht Seiten', async () => {
+    const fixture = await aufbauen(inPhase('einbetten', 1280, 2853));
+    expect(el(fixture, 'phase-q-1')?.textContent).toContain('Textstellen werden eingebettet');
+    const text = (el(fixture, 'fortschritt-zahlen-q-1')?.textContent ?? '').replace(/\s+/g, ' ');
+    expect(text).toContain('1280 von 2853 Textstellen');
+    expect(text).not.toContain('Seiten');
+  });
+
+  describe('die Grenze bei 100 Prozent', () => {
+    it('zeigt 99 Prozent, solange auch nur eine Einheit fehlt', async () => {
+      const fixture = await aufbauen(inPhase('einbetten', 2852, 2853));
+      const text = el(fixture, 'fortschritt-zahlen-q-1')?.textContent ?? '';
+      expect(text).toContain('99 %');
+      expect(text).not.toContain('100 %');
+    });
+
+    it('zeigt 100 Prozent erst, wenn die Phase wirklich durch ist', async () => {
+      const fixture = await aufbauen(inPhase('einbetten', 2853, 2853));
+      expect(el(fixture, 'fortschritt-zahlen-q-1')?.textContent).toContain('100 %');
+    });
+  });
+
+  describe('ohne gezaehlte Werte gibt es keinen Balken', () => {
+    it('zeigt beim Speichern nur die Beschriftung', async () => {
+      const fixture = await aufbauen(inPhase('speichern', null, null));
+      expect(el(fixture, 'phase-q-1')?.textContent).toContain('Wird gespeichert');
+      expect(el(fixture, 'balken-q-1')).toBeNull();
+      expect(el(fixture, 'fortschritt-zahlen-q-1')).toBeNull();
+    });
+
+    it('zeigt keinen Balken, solange die Gesamtzahl fehlt', async () => {
+      const fixture = await aufbauen(inPhase('lesen', 0, null));
+      expect(el(fixture, 'balken-q-1')).toBeNull();
+    });
+  });
+
+  describe('bei einem Endstatus verschwindet er rueckstandsfrei', () => {
+    it('zeigt nichts mehr, wenn die Quelle bereit ist', async () => {
+      const fixture = await aufbauen(quelle({ status: 'ready', page_count: 318 }));
+      expect(el(fixture, 'fortschritt-q-1')).toBeNull();
+      expect(el(fixture, 'balken-q-1')).toBeNull();
+    });
+
+    it('zeigt nichts mehr, wenn die Quelle gescheitert ist', async () => {
+      const fixture = await aufbauen(quelle({ status: 'failed', error_code: 'too_many_pages' }));
+      expect(el(fixture, 'fortschritt-q-1')).toBeNull();
+      expect(el(fixture, 'balken-q-1')).toBeNull();
+    });
+
+    it('zeigt nichts, solange die Quelle nur wartet', async () => {
+      const fixture = await aufbauen(quelle({ status: 'pending' }));
+      expect(el(fixture, 'fortschritt-q-1')).toBeNull();
+    });
+  });
+
+  describe('robust gegen Versionsversatz und Unfug aus der Datenbank', () => {
+    it('faellt bei unbekannter Phase auf den Statustext zurueck', async () => {
+      // Nach einem Deploy, bei dem das Backend eine Phase kennt, die diese
+      // Oberflaeche noch nicht kennt. Ein technisches Wort aus der Datenbank
+      // darf dabei nicht im Text landen.
+      const fixture = await aufbauen(
+        quelle({ status: 'processing', phase: 'zerlegen' as SourcePhase }),
+      );
+      const text = el(fixture, 'phase-q-1')?.textContent ?? '';
+      expect(text).toContain('wird verarbeitet');
+      expect(text).not.toContain('zerlegen');
+    });
+
+    it('begrenzt einen Stand oberhalb der Gesamtzahl', async () => {
+      const fixture = await aufbauen(inPhase('lesen', 400, 318));
+      const balken = el(fixture, 'balken-q-1') as HTMLProgressElement | null;
+      expect(balken!.value).toBe(318);
+      const text = el(fixture, 'fortschritt-zahlen-q-1')?.textContent ?? '';
+      expect(text).toContain('318 von 318');
+      expect(text).toContain('100 %');
+    });
+
+    it('begrenzt einen negativen Stand', async () => {
+      const fixture = await aufbauen(inPhase('lesen', -5, 318));
+      const text = el(fixture, 'fortschritt-zahlen-q-1')?.textContent ?? '';
+      expect(text).toContain('0 von 318');
+      expect(text).toContain('0 %');
+    });
+  });
+});

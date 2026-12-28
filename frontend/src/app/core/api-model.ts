@@ -8,6 +8,10 @@
 
 export type SourceStatus = 'pending' | 'processing' | 'ready' | 'failed';
 
+/** Arbeitsschritt beim Einlesen. Die Namen sind fachlich und werden in der
+ *  Oberflaeche uebersetzt -- sie stehen nie so im Text. */
+export type SourcePhase = 'lesen' | 'einbetten' | 'speichern';
+
 export interface Notebook {
   readonly id: string;
   readonly title: string;
@@ -23,6 +27,16 @@ export interface Source {
   readonly error_code: string | null;
   readonly page_count: number | null;
   readonly byte_size: number | null;
+  /**
+   * Fortschritt der laufenden Phase.
+   *
+   * Alle drei sind null, sobald die Quelle einen Endstatus hat.
+   * `phase_gesamt` ist zusaetzlich null, solange die Zahl nicht feststeht --
+   * dann gibt es keinen Nenner und damit keinen Balken, nur die Beschriftung.
+   */
+  readonly phase: SourcePhase | null;
+  readonly phase_fertig: number | null;
+  readonly phase_gesamt: number | null;
   readonly created_at: string;
 }
 

@@ -129,6 +129,32 @@
                   {{ statusText(quelle) }}
                 </span>
               </button>
+              @if (phaseText(quelle); as phase) {
+                <div class="fortschritt" [attr.data-testid]="'fortschritt-' + quelle.id">
+                  <span class="phase" [attr.data-testid]="'phase-' + quelle.id">{{ phase }}</span>
+                  @if (fortschritt(quelle); as f) {
+                    <!--
+                      Echtes <progress>: Es bringt role="progressbar" samt Wert
+                      und Maximum von sich aus mit. Ein gefaerbtes div muesste
+                      all das nachbilden.
+
+                      Bewusst keine Live-Region: Der Wert aendert sich im
+                      Sekundentakt, eine Vorlesehilfe wuerde ihn im
+                      Sekundentakt ansagen. Der Wert ist abrufbar, er draengt
+                      sich nur nicht auf.
+                    -->
+                    <progress
+                      [value]="f.fertig"
+                      [max]="f.gesamt"
+                      [attr.aria-label]="phase + ': ' + f.prozent + ' Prozent'"
+                      [attr.data-testid]="'balken-' + quelle.id"
+                    ></progress>
+                    <span class="zahlen" [attr.data-testid]="'fortschritt-zahlen-' + quelle.id">
+                      {{ f.fertig }} von {{ f.gesamt }} {{ f.einheit }} · {{ f.prozent }} %
+                    </span>
+                  }
+                </div>
+              }
               @if (wiederholbar(quelle)) {
                 <button
                   type="button"

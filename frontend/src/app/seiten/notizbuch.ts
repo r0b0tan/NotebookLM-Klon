@@ -38,7 +38,29 @@ const STATUS_TEXT: Record<string, string> = {
   failed: 'fehlgeschlagen',
 };
 
+/** Was der Nutzer statt des Phasennamens liest.
+ *
+ * Die Namen aus dem Backend sind fachlich ('lesen'), nicht fuer Augen
+ * bestimmt. Steht eine Phase hier nicht drin, faellt die Anzeige auf den
+ * allgemeinen Statustext zurueck -- lieber "wird verarbeitet" als ein
+ * technisches Wort aus der Datenbank.
+ */
+const PHASE_TEXT: Record<string, string> = {
+  lesen: 'Text wird gelesen',
+  einbetten: 'Textstellen werden eingebettet',
+  speichern: 'Wird gespeichert',
+};
 
+/** Was die Zahlen am Balken zaehlen.
+ *
+ * Ohne Einheit stuende da "140 von 318" -- und in der naechsten Phase
+ * "1280 von 2853", ohne dass erkennbar waere, dass jetzt etwas anderes
+ * gezaehlt wird.
+ */
+const PHASE_EINHEIT: Record<string, string> = {
+  lesen: 'Seiten',
+  einbetten: 'Textstellen',
+};
 
 
 /** Fehler, an denen ein zweiter Versuch nichts aendert.
@@ -95,8 +117,28 @@ const POLL_MS = 1000;
 /** So viele misslungene Abrufe hintereinander, bevor aufgegeben wird. */
 const POLL_FEHLER_MAX = 3;
 
+/**
+ * So viele Abrufe ohne *jede* Veraenderung, bevor aufgegeben wird.
+ *
+ * Hier stand frueher eine feste Obergrenze von 90 Abrufen, also 90 Sekunden
+ * ab dem Hochladen. Das war gleichbedeutend mit "Dokumente, die laenger als
+ * anderthalb Minuten brauchen, gelten als haengengeblieben" -- und genau das
+ * trifft auf grosse Dokumente zu: Fuer einen Geschaeftsbericht mit 318 Seiten
+ * dauert allein das Extrahieren rund 50 Sekunden, das Einbetten kommt dazu.
+ * Die Verarbeitung lief weiter, die Seite behauptete aber, sie dauere
+ * ungewoehnlich lange.
+ *
+ * Seit es den Fortschritt gibt, laesst sich "langsam" von "steht" trennen.
+ * Gezaehlt wird deshalb der Stillstand, nicht die verstrichene Zeit: Solange
+ * sich Phase oder Zaehler bewegen, wird weiter gefragt.
+ */
+const POLL_STILLSTAND_MAX = 90;
 
-const POLL_MAX = 90;
+/**
+ * Harte Obergrenze, damit die Schleife unter keinen Umstaenden ewig laeuft --
+ * etwa wenn ein Zaehler sich bewegt, aber nie ankommt. 15 Minuten.
+ */
+const POLL_MAX = 900;
 
 /**
  * Ein Notizbuch: links die Unterhaltung, rechts das Dokument.
@@ -284,9 +326,9 @@ export class Notizbuch {
   /** Fragt den Status, bis die Verarbeitung durch ist.
    *
    * Das Einlesen laeuft im Backend als Hintergrundaufgabe; der Status der
-   * Quelle ist die einzige Verbindung dorthin. Nach POLL_MAX Versuchen wird
-   * aufgehoert - sonst fragte die Seite bei einer haengengebliebenen Quelle
-   * endlos weiter.
+   * Quelle ist die einzige Verbindung dorthin. Aufgehoert wird bei
+   * Stillstand (POLL_STILLSTAND_MAX) - nicht nach verstrichener Zeit, sonst
+   * gilt jedes grosse Dokument als haengengeblieben.
    */
   private async verarbeitungAbwarten(sourceId: string): Promise<void> {
     // Ohne diese Sperre fragten nach einem Neuladen waehrend eines Uploads
@@ -307,12 +349,24 @@ export class Notizbuch {
 
   private async abfrageschleife(sourceId: string): Promise<void> {
     let fehlschlaege = 0;
+    let stillstand = 0;
+    let letzterStand = '';
 
     for (let versuch = 0; versuch < POLL_MAX; versuch++) {
       try {
         const quelle = await this.api.source(sourceId);
         fehlschlaege = 0;
         this.sources.set(this.sources().map((q) => (q.id === sourceId ? quelle : q)));
+
+        // Jede Bewegung zaehlt als Lebenszeichen: ein neuer Status, eine neue
+        // Phase, ein hoeherer Zaehler. Steht alles still, laeuft die Geduld.
+        const stand = `${quelle.status}|${quelle.phase ?? ''}|${quelle.phase_fertig ?? ''}`;
+        if (stand === letzterStand) {
+          stillstand++;
+        } else {
+          letzterStand = stand;
+          stillstand = 0;
+        }
         if (quelle.status === 'failed') {
           // Der Status an der Quelle bleibt stehen; der Streifen sagt es
           // zusaetzlich. Nach einer Minute Wartezeit wechselt sonst nur ein
@@ -321,6 +375,10 @@ export class Notizbuch {
           return;
         }
         if (quelle.status === 'ready') {
+          return;
+        }
+        if (stillstand >= POLL_STILLSTAND_MAX) {
+          this.fehler.set('Die Verarbeitung scheint zu stehen. Bitte die Seite später neu laden.');
           return;
         }
       } catch (fehler) {
@@ -366,6 +424,55 @@ export class Notizbuch {
   /** Was statt des Knopfes dasteht, wenn Wiederholen nichts braechte. */
   protected ausweg(quelle: Source): string | null {
     return AUSWEG[quelle.error_code ?? ''] ?? null;
+  }
+
+  /**
+   * Die Beschriftung ueber dem Balken, oder null wenn keine Phase laeuft.
+   *
+   * Faellt auf den Statustext zurueck, wenn das Backend eine Phase meldet,
+   * die diese Oberflaeche noch nicht kennt -- nach einem Deploy, bei dem
+   * Backend und Frontend kurz auseinanderstehen.
+   */
+  protected phaseText(quelle: Source): string | null {
+    if (!quelle.phase) {
+      return null;
+    }
+    return PHASE_TEXT[quelle.phase] ?? STATUS_TEXT[quelle.status] ?? null;
+  }
+
+  /**
+   * Die Zahlen fuer den Balken, oder null wenn es keine gibt.
+   *
+   * Null heisst: keinen Balken zeigen. Das ist der Normalfall vor dem Beginn
+   * einer Phase, beim Speichern (ein Aufruf, nichts zu zaehlen) und bei jedem
+   * Endstatus. Ein Balken ohne Nenner waere geraten, und geraten wird hier
+   * nicht.
+   *
+   * `prozent` erreicht 100 ausschliesslich, wenn die Phase wirklich durch
+   * ist. Sonst stuende bei 2852 von 2853 Chunks gerundet 100 Prozent, und der
+   * Nutzer wartete vor einem vollen Balken.
+   */
+  protected fortschritt(
+    quelle: Source,
+  ): { fertig: number; gesamt: number; prozent: number; einheit: string } | null {
+    const gesamt = quelle.phase_gesamt;
+    const fertig = quelle.phase_fertig;
+    if (
+      !quelle.phase ||
+      gesamt === null ||
+      gesamt <= 0 ||
+      fertig === null
+    ) {
+      return null;
+    }
+    const begrenzt = Math.max(0, Math.min(fertig, gesamt));
+    const prozent = begrenzt >= gesamt ? 100 : Math.min(99, Math.floor((begrenzt / gesamt) * 100));
+    return {
+      fertig: begrenzt,
+      gesamt,
+      prozent,
+      einheit: PHASE_EINHEIT[quelle.phase] ?? 'Schritte',
+    };
   }
 
   protected statusText(quelle: Source): string {

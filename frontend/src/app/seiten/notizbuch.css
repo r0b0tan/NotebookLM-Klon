@@ -370,6 +370,69 @@ section {
   border-radius: 6px;
 }
 
+/* Fortschritt ------------------------------------------------------------
+
+   Der Balken sitzt unter dem Namen der Quelle, nicht daneben: Er ist breit
+   und kurzlebig, der Name bleibt. */
+
+.quellen .fortschritt {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  padding: 0 0.1rem 0.2rem;
+}
+
+.quellen .fortschritt .phase,
+.quellen .fortschritt .zahlen {
+  color: var(--gedaempft);
+  font-size: 0.75rem;
+  line-height: 1.3;
+}
+
+/* Die Zahlen springen im Sekundentakt. Tabellenziffern halten die Breite
+   konstant, sonst zappelt die Zeile bei jedem Wechsel. */
+.quellen .fortschritt .zahlen {
+  font-variant-numeric: tabular-nums;
+}
+
+.quellen .fortschritt progress {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 100%;
+  height: 6px;
+  border: none;
+  border-radius: 999px;
+  /* Fuer Firefox, das den Rahmen ueber die Box selbst faerbt. */
+  background-color: var(--rand);
+}
+
+/* Rinne und Fuellung brauchen Herstellerpseudoelemente; ein gemeinsamer
+   Selektor fuer beide Engines geht nicht, weil ein unbekanntes
+   Pseudoelement die ganze Regel verwirft. */
+.quellen .fortschritt progress::-webkit-progress-bar {
+  background-color: var(--rand);
+  border-radius: 999px;
+}
+
+.quellen .fortschritt progress::-webkit-progress-value {
+  background-color: var(--betont);
+  border-radius: 999px;
+  transition: width 0.3s ease-out;
+}
+
+.quellen .fortschritt progress::-moz-progress-bar {
+  background-color: var(--betont);
+  border-radius: 999px;
+}
+
+/* Der Balken bewegt sich ohnehin nur sekuendlich; wer Bewegung abbestellt
+   hat, bekommt den Sprung statt der Ueberblendung. */
+@media (prefers-reduced-motion: reduce) {
+  .quellen .fortschritt progress::-webkit-progress-value {
+    transition: none;
+  }
+}
+
 /* Der Betrachter bekommt die gesamte Resthoehe und scrollt in sich selbst.
    --betrachterhoehe greift in die Komponente hinein, ohne ihre Kapselung zu
    umgehen: Sie gibt die Variable mit 80vh als Vorgabe selbst vor. */

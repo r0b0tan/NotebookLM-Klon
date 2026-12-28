@@ -15,6 +15,7 @@ auf 'wird verarbeitet'.
 from __future__ import annotations
 
 import logging
+from collections.abc import Callable
 from dataclasses import dataclass
 
 from supabase import Client
@@ -75,14 +76,21 @@ def ingest_source(
             storage_path=storage_path,
         )
     except IngestionError as exc:
-        _set_status(service, source_id, "failed", error_code=str(exc.code))
+        _set_status(service, source_id, "failed", error_code=str(exc.code),
+                    **FORTSCHRITT_LEER)
         raise
     except Exception:
         logger.exception("Einlesen von %s fehlgeschlagen", source_id)
-        _set_status(service, source_id, "failed", error_code=str(ErrorCode.INGESTION_FAILED))
+        _set_status(service, source_id, "failed",
+                    error_code=str(ErrorCode.INGESTION_FAILED), **FORTSCHRITT_LEER)
         raise IngestionError(ErrorCode.INGESTION_FAILED) from None
 
-    _set_status(service, source_id, "ready", page_count=result.page_count, error_code=None)
+    # `page_count` wird hier ein zweites Mal gesetzt, obwohl `_run` es bereits
+    # frueh schreibt. Das ist keine Doppelung zum Wegraeumen: Der fruehe Wert
+    # kommt von pypdf (Seitenbaum), dieser von pdfplumber (tatsaechlich
+    # extrahierte Seiten). Weichen beide ab, gilt der zweite.
+    _set_status(service, source_id, "ready", page_count=result.page_count,
+                error_code=None, **FORTSCHRITT_LEER)
     return result
 
 
@@ -109,7 +117,14 @@ def _run(
     if seiten > settings.max_pages_per_pdf:
         raise IngestionError(ErrorCode.TOO_MANY_PAGES)
 
-    pages = _extract(data)
+    fortschritt = Fortschritt(service, source_id)
+
+    # Die Seitenzahl steht jetzt fest und wird gleich gesetzt, nicht erst am
+    # Ende beim Statuswechsel: Ohne sie gibt es keinen Nenner fuer den Balken.
+    _set_status(service, source_id, "processing", page_count=seiten)
+
+    fortschritt.phase("lesen", seiten)
+    pages = _extract(data, on_page=fortschritt.melden)
 
     chunks = chunk_document(
         pages,
@@ -119,7 +134,13 @@ def _run(
     if not chunks:
         raise IngestionError(ErrorCode.NO_EXTRACTABLE_TEXT)
 
-    vectors = _embed([c.content for c in chunks], settings)
+    fortschritt.phase("einbetten", len(chunks))
+    vectors = _embed([c.content for c in chunks], settings, on_batch=fortschritt.melden)
+
+    # Ohne Zaehler: Das Schreiben ist ein einziger Aufruf, da gibt es nichts
+    # zu zaehlen. Die Oberflaeche zeigt dann die Beschriftung ohne Balken --
+    # lieber kein Balken als ein erfundener.
+    fortschritt.phase("speichern")
     # Zu jedem Vektor gehoert die Angabe, aus welchem Vektorraum er stammt.
     # Sie wird hier einmal bestimmt, damit alle Zeilen eines Laufs dieselbe
     # tragen -- auch wenn jemand waehrenddessen die Konfiguration umstellt.
@@ -184,26 +205,38 @@ def _code_fuer(exc: PdfExtractionError) -> ErrorCode:
     return ErrorCode.PDF_UNREADABLE
 
 
-def _extract(data: bytes):
+def _extract(data: bytes, *, on_page: Callable[[int, int], None] | None = None):
     """Uebersetzt Bibliotheksfehler in fachliche Codes.
 
     pdfminer wirft sehr unterschiedliche Typen; nach aussen darf davon nichts
     sichtbar werden - weder als Klassenname noch als Dateipfad.
     """
     try:
-        return extract_pages(data)
+        return extract_pages(data, on_page=on_page)
     except NoExtractableTextError:
         raise IngestionError(ErrorCode.NO_EXTRACTABLE_TEXT) from None
     except PdfExtractionError as exc:
         raise IngestionError(_code_fuer(exc)) from None
 
 
-def _embed(texts: list[str], settings: Settings) -> list[list[float]]:
+def _embed(
+    texts: list[str],
+    settings: Settings,
+    *,
+    on_batch: Callable[[int, int], None] | None = None,
+) -> list[list[float]]:
+    """``on_batch`` wird nach jedem Stapel mit (fertig, insgesamt) gerufen.
+
+    Nach dem Stapel, nicht nach jedem Text: Der Anbieter bettet 64 Stueck in
+    einem Aufruf ein, feiner laesst sich der Fortschritt gar nicht beobachten.
+    """
     model = get_embeddings(settings)
     vectors: list[list[float]] = []
     try:
         for start in range(0, len(texts), EMBED_BATCH):
             vectors.extend(model.embed_documents(texts[start : start + EMBED_BATCH]))
+            if on_batch is not None:
+                on_batch(min(start + EMBED_BATCH, len(texts)), len(texts))
     except Exception:
         logger.exception("Embeddings konnten nicht erzeugt werden")
         raise IngestionError(ErrorCode.EMBEDDING_FAILED) from None
@@ -222,6 +255,72 @@ def _embed(texts: list[str], settings: Settings) -> list[list[float]]:
             )
             raise IngestionError(ErrorCode.EMBEDDING_FAILED)
     return vectors
+
+
+class Fortschritt:
+    """Schreibt den Fortschritt einer Phase - gedrosselt und monoton.
+
+    Gedrosselt, weil ein Schreibvorgang je Seite bei 318 Seiten 318 Fahrten
+    zur Datenbank waeren; das kostet mehr Zeit, als der Balken an Geduld
+    einbringt. Geschrieben wird rund zwanzigmal je Phase, also alle 5 Prozent,
+    und in jedem Fall der letzte Stand. Die Oberflaeche fragt ohnehin nur
+    sekuendlich nach.
+
+    Monoton, weil ein Balken, der zurueckspringt, schlimmer ist als keiner.
+
+    Ein fehlgeschlagener Schreibvorgang darf das Einlesen nicht abbrechen: Ein
+    Dokument wegen einer misslungenen Fortschrittsmeldung zu verlieren, waere
+    grotesk. Deshalb faengt diese Klasse ihre Fehler selbst - und nur deshalb
+    darf `extract_pages` Fehler aus dem Rueckruf nach oben durchlassen.
+    """
+
+    #: Rund alle 5 Prozent, aber nie oefter als jede Einheit.
+    SCHRITTE = 20
+
+    def __init__(self, service: Client, source_id: str) -> None:
+        self._service = service
+        self._source_id = source_id
+        self._zuletzt = 0
+
+    def phase(self, name: str, gesamt: int | None = None) -> None:
+        """Beginnt eine Phase. Setzt Name und Zaehler in *einem* Schreibvorgang.
+
+        Getrennte Schreibvorgaenge wuerden der Oberflaeche fuer einen Moment
+        den neuen Namen mit dem alten Zaehlerstand zeigen - also einen Balken,
+        der zur falschen Phase gehoert.
+        """
+        self._zuletzt = 0
+        self._schreiben({"phase": name, "phase_fertig": 0, "phase_gesamt": gesamt})
+
+    def melden(self, fertig: int, gesamt: int) -> None:
+        schwelle = max(1, gesamt // self.SCHRITTE)
+        if fertig < gesamt and fertig - self._zuletzt < schwelle:
+            return
+        if fertig <= self._zuletzt:
+            return
+        self._zuletzt = fertig
+        self._schreiben({"phase_fertig": fertig, "phase_gesamt": gesamt})
+
+    def _schreiben(self, payload: dict[str, object]) -> None:
+        try:
+            self._service.table("sources").update(payload).eq(
+                "id", self._source_id
+            ).execute()
+        except Exception:
+            logger.warning(
+                "Fortschritt von %s konnte nicht geschrieben werden",
+                self._source_id,
+                exc_info=True,
+            )
+
+
+#: Zuruecksetzen der Fortschrittsanzeige. Gehoert in jeden Endstatus, sonst
+#: zeigt die Oberflaeche den Balken einer laengst beendeten Phase weiter.
+FORTSCHRITT_LEER: dict[str, object] = {
+    "phase": None,
+    "phase_fertig": None,
+    "phase_gesamt": None,
+}
 
 
 def _set_status(

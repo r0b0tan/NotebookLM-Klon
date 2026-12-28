@@ -40,7 +40,8 @@ PDF_MAGIC = b"%PDF-"
 CHUNK = 64 * 1024
 
 FIELDS = (
-    "id, notebook_id, filename, status, error_code, page_count, byte_size, created_at, updated_at"
+    "id, notebook_id, filename, status, error_code, page_count, byte_size, "
+    "phase, phase_fertig, phase_gesamt, created_at, updated_at"
 )
 
 
@@ -52,6 +53,12 @@ class SourceOut(BaseModel):
     error_code: str | None = None
     page_count: int | None = None
     byte_size: int | None = None
+    # Fortschritt der laufenden Phase. Alle drei sind null, sobald die Quelle
+    # einen Endstatus hat; `phase_gesamt` ist null, solange die Zahl nicht
+    # feststeht. Die Oberflaeche zeigt dann keinen Balken.
+    phase: str | None = None
+    phase_fertig: int | None = None
+    phase_gesamt: int | None = None
     created_at: str
     # Wird gebraucht, um ein abgebrochenes Einlesen zu erkennen.
     updated_at: str | None = None

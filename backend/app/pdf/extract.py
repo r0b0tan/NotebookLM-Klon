@@ -17,7 +17,7 @@ Bibliothekswahl und verworfene Alternativen: docs/adr/0001-pdf-bibliothek.md
 from __future__ import annotations
 
 import io
-from collections.abc import Iterable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -305,17 +305,28 @@ def seitenzahl(source: Path | bytes) -> int:
 
 
 
-def extract_pages(source: Path | bytes) -> tuple[ExtractedPage, ...]:
+def extract_pages(
+    source: Path | bytes,
+    *,
+    on_page: Callable[[int, int], None] | None = None,
+) -> tuple[ExtractedPage, ...]:
     """Liest ein PDF und liefert Seitentext samt Wortpositionen.
 
     Wirft NoExtractableTextError, wenn keine Seite Text enthaelt - das deckt
     gescannte Dokumente ab, fuer die kein OCR vorgesehen ist.
+
+    ``on_page`` wird nach jeder Seite mit (fertige Seiten, Seiten insgesamt)
+    gerufen. Damit kann der Aufrufer Fortschritt melden, ohne die Schleife
+    selbst zu fuehren. Ein Fehler im Rueckruf bricht die Extraktion ab - er
+    gehoert dem Aufrufer, und stilles Schlucken wuerde einen stehenden
+    Fortschrittsbalken erzeugen, dessen Ursache niemand findet.
     """
     data = source if isinstance(source, bytes) else Path(source).read_bytes()
     upright, rotations = _normalize_rotation(data)
 
     try:
         with pdfplumber.open(io.BytesIO(upright)) as pdf:
+            gesamt = len(pdf.pages)
             erledigt: list[ExtractedPage] = []
             for number, page in enumerate(pdf.pages, start=1):
                 erledigt.append(
@@ -338,6 +349,8 @@ def extract_pages(source: Path | bytes) -> tuple[ExtractedPage, ...]:
                 # Es ist hier gefahrlos, weil jede Seite danach nie wieder
                 # angefasst wird - alles Gebrauchte steht in `erledigt`.
                 page.close()
+                if on_page is not None:
+                    on_page(number, gesamt)
             pages = tuple(erledigt)
     except PdfExtractionError:
         raise
