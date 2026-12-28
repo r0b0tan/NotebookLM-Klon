@@ -66,6 +66,37 @@ FOLGEFRAGE_ZWEITE = "Und was kostet der Austausch?"
 FOLGEFRAGE_PREIS = "480"
 
 
+# --- Fixture fuer die Evaluation zu E-21 ------------------------------------
+#
+# Eigene Datei statt einer Erweiterung von ``folgefrage.pdf``: Die Zahlen in
+# E-21 sind gegen jene Fixture gemessen und sollen reproduzierbar bleiben. Wer
+# sie veraendert, entwertet die dort dokumentierte Rangfolge.
+#
+# Vier Bauteile statt drei, davon zwei mit gemeinsamem Wortstamm -
+# ``Druckventil`` und ``Druckregler``. Der gemeinsame Stamm ist der Zweck: Eine
+# Folgefrage mit Pronomen oder unklarem Rueckbezug muss sich dann zwischen zwei
+# aehnlich benannten Abschnitten entscheiden. Bei drei voellig verschiedenen
+# Bauteilnamen ist das zu leicht, und die Evaluation faende nichts.
+EVAL_BAUTEILE = [
+    ("Druckventil", "des Druckventils", "480", "alle zwoelf Monate"),
+    ("Druckregler", "des Druckreglers", "730", "alle acht Monate"),
+    ("Steuerplatine", "der Steuerplatine", "1250", "alle drei Jahre"),
+    ("Filtereinsatz", "des Filtereinsatzes", "95", "alle sechs Wochen"),
+]
+
+# Seite je Bauteil - eine Seite, ein Bauteil, in dieser Reihenfolge.
+EVAL_SEITEN = {name: nummer for nummer, (name, *_) in enumerate(EVAL_BAUTEILE, start=1)}
+
+# Fuer den Fall "veraenderte Information nach Neuindexierung": derselbe Aufbau,
+# nur kostet das Druckventil jetzt 640 statt 480 Euro.
+EVAL_BAUTEILE_GEAENDERT = [
+    ("Druckventil", "des Druckventils", "640", "alle zwoelf Monate"),
+    *EVAL_BAUTEILE[1:],
+]
+EVAL_PREIS_ALT = "480"
+EVAL_PREIS_NEU = "640"
+
+
 def _bauteilseite(name: str, genitiv: str, preis: str, intervall: str) -> list[str]:
     return [
         f"Abschnitt {name}.",
@@ -184,6 +215,28 @@ def build_folgefrage(path: Path) -> None:
     c.save()
 
 
+def build_folgefrage_eval(
+    path: Path,
+    bauteile: list[tuple[str, str, str, str]] | None = None,
+    ohne_preis: tuple[str, ...] = (),
+) -> None:
+    """Die Fixture der E-21-Evaluation, in drei Auspraegungen.
+
+    ``bauteile`` erlaubt die geaenderte Fassung, ``ohne_preis`` laesst den
+    Preissatz der genannten Bauteile weg - das ist der Fall "Information ist
+    nach der Neuindexierung nicht mehr da". Alles andere bleibt gleich, damit
+    sich nur die eine Angabe unterscheidet und eine Abweichung in der Messung
+    nicht auch an einer anderen Stelle liegen kann.
+    """
+    c = canvas.Canvas(str(path), pagesize=A4)
+    for name, genitiv, preis, intervall in bauteile or EVAL_BAUTEILE:
+        zeilen = _bauteilseite(name, genitiv, preis, intervall)
+        if name in ohne_preis:
+            zeilen = [z for z in zeilen if not z.startswith(f"Der Austausch {genitiv} kostet")]
+        _page(c, zeilen, leading=20, size=10)
+    c.save()
+
+
 def build_gross(path: Path) -> None:
     """200 Seiten mit der gesuchten Stelle auf Seite 180 (E-18).
 
@@ -293,6 +346,11 @@ def main() -> None:
     build_multipage(HERE / "multipage.pdf")
     build_rag(HERE / "rag.pdf")
     build_folgefrage(HERE / "folgefrage.pdf")
+    build_folgefrage_eval(HERE / "folgefrage_eval.pdf")
+    build_folgefrage_eval(
+        HERE / "folgefrage_eval_geaendert.pdf", bauteile=EVAL_BAUTEILE_GEAENDERT
+    )
+    build_folgefrage_eval(HERE / "folgefrage_eval_entfallen.pdf", ohne_preis=("Druckventil",))
     build_gross(HERE / "gross.pdf")
     for angle in (90, 180, 270):
         build_rotated(simple, HERE / f"rotated_{angle}.pdf", angle)
