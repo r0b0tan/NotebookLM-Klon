@@ -41,7 +41,7 @@ Detailanalyse zu allem hier: [discovery.md](discovery.md)
 | E-18 | Viewer rendert bedarfsweise statt durchgehend scrollbar | **entschieden**, noch nicht gebaut |
 | E-19 | Chunk-Groesse 600 statt 1200 Zeichen (gemessen) | **entschieden** |
 | E-20 | Modell-Doubles liegen im Anwendungspaket, nicht unter tests/ | **entschieden** |
-| E-21 | Folgefragen: zwei Suchen, zusammengefuehrt ueber RRF | **entschieden**, noch nicht gebaut |
+| E-21 | Folgefragen: zwei Suchen, zusammengefuehrt ueber RRF | **entschieden** |
 | E-27 | Zwei Bereiche statt drei; Dokument zeigt sich ungefragt | **offen** |
 | E-28 | Deployment-Artefakte: ein Image, ein Worker, Anbieter abfragbar | **offen** |
 
@@ -528,8 +528,7 @@ grün und wertlos machte (F-09). Seitdem hat es eigene Tests.
 
 ## E-21 — Folgefragen: zwei Suchen, zusammengefuehrt ueber RRF
 
-**Status:** entschieden am 2026-12-28 · *Umsetzung steht aus, eigenes
-Arbeitspaket*
+**Status:** entschieden am 2026-12-28 · *umgesetzt am 2026-12-28*
 
 **Gewaehlt ist S2b:** Jede Frage mit Verlauf loest zwei Suchen aus — eine mit
 dem blossen Wortlaut, eine mit der um den Verlauf angereicherten Anfrage — und
@@ -800,10 +799,42 @@ begründete Wahl, keine erwiesene. Was sie **ausschließt**, ist belastbarer als
 das, was sie empfiehlt — dass S3 nichts bewirkt, hängt an einer einzigen Zahl
 (0,3408 gegen 0,25) und nicht an einer Rangfolge.
 
-**Noch nicht umgesetzt.** Dieses Arbeitspaket hat nur gemessen; `chat.py`,
-`answer.py` und `retrieval.py` sind unverändert, die beiden `xfail`-Marken in
-`test_folgefragen.py` stehen weiter. Die Umsetzung von S2b ist ein eigenes
-Arbeitspaket nach dem Review.
+### Umgesetzt am 2026-12-28
+
+`angereicherte_anfrage`, `fuse_rrf` und die Konstante `RRF_K = 60` liegen in
+`app/rag/retrieval.py`; `search_chunks` ist unverändert geblieben und weiß von
+der Zusammenführung nichts. Zusammengesetzt wird in `chat.ask`: Der Verlauf wird
+jetzt **vor** der Suche gelesen, weil aus ihm die zweite Anfrage entsteht.
+
+**Ohne Verlauf bleibt alles beim Alten** — eine Frage, ein Embedding, eine
+Suche. Der Handler vergleicht dafür die angereicherte Anfrage mit dem Wortlaut;
+sind sie identisch, gibt es keinen zweiten Durchgang. Das ist nicht nur eine
+Ersparnis: Es hält die Zusicherung, dass die erste Frage eines Notizbuchs
+denselben Weg nimmt wie vorher.
+
+Die beiden `xfail`-Marken sind weg. Sie haben getan, wofür sie da waren — als
+die Umsetzung griff, schlugen sie ins Gegenteil um und haben sich mit
+`XPASS(strict)` gemeldet. Geprüft wird jetzt:
+
+| | |
+|---|---|
+| Die Folgefrage trifft das richtige Bauteil | `test_folgefrage_bleibt_beim_bauteil` |
+| Ohne Verlauf genau ein Embedding, eine Suche | zählender Test am echten Ablauf |
+| Mit Verlauf genau zwei, nicht drei | derselbe, über die Differenz gemessen |
+| RRF rechnet richtig (Gleichstand, Budget, Dubletten, Wirkung von `k`) | 13 Unit-Tests ohne Datenbank |
+
+**Was ausdrücklich nicht behoben ist:** Die Rohsuche mit dem blossen Wortlaut
+der Folgefrage bevorzugt weiterhin das falsche Bauteil. Ein eigener Test hält
+das fest, damit aus „die Anwendung antwortet richtig" nicht „die Suche trifft
+richtig" gelesen wird. Schlägt dieser Test eines Tages um, ist der zweite
+Suchlauf neu zu begründen statt mitzuschleppen.
+
+347 ausgeführte Tests, 7 abgewählt (die Messungen), **keine `xfail` mehr**.
+Sieben Mutationsproben, jede einzeln rot an der erwarteten Stelle.
+
+**F-31 und F-32 blieben unangetastet.** Der Verlauf wird weiter aus beiden
+Rollen gebaut, und `match_chunks` hat weiterhin kein zweites
+Ordnungskriterium.
 
 **Drei Dinge bleiben ausdrücklich getrennt** — keines davon wird nebenbei
 miterledigt:
