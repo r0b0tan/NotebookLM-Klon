@@ -105,6 +105,9 @@ Gut:
   Kette ohne API-Schluessel und ohne Kosten aus.
 - Eine erfundene Quellenangabe ist strukturell ausgeschlossen.
 - RLS greift auch in der Vektorsuche.
+- Eine Folgefrage ohne eigenes Subjekt („Und was kostet der Austausch?") findet
+  den zuvor besprochenen Gegenstand, ohne dass ein Chatmodell die Frage
+  umformulieren muesste (E-21).
 
 Preis:
 
@@ -113,9 +116,16 @@ Preis:
   Wer satzgenau markieren will, muesste das Modell woertlich zitieren lassen
   und das Zitat im Chunk wiederfinden — mit Rueckfallweg, wenn es
   paraphrasiert. Bewusst offen gelassen.
-- Folgefragen loesen fuer die *Suche* noch keine zweite, angereicherte
-  Anfrage aus. Entschieden ist das inzwischen (E-21: zwei Suchen, zusammen-
-  gefuehrt ueber RRF), umgesetzt noch nicht.
+- **Eine Frage mit Vorgeschichte kostet ein zweites Embedding und eine zweite
+  Suche** (E-21): einmal der blosse Wortlaut, einmal die um den Verlauf
+  angereicherte Anfrage, zusammengefuehrt ueber die Raenge beider Trefferlisten
+  (`fuse_rrf`, `1/(60+Rang)`). Zusammengefuehrt wird ueber Raenge und nicht ueber
+  Aehnlichkeiten, weil die Werte zweier verschiedener Anfragen nicht streng
+  vergleichbar sind. Der Preis ist ein zusaetzlicher Modellaufruf je Folgefrage
+  und eine Rundreise mehr in der Antwortzeit; ohne Vorgeschichte faellt beides
+  weg. Dazu bleibt RRF blind dafuer, *wie gut* ein Treffer war -- ein in beiden
+  Listen mittelmaessiger Chunk kann einen sehr guten aus nur einer Liste
+  verdraengen.
 
 ## Belege
 
