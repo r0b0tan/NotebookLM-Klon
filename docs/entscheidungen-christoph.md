@@ -1272,3 +1272,129 @@ waehrend des Lesens, sondern zweierlei:
 hat zu viele Seiten."). Sie koennte den Wert aus der Konfiguration nennen, was
 dem Nutzer mehr hilft -- dafuer muesste die Einstellung bis in die
 Meldungstabelle durchgereicht werden. Nicht umgesetzt.
+
+---
+
+## E-31 — Einlesen beschleunigen: eine Idee gebaut, eine verworfen, zwei vertagt
+
+**Status:** offen · *Vorschlag umgesetzt am 2026-12-28, Bestaetigung steht aus*
+
+**Lage:** Nach E-30 darf ein Dokument 400 Seiten haben. Gemessen am laufenden
+System dauert so ein Einlesen 75,9 Sekunden. Die Frage war, ob sich daran
+etwas machen laesst.
+
+**Erst gemessen, wo die Zeit hingeht** (400 Seiten, 16 MB, viel Grafik):
+
+| Stufe | Zeit | Anteil |
+|---|---:|---:|
+| Datei lesen | 0,01 s | 0,0 % |
+| Rotation neutralisieren (pypdf) | 0,12 s | 0,2 % |
+| **Extrahieren (pdfplumber)** | **71,29 s** | **99,6 %** |
+| Chunken | 0,17 s | 0,2 % |
+
+Damit war eine naheliegende Idee sofort erledigt: Den pypdf-Round-Trip bei
+ungedrehten Dokumenten zu ueberspringen spart 0,12 von 71,6 Sekunden. Die
+Begruendung im Docstring von `_normalize_rotation` -- lieber ein Codepfad als
+zwei -- steht jetzt auf einer Zahl statt auf einem Gefuehl.
+
+**Warum das Extrahieren so lange dauert:** Ein PDF enthaelt keinen Text,
+sondern ein Programm. pdfminer fuehrt die Zeichenbefehle aus, fuehrt dabei
+Grafik- und Textmatrix mit, bildet jeden Glyphencode ueber die Kodierung der
+eingebetteten Schrift ab und rechnet fuer **jedes einzelne Zeichen** ein
+Rechteck aus. Nachgezaehlt an diesem Dokument: **1 531 010 Glyphen**, rund
+**21 700 je Sekunde** auf einem Kern. Die Rechtecke sind kein Beiwerk, sie
+sind der Zitatvertrag aus ADR 0003 -- ein reiner Textauszug waere billiger
+und fuer die Fundstellenmarkierung wertlos.
+
+### Idee 1 -- Grafikobjekte nicht bauen · **umgesetzt**
+
+Derselbe Interpreter legt fuer jeden Strich und jedes Rechteck ein
+Layout-Objekt an, aus dem pdfplumber ein Dictionary mit rund zwanzig
+Schluesseln macht. An diesem Dokument **480 000 Stueck**, von denen
+`extract_words` kein einziges anfasst -- es liest nur `page.chars`.
+
+Gemessen an der Extraktion allein: **69,3 gegen 52,9 Sekunden**, bei
+identischem Fingerabdruck ueber alle Wortrechtecke, Zeichen-Offsets und
+Chunk-Texte. Am laufenden System ueber den ganzen Weg -- Hochladen bis
+`ready` -- **75,9 gegen 59,5 Sekunden**, und die Speicherspitze fiel dabei von
+629 auf **526 MB**. Dass auch Speicher frei wird, war nicht vorhergesagt: Die
+Objekte kosten nicht nur Rechenzeit beim Bauen, sie liegen auch herum,
+solange die Seite im Cache ist.
+
+Der Preis ist ein Griff in ein Interna von pdfplumber
+(`PDFPageAggregatorWithMarkedContent.paint_path`). Faellt das weg, verliert
+der Betrieb **lautlos** ein Viertel seiner Geschwindigkeit. Deshalb: zur
+Laufzeit nur eine Warnung ins Log und weiter wie zuvor, aber
+`backend/tests/test_grafikobjekte.py` besteht auf dem Haken -- rot wird der
+Test, nicht der Betrieb. Dass der Haken zwischen gleichzeitigen Laeufen nicht
+verlorengeht, sichern ein Zaehler und eine Sperre; der Fall, in dem ein
+zweiter Lauf die bereits gepatchte Fassung als "Original" sichert, ist
+eigens getestet.
+
+### Idee 2 -- Einbettung nebenlaeufig · **vertagt**
+
+Fuer 3591 Textstellen sind es rund 56 nacheinander abgewartete
+HTTPS-Rundreisen. Das ist Warten auf das Netz, kein Rechnen -- Nebenlaeufigkeit
+kostet dort keinen Kern. **Nicht gemessen:** Ein echter Aufruf kostet Geld
+und laeuft nur unter `-m kostet`. Auf der Zielmaschine ist das vermutlich der
+groesste verbleibende Posten, gerade weil er keine CPU braucht.
+
+### Idee 3 -- Seiten auf mehrere Prozesse verteilen · **verworfen**
+
+Gemessen auf der Entwicklungsmaschine (16 Kerne), Ergebnis jedes Mal
+fingerabdruckgleich:
+
+| Arbeiter | Zeit | Faktor | Spitze Prozessbaum |
+|---:|---:|---:|---:|
+| 1 | 70,4 s | 1,0× | 230 MB |
+| 2 | 37,3 s | 1,9× | — |
+| 4 | 22,1 s | 3,2× | — |
+| 8 | 14,9 s | 4,7× | **1196 MB** |
+| 16 | 15,6 s | 4,5× | — |
+
+**Die Zielmaschine entscheidet das, nicht die Entwicklungsmaschine.** Der
+Demo-Server ist ein Hetzner CPX22: **2 vCPU, 4 GB**, und er beherbergt noch
+eine andere Anwendung. Daraus folgt beides:
+
+- Bei zwei Kernen bleibt nach "einen fuer die API freilassen" **ein**
+  Arbeiter uebrig -- also kein Gewinn.
+- Die Parallelitaet kostet **5,2-mal so viel Speicher, wie sie an Zeit
+  bringt**. 1,2 GB fuer einen einzigen Einlesevorgang waeren ein Drittel der
+  Maschine; zwei gleichzeitige Uploads waeren 2,4 GB.
+
+Hinzu kaeme, dass ein Prozesspool **je Anfrage** falsch waere -- drei Uploads
+mal acht Arbeiter sind 24 Prozesse. Ein global begrenzter Pool hiesse, das
+Einlesen aus dem API-Prozess herauszuziehen, und damit faellt die Festlegung
+"ein Uvicorn-Worker, Einlesen im selben Prozess" aus E-28. Das ist fuer eine
+Bewerbungsaufgabe der falsche Umbau zum falschen Zeitpunkt.
+
+Bemerkenswert nebenbei: Die Skalierung hoert bei acht auf und wird bei
+sechzehn wieder schlechter. Wer `cpu_count()` einsetzt, macht es langsamer.
+
+### Idee 4 -- C-Bibliothek statt pdfminer · **verworfen**
+
+PyMuPDF oder poppler sind bei derselben Aufgabe zehn- bis fuenfzigmal
+schneller: gleicher Algorithmus, nur kompiliert. Das kippt ADR 0001, bringt
+bei PyMuPDF eine AGPL-Frage mit, und der gesamte Koordinatenvertrag muesste
+neu belegt werden -- CropBox-Normalisierung, Rotationsumkehr, `clip_to_page`.
+Also F-01, F-02 und F-10 noch einmal von vorn, Tage vor der Abgabe.
+
+### Dazu: eine Speichergrenze fuer den Container
+
+`compose.yaml` setzt `mem_limit: 1500m` und `memswap_limit: 1500m`. Ohne
+Grenze sucht sich der OOM-Killer sein Opfer nach Punktzahl aus -- auf einer
+4-GB-Maschine mit einer zweiten Anwendung kann das der Reverse Proxy sein
+statt des Verursachers. Der Wert kommt aus der Messung: Die Spitze eines
+400-Seiten-Laufs lag bei **526 MB**, und zwar beim Schreiben der Chunks, nicht
+beim Extrahieren. Ohne Swap-Zugabe, weil ein in den Swap ausweichender
+Container minutenlang weiterrechnet statt aufzugeben.
+
+**Was offen bleibt:**
+
+- Alle Zeiten sind auf der Entwicklungsmaschine gemessen. Wie schnell ein
+  CPX22-Kern dagegen ist, steht nicht fest -- das gehoert nach dem ersten
+  Deploy nachgemessen, nicht geschaetzt.
+- Wie viel Arbeitsspeicher die bereits laufende Anwendung auf dem Server
+  belegt, ist unbekannt. Erst daraus ergibt sich, ob 1500m richtig gewaehlt
+  ist.
+- Die Servergroesse stand in keinem Dokument. Sie steht jetzt hier.

@@ -34,6 +34,30 @@ services:
     # Regeln vor die von ufw.
     ports:
       - "127.0.0.1:8000:8000"
+    # Speichergrenze, damit ein grosses Dokument nicht die Nachbarn erlegt.
+    #
+    # Die Zielmaschine hat 4 GB und beherbergt noch anderes. Ohne Grenze sucht
+    # sich der OOM-Killer des Kernels sein Opfer nach Punktzahl aus -- das kann
+    # der Reverse Proxy oder eine fremde Anwendung sein, also ausgerechnet
+    # nicht der Verursacher. Mit Grenze trifft es den Container, der sie
+    # ueberschreitet, und `restart: unless-stopped` holt ihn zurueck.
+    #
+    # Der Wert ist gemessen, nicht geraten: Ein Dokument mit 400 Seiten und
+    # 16 MB -- also die Obergrenze aus MAX_PAGES_PER_PDF -- kam auf eine
+    # Spitze von 526 MB, und die entstand beim Schreiben der Chunks, nicht
+    # beim Extrahieren. 1,5 GB lassen dafuer reichlich Luft und zwei
+    # gleichzeitige Laeufe mittlerer Groesse zu, nehmen aber nie mehr als
+    # knapp die Haelfte der Maschine.
+    #
+    # Was beim Ueberschreiten passiert, ist abgedeckt: Die Quelle bleibt auf
+    # `processing` stehen und wird beim naechsten Abruf als
+    # `ingestion_interrupted` erkannt -- ein voruebergehender Fehler, also mit
+    # Knopf zum Wiederholen.
+    mem_limit: 1500m
+    # Ohne Swap-Zugabe. Sonst weicht der Container ins Swap aus statt
+    # aufzugeben, und das Einlesen dauert dann nicht Sekunden, sondern
+    # Minuten -- bei gleichzeitig unbrauchbarer Oberflaeche.
+    memswap_limit: 1500m
     healthcheck:
       # Ohne curl im Image -- Python ist ohnehin da.
       test:
