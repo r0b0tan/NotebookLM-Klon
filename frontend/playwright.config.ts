@@ -46,6 +46,12 @@ const fremdeAdresse = umgebung()['PLAYWRIGHT_BASE_URL']?.trim() || undefined;
 
 export default defineConfig({
   testDir: './e2e',
+  // Die Endung trennt die beiden Laeufer. Playwright nimmt `.spec.ts`, der
+  // Unit-Lauf `.test.ts` -- siehe `include` im Test-Target von `angular.json`.
+  // Ohne diese Zeile greift Playwright auch nach `.test.ts` (seine
+  // Voreinstellung ist `**/*.@(spec|test).?(c|m)[jt]s?(x)`) und scheitert beim
+  // Laden an `describe` aus Vitest. Nachgestellt, bevor diese Zeile entstand.
+  testMatch: '**/*.spec.ts',
   fullyParallel: false,
   retries: 0,
   reporter: [['list']],
