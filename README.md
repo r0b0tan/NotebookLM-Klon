@@ -95,6 +95,8 @@ set -a; source .env; set +a
 cd backend && ../.venv/bin/python -m pytest
 
 # Frontend: Unit-Tests (Vitest, kein Browser noetig)
+# Laeuft ueber src/**/*.spec.ts *und* e2e/**/*.test.ts -- die Anbietersperre der
+# Browsertests ist eine gewoehnliche Funktion und wird hier mitgeprueft.
 cd frontend && npx ng test
 
 # Frontend: End-to-End im echten Browser

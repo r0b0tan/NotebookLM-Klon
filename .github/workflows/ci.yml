@@ -368,6 +368,26 @@ jobs:
         if: always() && steps.unit-tests.conclusion != 'skipped'
         run: python .github/scripts/ausgefuehrte_tests.py frontend/bericht.xml
 
+      # Der Waechter darueber zaehlt nur -- er weiss nicht, was fehlen koennte.
+      # Eine Datei dieses Laufs liegt aber ausserhalb von `src`: Die
+      # Anbietersperre wird nur gefunden, weil `include` in `angular.json` mit
+      # `../e2e/**/*.test.ts` aus dem Quellverzeichnis herauszeigt. Faellt diese
+      # Faehigkeit weg -- andere Angular-Version, geaenderte Voreinstellung --,
+      # verschwinden ihre Faelle lautlos, und der Lauf bleibt gruen, nur mit
+      # weniger Tests. Genau die Sorte Luecke, die hier schon dreimal Zeit
+      # gekostet hat (F-20, F-28, F-29), deshalb ausdruecklich nachgesehen.
+      - name: Die Anbietersperre muss im Unit-Lauf enthalten sein
+        if: always() && steps.unit-tests.conclusion != 'skipped'
+        working-directory: frontend
+        run: |
+          if ! grep -q 'name="e2e/modellanbieter.test.ts"' bericht.xml; then
+            echo 'Die Faelle der Anbietersperre fehlen im Bericht.'
+            echo 'Zeigt include im Test-Target von angular.json noch auf'
+            echo '../e2e/**/*.test.ts?'
+            exit 1
+          fi
+          echo 'Die Anbietersperre ist im Unit-Lauf enthalten.'
+
       - name: Formatierung
         if: always()
         working-directory: frontend
