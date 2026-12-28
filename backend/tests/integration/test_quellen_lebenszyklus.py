@@ -39,17 +39,22 @@ def frist(settings):
     app.dependency_overrides.pop(get_settings, None)
 
 
-def _in_arbeit_setzen(service, source_id: str) -> None:
+def _in_arbeit_setzen(service, source_id: str, *, mit_fortschritt: bool = False) -> None:
     """Versetzt eine Quelle zurueck in den Zustand "wird verarbeitet".
 
     Ueber den Service-Client, weil ein Nutzer den Status nicht selbst setzen
     darf - genau das sichert ``test_auth_rls`` ab. Der Trigger setzt
     ``updated_at`` dabei auf jetzt; deshalb arbeiten die Tests mit einer sehr
     kurzen Frist statt mit einem von Hand gesetzten Zeitstempel.
+
+    ``mit_fortschritt`` stellt den Zustand nach einem **harten** Abbruch nach:
+    Dann stehen in der Zeile noch Phase und Zaehler, weil kein ``except``
+    mehr gelaufen ist.
     """
-    service.table("sources").update({"status": "processing", "error_code": None}).eq(
-        "id", source_id
-    ).execute()
+    felder: dict[str, object] = {"status": "processing", "error_code": None}
+    if mit_fortschritt:
+        felder |= {"phase": "lesen", "phase_fertig": 240, "phase_gesamt": 400}
+    service.table("sources").update(felder).eq("id", source_id).execute()
 
 
 def _quelle(api, konto, source_id: str) -> dict:
@@ -135,6 +140,122 @@ class TestAbgebrochenesEinlesen:
         time.sleep(1.2)
         antwort = api.get(f"/api/sources/{alice_rag_source['id']}", headers=auth(alice))
         assert antwort.json()["status"] == "ready"
+
+
+class TestHarterAbbruchMittenImEinlesen:
+    """Der Serverprozess wird waehrend des Einlesens erschlagen.
+
+    Der Anlass ist nicht hypothetisch: Seit `compose.yaml` ein `mem_limit`
+    setzt, ist genau das der vorgesehene Ausgang, wenn ein Dokument mehr
+    Speicher braucht als erlaubt -- der Kernel beendet den Prozess, der
+    Container startet neu (`restart: unless-stopped`). Dasselbe gilt fuer
+    jeden Neustart zur Unzeit: Deploy, Stromausfall, `docker compose down`.
+
+    Der Unterschied zum geordneten Fehlschlag ist, dass **kein `except`
+    laeuft**. Niemand setzt den Status, niemand raeumt den Fortschritt weg.
+    Die Zeile bleibt genau so stehen, wie der letzte Schreibvorgang sie
+    hinterlassen hat -- `processing`, mit Phase und Zaehlern.
+
+    Zugesichert wird hier beides: dass die Quelle nicht dauerhaft haengt, und
+    dass sie danach nichts aus dem abgebrochenen Lauf mit sich herumtraegt.
+    """
+
+    def test_die_quelle_haengt_nicht_dauerhaft(
+        self, api, alice, service, alice_rag_source, frist
+    ):
+        _in_arbeit_setzen(service, alice_rag_source["id"], mit_fortschritt=True)
+        frist(1)
+
+        quelle = _nach_der_frist(lambda: _quelle(api, alice, alice_rag_source["id"]))
+        assert quelle["status"] == "failed"
+        assert quelle["error_code"] == "ingestion_interrupted"
+
+    def test_der_fortschritt_des_abgebrochenen_laufs_wird_weggeraeumt(
+        self, api, alice, service, alice_rag_source, frist
+    ):
+        """Sonst traegt eine gescheiterte Quelle fuer immer einen Balken bei 60 Prozent.
+
+        Hier gefunden, nicht ausgedacht: Die Oberflaeche entschied anfangs am
+        Vorhandensein von `phase`, ob sie einen Balken zeigt -- und das
+        Aufraeumen gab es nur im geordneten Fall.
+        """
+        _in_arbeit_setzen(service, alice_rag_source["id"], mit_fortschritt=True)
+        frist(1)
+
+        quelle = _nach_der_frist(lambda: _quelle(api, alice, alice_rag_source["id"]))
+        assert quelle["phase"] is None, "Die Phase des abgebrochenen Laufs steht noch da"
+        assert quelle["phase_fertig"] is None
+        assert quelle["phase_gesamt"] is None
+
+        # Der **zweite** Abruf ist der eigentliche Test.
+        #
+        # Die Freigabe setzt die Werte auch in der schon geladenen Zeile, damit
+        # die erste Antwort stimmt. Wuerde nur das geschehen und nicht in die
+        # Datenbank geschrieben, waere die Zusicherung oben trotzdem gruen --
+        # eine Mutationsprobe hat das gezeigt. Beim naechsten Abruf steht die
+        # Quelle auf `failed`, die Freigabe greift also nicht mehr, und was
+        # dann zurueckkommt, kommt unveraendert aus der Datenbank.
+        nochmal = _quelle(api, alice, alice_rag_source["id"])
+        assert nochmal["status"] == "failed"
+        assert nochmal["phase"] is None, (
+            "Der Fortschritt wurde nur in der Antwort geleert, nicht in der Datenbank"
+        )
+        assert nochmal["phase_fertig"] is None
+        assert nochmal["phase_gesamt"] is None
+
+    def test_auch_die_liste_raeumt_den_fortschritt_weg(
+        self, api, alice, service, alice_notebook, alice_rag_source, frist
+    ):
+        """Nach einem Neustart fragt die Oberflaeche zuerst die Liste ab."""
+        _in_arbeit_setzen(service, alice_rag_source["id"], mit_fortschritt=True)
+        frist(1)
+
+        quelle = _nach_der_frist(
+            lambda: _aus_liste(api, alice, alice_notebook, alice_rag_source["id"])
+        )
+        assert quelle["status"] == "failed"
+        assert quelle["phase"] is None
+
+        nochmal = _aus_liste(api, alice, alice_notebook, alice_rag_source["id"])
+        assert nochmal["phase"] is None, (
+            "Der Fortschritt wurde nur in der Antwort geleert, nicht in der Datenbank"
+        )
+
+    def test_danach_laesst_sie_sich_erneut_verarbeiten(
+        self, api, alice, service, alice_rag_source, frist
+    ):
+        """Ohne das waere der Abbruch eine Sackgasse.
+
+        `ingestion_interrupted` muss ein *voruebergehender* Fehler sein: Beim
+        naechsten Versuch kann es gutgehen, etwa weil gerade kein zweites
+        Dokument gleichzeitig eingelesen wird.
+        """
+        _in_arbeit_setzen(service, alice_rag_source["id"], mit_fortschritt=True)
+        frist(1)
+        _nach_der_frist(lambda: _quelle(api, alice, alice_rag_source["id"]))
+
+        antwort = api.post(
+            f"/api/sources/{alice_rag_source['id']}/reingest", headers=auth(alice)
+        )
+        assert antwort.status_code == 200, antwort.text
+
+    def test_der_fortschritt_bleibt_stehen_solange_die_frist_laeuft(
+        self, api, alice, service, alice_rag_source, frist
+    ):
+        """Abgrenzung nach unten: Ein laufender Lauf behaelt seinen Balken.
+
+        Ohne diese Zusicherung waere das Wegraeumen auch dann gruen, wenn es
+        jede Quelle bei jedem Abruf leerte -- und der Balken waere nie zu
+        sehen.
+        """
+        _in_arbeit_setzen(service, alice_rag_source["id"], mit_fortschritt=True)
+        frist(3600)
+
+        quelle = _quelle(api, alice, alice_rag_source["id"])
+        assert quelle["status"] == "processing"
+        assert quelle["phase"] == "lesen"
+        assert quelle["phase_fertig"] == 240
+        assert quelle["phase_gesamt"] == 400
 
 
 class TestErneutVerarbeiten:

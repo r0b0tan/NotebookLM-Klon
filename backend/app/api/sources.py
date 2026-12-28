@@ -27,7 +27,7 @@ from app.auth import CurrentUserDep
 from app.config import Settings, get_settings
 from app.db import service_client, user_client
 from app.errors import DAUERHAFTE_FEHLER, ErrorCode, api_error, not_found
-from app.rag.ingest import IngestionError, ingest_source
+from app.rag.ingest import FORTSCHRITT_LEER, IngestionError, ingest_source
 from app.rag.llm import embedding_kennung
 
 logger = logging.getLogger(__name__)
@@ -171,11 +171,24 @@ def _abgebrochene_freigeben(settings: Settings, zeilen: list[dict]) -> list[dict
             zeile["updated_at"],
             zeile["status"],
         )
+        # Der Fortschritt muss mit weg.
+        #
+        # Beim geordneten Ende raeumt `ingest_source` ihn selbst auf. Hier
+        # gab es kein geordnetes Ende: Wird der Prozess erschlagen -- etwa vom
+        # OOM-Killer, nachdem `mem_limit` greift --, laeuft kein `except` mehr.
+        # `phase` und Zaehler stehen dann noch auf dem letzten geschriebenen
+        # Stand. Bliebe das so, traege eine gescheiterte Quelle fuer immer
+        # einen Balken bei 60 Prozent mit sich herum.
         service.table("sources").update(
-            {"status": "failed", "error_code": str(ErrorCode.INGESTION_INTERRUPTED)}
+            {
+                "status": "failed",
+                "error_code": str(ErrorCode.INGESTION_INTERRUPTED),
+                **FORTSCHRITT_LEER,
+            }
         ).eq("id", zeile["id"]).execute()
         zeile["status"] = "failed"
         zeile["error_code"] = str(ErrorCode.INGESTION_INTERRUPTED)
+        zeile.update(FORTSCHRITT_LEER)
     return zeilen
 
 

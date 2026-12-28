@@ -17,6 +17,8 @@ beim naechsten Mal wieder von Hand auf.
 **Die Spalte „Automatisch?"** sagt, ob derselbe Sachverhalt bereits
 automatisch geprueft wird. Faelle mit **nein** sind die, bei denen dieser
 Durchgang allein steht; sie sind zuerst zu machen, wenn die Zeit knapp wird.
+**teilweise** heisst: Die Mechanik ist abgesichert, aber nicht der Weg, auf
+dem sie im Betrieb ausgeloest wird — etwa ein wirklich erschlagener Prozess.
 
 ---
 
@@ -180,6 +182,8 @@ Hier geht es nicht darum, **dass** eine Meldung kommt — das pruefen die Tests
 | QA-46 | Backend kommt zurueck | Uvicorn wieder starten, erneut fragen | Es geht weiter, ohne Neuladen. | nein |
 | QA-47 | Modell nicht konfiguriert | `LLM_PROVIDER=openai` ohne `OPENAI_API_KEY` starten, Frage stellen | Meldung „spaeter erneut versuchen" — und der Nutzer wird **nicht abgemeldet**. Siehe F-11. | ja |
 | QA-48 | Jede Meldung lesen | Alle in diesem Katalog ausgeloesten Meldungen durchgehen | Deutsch, ohne Fachjargon, mit einem naechsten Schritt. Keine Codes, keine IDs. | nein |
+| QA-52 | **Absturz mitten im Einlesen** | Grosses PDF hochladen, waehrend des Balkens `kill -9` auf uvicorn, neu starten, Notizbuch neu laden — Rezept unten | Die Quelle haengt **nicht** dauerhaft auf „wird verarbeitet": Sie steht auf fehlgeschlagen, zeigt **keinen** Balkenrest und bietet „Erneut verarbeiten" an. | teilweise |
+| QA-53 | Fortschritt waehrend des Einlesens | Grosses PDF hochladen und zusehen | Der Balken laeuft vorwaerts, springt nie zurueck, erreicht 100 % erst am Ende der Phase und verschwindet rueckstandsfrei. | teilweise |
 
 ## 9. Mobil benutzbar
 
@@ -235,6 +239,51 @@ curl -s -o /dev/null -w '%{http_code}\n' \
 
 Erwartet: **404**, nicht 200 und nicht 500. Dass es 404 und nicht 403 ist, ist
 Absicht — die Existenz fremder Daten wird nicht bestaetigt.
+
+## Rezept fuer QA-52 — Absturz mitten im Einlesen
+
+Der Fall ist nicht ausgedacht: Seit `compose.yaml` ein `mem_limit` setzt, ist
+ein erschlagener Prozess der **vorgesehene** Ausgang, wenn ein Dokument mehr
+Speicher braucht als erlaubt. Dasselbe passiert bei einem Deploy zur Unzeit.
+Entscheidend ist, dass danach kein `except` mehr laeuft -- niemand setzt den
+Status, niemand raeumt den Fortschritt weg.
+
+Damit die Pruefung nicht zehn Minuten dauert, wird die Frist fuer diesen
+Durchgang verkuerzt. Sie steht sonst mit Absicht hoch, damit ein langes
+Einlesen nicht faelschlich als abgebrochen gilt.
+
+```bash
+# 1. Backend mit kurzer Frist starten (nur fuer diese Pruefung!)
+INGESTION_TIMEOUT_SECONDS=5 uvicorn app.main:app --host 127.0.0.1 --port 8000
+
+# 2. In der Oberflaeche ein grosses PDF hochladen und warten, bis der
+#    Balken sichtbar laeuft, etwa bei einem Viertel.
+
+# 3. Den Prozess erschlagen -- kein SIGTERM, der raeumt auf:
+pkill -9 -f "uvicorn app.main:app"
+
+# 4. Nachsehen, dass die Zeile wirklich haengt:
+psql "$DATENBANK" -c \
+  "select status, phase, phase_fertig from sources order by updated_at desc limit 1"
+#    erwartet: processing | lesen | <irgendeine Zahl>
+
+# 5. Backend neu starten, diesmal normal, und das Notizbuch neu laden.
+```
+
+**Erwartet nach Schritt 5:** Die Quelle steht auf „fehlgeschlagen", daneben
+der Knopf „Erneut verarbeiten" -- und **kein** Fortschrittsbalken. Ein
+stehengebliebener Balken neben einer gescheiterten Quelle ist ein Fehlschlag
+dieser Pruefung; genau das war der Zustand, bevor F-36 behoben wurde.
+
+**Warum „teilweise" automatisch:** Dass eine haengende Quelle freigegeben und
+ihr Fortschritt weggeraeumt wird, sichert
+`TestHarterAbbruchMittenImEinlesen` in
+`backend/tests/integration/test_quellen_lebenszyklus.py` ab, und dass die
+Oberflaeche keinen Balkenrest zeigt, `notizbuch-fortschritt.spec.ts`. Was
+kein Test abdeckt, ist der echte Prozesstod samt Neustart -- deshalb steht er
+hier.
+
+---
 
 ## Was dieser Katalog nicht prueft
 

@@ -1840,6 +1840,78 @@ mit `tracemalloc` aber 18,7 statt 3,8 Sekunden und würde den Lauf dominieren.
 
 ---
 
+## F-36 — Mein Test war gruen, weil ich ihm den Fehlerfall nicht gegeben habe
+
+**Status: behoben am 2026-12-28.** Gefunden durch Christophs Frage nach einem
+Akzeptanztest, nicht durch einen Testlauf.
+
+**Symptom:** Keines im Alltag. Beim geordneten Ende -- fertig oder
+fehlgeschlagen -- raeumt `ingest_source` die Fortschrittsspalten selbst weg,
+und dann stimmt alles.
+
+**Der Fall, den es trifft:** Der Serverprozess wird *waehrend* des Einlesens
+erschlagen. Seit `compose.yaml` ein `mem_limit` setzt (E-31), ist das der
+**vorgesehene** Ausgang, wenn ein Dokument zu viel Speicher braucht; dasselbe
+passiert bei einem Deploy zur Unzeit. Dann laeuft kein `except`. Die Zeile
+bleibt auf `processing` stehen, mit `phase='lesen'` und `phase_fertig=100`.
+
+Dagegen gibt es seit F-19 die Freigabe nach Frist: Beim naechsten Statusabruf
+wird so eine Quelle auf `failed` / `ingestion_interrupted` gesetzt. Nur
+raeumte sie den **Fortschritt nicht mit weg** -- und die Oberflaeche
+entschied am Vorhandensein von `phase`, ob sie einen Balken zeigt, nicht am
+Status. Ergebnis: eine gescheiterte Quelle mit einem fuer immer
+stehengebliebenen Balken bei 25 Prozent, direkt neben dem Wort
+„fehlgeschlagen".
+
+**Warum kein Test das gefunden hat -- und das ist der eigentliche Fund:**
+
+Es *gab* einen Test mit genau dem richtigen Namen:
+
+```ts
+it('zeigt nichts mehr, wenn die Quelle gescheitert ist', async () => {
+  const fixture = await aufbauen(
+    quelle({ status: 'failed', error_code: 'too_many_pages' }),
+  );
+  expect(el(fixture, 'fortschritt-q-1')).toBeNull();
+});
+```
+
+Die Hilfsfunktion `quelle()` setzt `phase: null` als Vorgabe. Der Test hat
+also eine gescheiterte Quelle geprueft, **der schon jemand aufgeraeumt
+hatte** -- und damit genau den Fall ausgelassen, fuer den er da war. Gruen
+war er, weil `phase` fehlte, nicht weil der Status stimmte. Dieselbe
+Zusicherung mit `phase: 'lesen', phase_fertig: 240` ist sofort rot.
+
+**Lehre:** Eine Hilfsfunktion, die plausible Vorgaben setzt, baut mir den
+Normalfall -- und der Normalfall ist nie der, den ich absichern will. Wenn
+ein Test „nach einem Fehlschlag" heisst, muss der Zustand, den der Fehlschlag
+*hinterlaesst*, ausdruecklich in der Zusicherung stehen, nicht aus Vorgaben
+entstehen. Verwandt mit F-08 und F-15: ein Test, der nie rot war, hat nichts
+bewiesen. Neu daran ist, wo das Loch sass -- nicht in der Zusicherung,
+sondern in den Daten, mit denen ich sie gefuettert habe.
+
+Und: Gefunden hat es niemand, der den Code gelesen hat. Gefunden hat es die
+Frage „welcher Fehlerfall fehlt noch".
+
+**Behoben an beiden Enden, weil eines nicht reicht:**
+
+* Die Freigabe setzt jetzt `FORTSCHRITT_LEER` mit
+  (`backend/app/api/sources.py`). Das ist die eigentliche Korrektur.
+* Die Oberflaeche zeigt einen Balken nur noch bei `pending` oder
+  `processing`, unabhaengig davon, was in der Zeile steht. Sie darf sich auf
+  fremdes Aufraeumen nicht verlassen -- in der Datenbank koennen Zeilen aus
+  einer aelteren Fassung liegen.
+
+**Abgesichert durch:** `TestHarterAbbruchMittenImEinlesen` in
+`backend/tests/integration/test_quellen_lebenszyklus.py` (fuenf Faelle, dabei
+die Abgrenzung nach unten: ein *laufender* Lauf behaelt seinen Balken) und
+zwei Faelle in `frontend/src/app/seiten/notizbuch-fortschritt.spec.ts`.
+Zusaetzlich einmal von Hand am laufenden System nachgestellt -- Upload,
+`kill -9` bei Seite 100 von 400, Neustart --, und als QA-52 in den Katalog
+aufgenommen, weil kein Test den echten Prozesstod abdeckt.
+
+---
+
 ## Kleinkram aus Versionsunterschieden
 
 Keine Denkfehler, aber Zeitfresser — festgehalten, damit sie es nicht zweimal

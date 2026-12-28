@@ -62,6 +62,19 @@ const PHASE_EINHEIT: Record<string, string> = {
   einbetten: 'Textstellen',
 };
 
+/**
+ * Status, in denen ueberhaupt noch gearbeitet wird.
+ *
+ * Der Status entscheidet, ob ein Balken erscheint -- nicht die Frage, ob in
+ * der Zeile noch Zahlen stehen. Nach einem harten Abbruch stehen dort naemlich
+ * welche: Wird der Serverprozess waehrend des Einlesens erschlagen, etwa vom
+ * OOM-Killer, laeuft kein `except` mehr, und `phase` samt Zaehlern bleibt so
+ * stehen, wie es zuletzt geschrieben wurde. Das Backend raeumt das beim
+ * naechsten Statusabruf mit weg (`ingestion_interrupted`), aber die
+ * Oberflaeche darf sich darauf nicht verlassen -- sonst zeigt sie neben einer
+ * gescheiterten Quelle einen Balken bei 60 Prozent.
+ */
+const IN_ARBEIT = new Set(['pending', 'processing']);
 
 /** Fehler, an denen ein zweiter Versuch nichts aendert.
  *
@@ -434,7 +447,7 @@ export class Notizbuch {
    * Backend und Frontend kurz auseinanderstehen.
    */
   protected phaseText(quelle: Source): string | null {
-    if (!quelle.phase) {
+    if (!IN_ARBEIT.has(quelle.status) || !quelle.phase) {
       return null;
     }
     return PHASE_TEXT[quelle.phase] ?? STATUS_TEXT[quelle.status] ?? null;
@@ -458,6 +471,7 @@ export class Notizbuch {
     const gesamt = quelle.phase_gesamt;
     const fertig = quelle.phase_fertig;
     if (
+      !IN_ARBEIT.has(quelle.status) ||
       !quelle.phase ||
       gesamt === null ||
       gesamt <= 0 ||

@@ -199,6 +199,74 @@ describe('Fortschrittsbalken beim Einlesen', () => {
       expect(el(fixture, 'balken-q-1')).toBeNull();
     });
 
+    it('zeigt nichts, wenn eine abgebrochene Quelle noch Fortschritt in der Zeile hat', async () => {
+      // Der Fall nach einem harten Abbruch: Wird der Serverprozess waehrend
+      // des Einlesens erschlagen -- etwa vom OOM-Killer --, laeuft kein
+      // `except` mehr. Die Zeile bleibt mit `phase` und Zaehlern stehen, bis
+      // sie beim naechsten Abruf als `ingestion_interrupted` befreit wird.
+      //
+      // Die Oberflaeche darf sich auf das Aufraeumen nicht verlassen: Sie
+      // zeigt einen Balken nur, solange wirklich verarbeitet wird.
+      const fixture = await aufbauen(
+        quelle({
+          status: 'failed',
+          error_code: 'ingestion_interrupted',
+          phase: 'lesen',
+          phase_fertig: 240,
+          phase_gesamt: 400,
+        }),
+      );
+      expect(el(fixture, 'fortschritt-q-1')).toBeNull();
+      expect(el(fixture, 'balken-q-1')).toBeNull();
+    });
+
+    it('zeigt nichts, wenn eine fertige Quelle noch Fortschritt in der Zeile hat', async () => {
+      const fixture = await aufbauen(
+        quelle({
+          status: 'ready',
+          page_count: 400,
+          phase: 'speichern',
+          phase_fertig: 0,
+          phase_gesamt: null,
+        }),
+      );
+      expect(el(fixture, 'fortschritt-q-1')).toBeNull();
+    });
+
+    it('liefert auch unmittelbar keine Zahlen fuer eine beendete Quelle', async () => {
+      // Direkt an der Methode, nicht ueber das DOM.
+      //
+      // Im Template blendet bereits `phaseText` alles aus, sobald die Quelle
+      // beendet ist -- die zweite Pruefung in `fortschritt` ist damit ueber
+      // das DOM nicht beobachtbar. Eine Mutationsprobe hat das gezeigt: Sie
+      // zu entfernen liess alle Tests gruen. Die Pruefung bleibt trotzdem
+      // stehen, denn sie haengt nicht davon ab, dass jemand die beiden
+      // Methoden im Template in dieser Reihenfolge aufruft. Damit sie etwas
+      // zusichert, wird sie hier einzeln angefasst.
+      const fixture = await aufbauen(
+        quelle({
+          status: 'failed',
+          error_code: 'ingestion_interrupted',
+          phase: 'lesen',
+          phase_fertig: 240,
+          phase_gesamt: 400,
+        }),
+      );
+      const komponente = fixture.componentInstance as unknown as {
+        fortschritt(q: Source): unknown;
+        phaseText(q: Source): unknown;
+      };
+      const beendet = quelle({
+        status: 'failed',
+        error_code: 'ingestion_interrupted',
+        phase: 'lesen',
+        phase_fertig: 240,
+        phase_gesamt: 400,
+      });
+      expect(komponente.phaseText(beendet)).toBeNull();
+      expect(komponente.fortschritt(beendet)).toBeNull();
+    });
+
     it('zeigt nichts, solange die Quelle nur wartet', async () => {
       const fixture = await aufbauen(quelle({ status: 'pending' }));
       expect(el(fixture, 'fortschritt-q-1')).toBeNull();
