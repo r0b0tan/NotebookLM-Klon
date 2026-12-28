@@ -4,15 +4,17 @@ Kleiner NotebookLM-Nachbau: PDFs in Notebooks hochladen, Fragen dazu stellen,
 Antworten mit belegbaren Zitaten erhalten und vom Zitat an die Fundstelle im
 PDF springen.
 
-> **Stand (2026-12-27):** Die Anwendung ist bedienbar. Anmelden, Notizbuch
+> **Stand (2026-12-28):** Die Anwendung ist bedienbar. Anmelden, Notizbuch
 > anlegen, PDF hochladen, fragen, aufs Zitat klicken, nachhaken, neu laden --
-> der Verlauf ist danach noch da. Dazu Authentifizierung, Row Level Security,
-> Fragenkontingent und Fehlerbehandlung. CI prueft Linting, Unit-Tests, Build,
-> das Image samt Rauchtest und die Browsertests gegen eine Supabase-Instanz,
-> die im Lauf entsteht. Das Deployment ist als Image, Compose-Aufbau und
+> der Verlauf ist danach noch da, und eine Folgefrage ohne eigenes Subjekt
+> findet ihren Gegenstand ueber eine zweite Suche mit Gespraechskontext
+> (E-21). Dazu Authentifizierung, Row Level Security, Fragenkontingent und
+> Fehlerbehandlung. CI prueft Linting, Unit-Tests, Build, das Image samt
+> Rauchtest und die Browsertests gegen eine Supabase-Instanz, die im Lauf
+> entsteht. Das Deployment ist als Image, Compose-Aufbau und
 > nginx-Server-Block vorbereitet und lokal gegen einen echten nginx geprueft,
-> aber noch nirgends in Betrieb. Offen: der Betrieb selbst und die
-> Umformulierung von Folgefragen fuer die Suche (E-21).
+> aber noch nirgends in Betrieb. Offen: der Betrieb selbst. Im Produkt fehlen
+> ausserdem das Loeschen einer Quelle und ein Passwort-Reset.
 
 ## Architektur
 
@@ -35,7 +37,11 @@ Backend, weil sie CPU-gebunden ist.
 2. Das Fragenkontingent wird geprueft -- **vor** dem Einbetten, denn auch das
    Embedding ist ein bezahlter Aufruf (E-22).
 3. Die Frage wird eingebettet; die Vektorsuche laeuft als
-   `security invoker`-Funktion, also wieder unter RLS.
+   `security invoker`-Funktion, also wieder unter RLS. Gibt es schon einen
+   Gespraechsverlauf, wird zusaetzlich die letzte Runde samt Frage eingebettet
+   und ein zweites Mal gesucht; die beiden Trefferlisten fuehrt Reciprocal
+   Rank Fusion zusammen (E-21). Ohne Verlauf bleibt es bei einer Einbettung
+   und einer Suche.
 4. Liegt kein Treffer ueber der Mindestaehnlichkeit, wird **kein Modell
    aufgerufen**. Die Anwendung sagt, dass sie nichts gefunden hat.
 5. Das Modell bekommt die Textstellen **nur durchnummeriert**: `[1]` bis `[k]`,
