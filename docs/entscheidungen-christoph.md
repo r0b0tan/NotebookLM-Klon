@@ -847,7 +847,58 @@ Pruefkonten darauf -- siehe E-12.
    einzige `.spec.ts` unter `frontend/src`, obwohl die Teststrategie in
    `discovery.md` Abschnitt 11 Vitest dafuer vorsieht.
 
+**Erledigt:** Punkt 1 in AP 13b (Job `image`), Punkt 3 in AP 13a (27 Faelle in
+`frontend/src/app/core/`), Punkt 2 in AP 13c — dazu `auth.ts`, das als einziges
+Stueck des Kerns noch ohne Tests war. Wie die Trennung der beiden Testlaeufer
+dafuer aussieht, steht in E-29.
+
 **Im Video in einem Satz:** _(von mir)_
+
+---
+
+## E-29 — Testmechanik laeuft im Unit-Lauf mit, getrennt durch die Dateiendung
+
+**Status:** offen · *Vorschlag umgesetzt am 2026-12-28, Bestaetigung steht aus*
+
+**Lage:** `modellanbieterPruefen` ist die Sperre, die verhindert, dass ein
+Browserlauf gegen eine fremde Instanz das kostenpflichtige Modell befragt. Sie
+lag im `globalSetup` von Playwright und war dort nicht pruefbar: Das laeuft nur
+als Teil eines Browserlaufs, und der braucht eine Supabase-Instanz. Belegt wurde
+sie jedes Mal von Hand, gegen einen Container oder einen toten Port — also genau
+so oft, wie jemand daran dachte. Dreimal hatte sie ein Loch, eines davon entstand
+beim Stopfen des vorigen (F-24).
+
+**Entscheidung:** Die Funktion zieht nach `frontend/e2e/modellanbieter.ts` und
+bekommt dreizehn Faelle daneben. Welcher Laeufer eine Datei nimmt, entscheidet
+die Endung: `.spec.ts` gehoert Playwright (`testMatch`), `.test.ts` dem
+Unit-Lauf (`include: ['**/*.spec.ts', '../e2e/**/*.test.ts']`).
+
+**Was dagegen sprach, und warum es trotzdem so ist:**
+
+- *Ein zweiter Testlaeufer mit eigener Vitest-Konfiguration* waere die saubere
+  Trennung gewesen — Node-Code zum Node-Laeufer. Das haette eine zweite
+  Konfiguration gekostet, ein zweites npm-Skript, einen zweiten CI-Schritt und
+  einen zweiten Waechter davor. Gemessen: Der vorhandene Lauf findet die Datei
+  mit einer Zeile.
+- *Die Funktion nach `src/` verschieben* haette den Import ohne `../` erlaubt,
+  aber Harnischcode in das Anwendungsverzeichnis gelegt. Was im Bundle landen
+  kann, gehoert nach `src`; was nur im Testlauf lebt, nicht.
+- *Beide Laeufer auf `.spec.ts`* geht nicht. Playwrights Voreinstellung
+  (`**/*.@(spec|test).?(c|m)[jt]s?(x)`) greift auch nach `.test.ts`, also muss
+  eine der beiden Seiten ausdruecklich eingeschraenkt werden. Eingeschraenkt
+  wurde Playwright, weil seine Voreinstellung die breitere ist.
+
+**Der Preis, und was dagegen steht:** `include` zeigt mit `../e2e` aus dem
+Quellverzeichnis heraus; die Option ist als „relativ zum source root"
+dokumentiert, das ist also nicht ihr vorgesehener Gebrauch. Faellt die
+Faehigkeit weg — andere Angular-Version, geaenderte Voreinstellung —,
+verschwinden die dreizehn Faelle lautlos. **Gemessen:** mit auf `src`
+beschraenktem `include` laufen 41 statt 54 Tests, `ng test` meldet Exit-Code 0,
+und der vorhandene Waechter sagt „41 Tests ausgefuehrt." Er zaehlt, er weiss
+nicht, was fehlen koennte. Die CI sieht deshalb ausdruecklich nach, ob die Datei
+im Bericht steht; die Gegenprobe mit entferntem `include` laesst diesen Schritt
+fehlschlagen. Dieselbe Familie wie F-20, F-28 und F-29 — ein Lauf, der weniger
+prueft als gedacht, sieht aus wie ein Lauf, der alles geprueft hat.
 
 ---
 

@@ -17,6 +17,15 @@ dort nicht hingehoert.
   noch Supabase noch eine `.env`. **Ein Lauf, in dem alles uebersprungen wird,
   meldet Exit-Code 0** -- dieselbe Falle wie bei pytest, siehe F-28. Die CI
   prueft deshalb zusaetzlich den JUnit-Bericht.
+- **Die Endung entscheidet, welcher Laeufer eine Datei nimmt.** `.spec.ts`
+  gehoert Playwright, `.test.ts` dem Unit-Lauf -- festgelegt durch `testMatch`
+  in `playwright.config.ts` und `include` im Test-Target von `angular.json`.
+  Deshalb laeuft `frontend/e2e/modellanbieter.test.ts` unter `ng test` mit,
+  obwohl es ausserhalb von `src/` liegt: `include` zeigt mit
+  `../e2e/**/*.test.ts` aus dem Quellverzeichnis heraus. Geht diese Zeile
+  verloren, verschwinden die 13 Faelle der Anbietersperre lautlos und der Lauf
+  bleibt gruen -- gemessen: 41 statt 54 Tests, Exit-Code 0. Die CI sieht
+  deshalb ausdruecklich nach, ob die Datei im Bericht steht.
 - Browser-Tests laufen auch in der CI (Job `browser`): Dort entsteht eine
   eigene Supabase-Instanz, die `.env` wird aus `supabase status` geschrieben
   und die Pruefkonten-Passwoerter erzeugt der Lauf selbst -- es braucht kein
