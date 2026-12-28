@@ -139,16 +139,37 @@ def echtes_handbuch(api, alice, alice_notebook, echte_einstellungen) -> str:
     return alice_notebook
 
 
-# Die Vergleichszahlen des Doppels, aus `docs/messungen/e21-folgefragen.md`,
-# Abschnitt b), Lauf vom 2026-12-28. Sie stehen hier als Literal, damit der
-# Bericht die Gegenueberstellung selbst enthaelt und nicht erst im Kopf des
-# Lesers entsteht. **Wer die Messung mit dem Doppel wiederholt und andere Zahlen
-# bekommt, muss diese Zeilen nachziehen** -- der Lauf hier kann das nicht
-# bemerken, weil er das Doppel gar nicht aufruft.
-DOPPEL_R2 = {
-    ("H0", "S0"): 9, ("H0", "S1"): 7, ("H0", "S2a"): 8, ("H0", "S2b"): 8, ("H0", "S3"): 10,
-    ("H1", "S0"): 9, ("H1", "S1"): 9, ("H1", "S2a"): 11, ("H1", "S2b"): 9, ("H1", "S3"): 10,
-}
+DOPPEL_BERICHT = BERICHT.parent / "e21-folgefragen.md"
+
+
+def _doppel_r2_lesen() -> dict[tuple[str, str], int]:
+    """Liest die Vergleichszahlen aus dem eingecheckten Doppel-Bericht.
+
+    Erst standen sie hier als Literal. Das war falsch, und zwar auf eine Art,
+    die genau zum Thema gehoert: **Die Zahlen des Doppels sind nicht
+    reproduzierbar.** Zwei Laeufe desselben Codes gegen dieselbe Fixture
+    ergaben in acht Zellen Unterschiede von einem Fall. Ein Literal haette
+    schweigend veraltet und eine Abweichung gemeldet, die keine ist.
+
+    Der Grund steht in F-32: Bei einer Bag-of-Words-Einbettung haben viele
+    Chunks die Aehnlichkeit **exakt** 0,0 -- bei der Pronomenfrage 13 von 16 --,
+    und ``match_chunks`` sortiert ohne zweites Ordnungskriterium. Welche dieser
+    gleichwertigen Zeilen in die Trefferliste geraet, entscheidet dann die
+    physische Zeilenreihenfolge der Datenbank.
+
+    Gelesen statt festgeschrieben heisst: Die Gegenueberstellung zeigt immer
+    den Stand, der im Repository liegt, und kann nicht leise auseinanderlaufen.
+    """
+    import re
+
+    if not DOPPEL_BERICHT.exists():
+        return {}
+    muster = re.compile(r"^\|\s*(H[01])\s*\|\s*(S[0-9a-b]+)\s*\|\s*(\d+)/12\s*\|")
+    gefunden: dict[tuple[str, str], int] = {}
+    for zeile in DOPPEL_BERICHT.read_text(encoding="utf-8").splitlines():
+        if (treffer := muster.match(zeile)) is not None:
+            gefunden[(treffer.group(1), treffer.group(2))] = int(treffer.group(3))
+    return gefunden
 
 
 def _vorbedingung_pruefen(alice, einstellungen, notebook_id, sagen=lambda _t: None):
@@ -263,9 +284,15 @@ def test_r2_mit_echtem_embedding(api, alice, echte_einstellungen, echtes_handbuc
     echt = messen(echte_einstellungen.retrieval_min_similarity)
 
     _sagen("\n## R2: erwartete Seite auf Rang 1\n")
+    doppel = _doppel_r2_lesen()
     _sagen(
-        "Zwoelf Faelle je Feld. Links das echte Modell, rechts zum Vergleich "
-        "das lexikalische Doppel aus `e21-folgefragen.md`.\n"
+        "Zwoelf Faelle je Feld. Links das echte Modell, in Klammern das "
+        "lexikalische Doppel -- **gelesen** aus `e21-folgefragen.md`, nicht "
+        "festgeschrieben. Dessen Zahlen schwanken zwischen Laeufen um bis zu "
+        "einen Fall je Zelle, weil bei Bag-of-Words viele Chunks exakt "
+        "gleich aehnlich sind und `match_chunks` ohne zweites "
+        "Ordnungskriterium sortiert (F-32). Die Klammerwerte sind deshalb "
+        "eine Groessenordnung, kein Messwert.\n"
     )
     _sagen("| Historie | " + " | ".join(STRATEGIEN) + " |")
     _sagen("|---" * (len(STRATEGIEN) + 1) + "|")
@@ -279,11 +306,16 @@ def test_r2_mit_echtem_embedding(api, alice, echte_einstellungen, echtes_handbuc
                 for fall in FAELLE
                 if rang[(fall.schluessel, historie, strategie)].r2_seite_auf_rang_1
             )
-            doppel = DOPPEL_R2[(historie, strategie)]
-            felder.append(f"{echt_zahl} *({doppel})*")
-            if echt_zahl != doppel:
+            vergleich = doppel.get((historie, strategie))
+            if vergleich is None:
+                felder.append(f"{echt_zahl} *(?)*")
+                continue
+            felder.append(f"{echt_zahl} *({vergleich})*")
+            # Nur Unterschiede ab zwei Faellen gelten als Abweichung: einer
+            # liegt innerhalb der gemessenen Schwankung des Doppels.
+            if abs(echt_zahl - vergleich) >= 2:
                 abweichungen.append(
-                    f"{historie}/{strategie}: echt {echt_zahl}, Doppel {doppel}"
+                    f"{historie}/{strategie}: echt {echt_zahl}, Doppel {vergleich}"
                 )
         _sagen(f"| {historie} | " + " | ".join(felder) + " |")
 
@@ -355,10 +387,11 @@ def test_r2_mit_echtem_embedding(api, alice, echte_einstellungen, echtes_handbuc
 
     _sagen(f"\nBezahlte Einbettungen in diesem Lauf: {einbetter.aufrufe}.\n")
     if abweichungen:
-        _sagen("\n**Abweichungen gegenueber dem Doppel:** "
-               + "; ".join(abweichungen) + "\n")
+        _sagen("\n**Abweichungen von mindestens zwei Faellen gegenueber dem "
+               "Doppel:** " + "; ".join(abweichungen) + "\n")
     else:
-        _sagen("\nKeine Abweichung gegenueber dem Doppel.\n")
+        _sagen("\nKeine Abweichung von mehr als einem Fall gegenueber dem "
+               "Doppel.\n")
 
     # Keine Zusicherung ueber die Zahlen - das hier ist eine Messung. Geprueft
     # wird nur, dass ueberhaupt gemessen wurde.

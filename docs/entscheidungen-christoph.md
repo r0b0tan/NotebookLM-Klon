@@ -609,6 +609,10 @@ Schwelle (so handelt die Anwendung).
 | H0 (beide Rollen, heute) | 9/12 | **7/12** | 8/12 | 8/12 | **10/12** |
 | H1 (nur Nutzerfragen) | 9/12 | 9/12 | **11/12** | 9/12 | 10/12 |
 
+> Auch diese Zahlen sind weniger fest, als sie aussehen: Sie stammen aus einem
+> Lauf, und spätere Läufe desselben Codes wichen um bis zu einen Fall je Zelle
+> ab. Grund und Spanne stehen in **F-32**.
+
 **Die bedingungslose Anreicherung ist unterm Strich schlechter als nichts zu
 tun.** Sie repariert genau die zwei Fälle, für die sie gedacht ist — implizite
 Folgefrage und Pronomen — und bricht dabei vier, die heute funktionieren:
@@ -618,6 +622,13 @@ aus der Liste oben ist damit erledigt.
 
 **Empfehlung: die bedingte Anreicherung (S3).** Nur anreichern, wenn der
 Wortlaut der Frage nichts über der Mindestähnlichkeit findet.
+
+> **Diese Empfehlung ist zurückgezogen.** Die Nachmessung mit dem echten
+> Embedding-Modell (weiter unten, „Mit `text-embedding-3-small` nachgemessen")
+> hat ihr die Grundlage entzogen: Die Bedingung von S3 trifft im Betrieb nie zu.
+> Was in diesem Abschnitt steht, bleibt als Protokoll stehen — es zeigt, wie
+> weit eine Messung unter dem lexikalischen Doppel tragen kann, nämlich nicht
+> bis zu einer Empfehlung.
 
 * 10 von 12 gegen 9 von 12 heute. Wichtiger als die eine Zahl ist das
   Verhältnis von Gewinn zu Schaden: S3 repariert zwei Fälle (implizite
@@ -653,15 +664,22 @@ Vorteil, von nicht vergleichbaren Ähnlichkeiten unabhängig zu sein, wiegt den
 Nachteil nicht auf: RRF wirft weg, *wie gut* ein Treffer war. Als Versuch
 abgeschlossen, nicht weiterverfolgt.
 
+> **Auch das war falsch.** Mit echten Vektoren ist RRF die beste und als einzige
+> gegen beide Historienvarianten stabile Strategie. Der Satz oben steht
+> stellvertretend dafür, wie gründlich das Doppel in die Irre geführt hat: Der
+> „erhoffte Vorteil" ist genau der, der sich dann eingestellt hat.
+
 **Möglichkeit 2 bleibt bewusst unbewertet.** Nicht aus Bequemlichkeit: Die von
 Hand umformulierte Idealfrage („Was kostet der Austausch des Druckventils?")
 landet mit dem Doppel **unter** der Schwelle, weil sie kurz ist. Das Doppel kann
 einen Vorteil der Umformulierung also gar nicht zeigen, nur ihren
-Längennachteil. Ein Urteil darüber wäre erst möglich, wenn echte Embeddings
-messbar sind — und dafür müsste ein Test die kostenpflichtige API rufen, was
-`AGENTS.md` ausschließt. Gegen Möglichkeit 2 spricht unabhängig davon der Preis:
-ein Chataufruf je Folgefrage gegen einen Fehler, den S3 ohne Modellaufruf
-weitgehend abstellt.
+Längennachteil. Gegen Möglichkeit 2 spricht unabhängig davon der Preis: ein
+Chataufruf je Folgefrage, dauerhaft.
+
+Der Halbsatz, echte Embeddings seien nicht messbar, weil `AGENTS.md` den Aufruf
+einer kostenpflichtigen API ausschließt, war übrigens voreilig. Die Regel
+verbietet, dass ein *automatisierter* Lauf bezahlt — nicht, dass man eine
+Messung von Hand anstößt. Genau das tut jetzt der Marker `kostet`.
 
 **Was die Messung nicht sagen kann.** Die Kennzahl „falsch belegte Aussage"
 steht in jeder Zeile auf null — und das heißt hier *nicht* „tritt nicht auf".
@@ -676,7 +694,89 @@ Tatsachenbehauptung aus einer früheren Antwort auch dann im Prompt steht, wenn
 die zugrunde liegende Quelle inzwischen neu eingelesen wurde und die Angabe dort
 nicht mehr vorkommt. Festgehalten als **F-31**, mit dem Vorschlag, den Verlauf
 nur noch aus den Wortmeldungen des Nutzers zu bauen. Die Messung hat diese
-Variante als H1 mitgeführt; sie kostet in der Trefferqualität nichts.
+Variante als H1 mitgeführt; mit echten Vektoren ist sie der Trefferqualität
+sogar deutlich zuträglich (siehe unten).
+
+### Mit `text-embedding-3-small` nachgemessen, am 2026-12-28
+
+Christophs Einwand gegen die Empfehlung oben: Zwölf Fälle unter einem
+Bag-of-Words-Doppel tragen keine Aussage über das Retrieval des Produkts. Also
+dieselben zwölf Dialoge noch einmal, durch denselben Code, nur mit echten
+Vektoren im Index — `backend/tests/integration/test_eval_e21_echt.py`, Marker
+`kostet`, abgewählt und nur von Hand aufzurufen. Gemessen hat der Lauf 49
+bezahlte Einbettungen, also Bruchteile eines Cents. Geantwortet hat weiterhin
+das Doppel: gemessen ist das Retrieval, nicht die Antwort.
+
+Erwartete Seite auf Rang 1, zwölf Fälle. In Klammern der Wert des Doppels:
+
+| Historie | S0 heute | S1 anreichern | S2a vereinigen | S2b RRF | S3 bedingt |
+|---|---|---|---|---|---|
+| H0 (beide Rollen) | 7 (8) | 7 (7) | 9 (8) | **11** (8) | 7 (10) |
+| H1 (nur Nutzerfragen) | 7 (8) | 10 (9) | **11** (10) | **11** (9) | 7 (10) |
+
+Die Klammerwerte schwanken um bis zu einen Fall je Zelle, die linken nicht: Drei
+Läufe mit echten Vektoren ergaben dieselben Zahlen, drei mit dem Doppel wichen
+von zwei früheren ab. Warum, steht in **F-32** — bei der Pronomenfrage haben 13
+von 16 Chunks die Ähnlichkeit *exakt* null, und `match_chunks` sortiert ohne
+zweites Ordnungskriterium. Ernst zu nehmen sind deshalb nur Unterschiede ab zwei
+Fällen; genau die liegen bei S2b und S3 vor.
+
+**Vier Felder weichen um mindestens zwei Fälle ab, und es sind genau die
+beiden Strategien, um die es ging.** Das Doppel hat nicht ungenau gemessen,
+sondern in die falsche Richtung. Drei Schlüsse von oben sind damit hinfällig:
+
+1. **S3 hat im Betrieb keine Wirkung.** Seine Bedingung lautet „die Rohsuche
+   findet nichts über der Mindestähnlichkeit" — und die trifft mit echten
+   Vektoren nie zu. Gemessen, Fall für Fall:
+
+   | | niedrigste Top-1-Ähnlichkeit der blanken Frage | Schwelle | S3 weicht aus |
+   |---|---|---|---|
+   | zwölf Fälle | **0,3408** | 0,25 | **0 von 12** |
+
+   Der schlechteste Fall liegt noch um ein Drittel über der Schwelle, der beste
+   bei 0,7846. S3 ist damit nicht „die vorsichtige Variante", sondern **exakt
+   S0** — die Spalten sind Fall für Fall identisch. Unter dem Doppel sah das
+   anders aus, weil dort acht von zwölf Rohsuchen unter der Schwelle blieben.
+   Die Empfehlung beruhte also auf einer Eigenschaft des Messwerkzeugs, nicht
+   auf einer des Produkts.
+
+2. **Die bedingungslose Anreicherung ist nicht schlechter als nichts zu tun.**
+   Unter H0 gleichauf (7 zu 7), unter H1 klar besser (10 zu 7). Der gemessene
+   Schaden von vier gebrochenen Fällen war ein Artefakt des Doppels.
+
+3. **RRF ist die beste Strategie, nicht die nutzlose.** 11 von 12 unter *beiden*
+   Historienvarianten — als einzige. Genau das, wofür es gedacht war: Es
+   vergleicht Ränge statt Ähnlichkeiten und ist deshalb unempfindlich dagegen,
+   dass zwei verschiedene Suchanfragen verschieden hohe Werte liefern.
+
+**Ein vierter Befund stützt F-31 von einer ganz anderen Seite.** H1 — Verlauf nur
+aus Nutzerfragen — ist mit echten Vektoren nicht neutral, sondern besser: S1
++3 Fälle, S2a +2, S2b ±0, und keine Strategie wird schlechter. Die Maßnahme aus
+F-31, die dort mit der Konsistenz begründet ist, zahlt sich hier ein zweites Mal
+aus. Die Begründungen bleiben getrennt, wie Christoph es verlangt hat — aber sie
+zeigen in dieselbe Richtung.
+
+**Neue Empfehlung: S2b, die Zusammenführung über RRF.** Zwei Suchen, die blanke
+Frage und die um den Verlauf angereicherte, zusammengeführt über
+`1/(60+Rang)`, gekürzt auf dasselbe `retrieval_top_k`.
+
+* 11 von 12 gegen 7 von 12 heute, und zwar **unabhängig davon, wie E-21 und
+  F-31 über die Historie entscheiden.** Das ist der Hauptgrund: Die Entscheidung
+  über H steht noch aus, und S2b ist die einzige Strategie, die sie nicht
+  vorwegnehmen muss.
+* S2a ist unter H1 gleichauf (11), fällt unter H0 aber auf 9 zurück. Wer S2a
+  nimmt, entscheidet damit zugleich über die Historie — zwei Fragen in einer.
+* Kosten: ein zweites Embedding je Frage mit Verlauf, rund 20 Token. Kein
+  Chataufruf. Das ist teurer als S3, dessen Bedingung aber nie greift — der
+  scheinbar billigere Weg kauft schlicht nichts.
+* Gegen S0 bleiben: F05 (Bezug drei Runden zurück, angereichert wird eine).
+
+**Und was diese Zahlen wiederum nicht tragen.** Es bleiben zwölf Fälle, eine
+Fixture, ein Embedding-Modell, und geantwortet hat das Doppel. Die Umkehrung
+oben ist selbst die beste Mahnung: Eine Empfehlung aus dieser Messung ist eine
+begründete Wahl, keine erwiesene. Was sie **ausschließt**, ist belastbarer als
+das, was sie empfiehlt — dass S3 nichts bewirkt, hängt an einer einzigen Zahl
+(0,3408 gegen 0,25) und nicht an einer Rangfolge.
 
 **Noch nicht umgesetzt.** Dieses Arbeitspaket hat nur gemessen; `chat.py`,
 `answer.py` und `retrieval.py` sind unverändert, die beiden `xfail`-Marken in

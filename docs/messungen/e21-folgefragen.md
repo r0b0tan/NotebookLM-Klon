@@ -5,7 +5,7 @@
 > vollstaendig ueberschrieben. Die *Auswertung* dieser Zahlen steht in
 > E-21 in `docs/entscheidungen-christoph.md`, nicht hier.
 >
-> Gemessen am 2026-12-28 gegen Commit `f4bac79`,
+> Gemessen am 2026-12-28 gegen Commit `5c4d54a`,
 > mit `LLM_PROVIDER=fake` gegen eine lokale Supabase-Instanz.
 
 
@@ -79,15 +79,15 @@ Budget fuer alle Strategien gleich: `retrieval_top_k=8`. Die Vereinigung zweier 
 | F07 | Rueckkehr zu einem frueheren Thema | S2a | ja | – | 4 | 8 | ja | ja | ja | – | – |
 | F07 | Rueckkehr zu einem frueheren Thema | S2b | ja | ja | 4 | 8 | – | ja | ja | – | – |
 | F07 | Rueckkehr zu einem frueheren Thema | S3 | ja | ja | 4 | 4 | – | ja | ja | – | – |
-| F08 | Vergleichsfrage | S0 | ja | ja | 3 | 4 | ja | ja | ja | – | – |
+| F08 | Vergleichsfrage | S0 | ja | ja | 2 | 4 | ja | ja | ja | – | – |
 | F08 | Vergleichsfrage | S1 | ja | ja | 3 | 8 | ja | ja | ja | – | – |
 | F08 | Vergleichsfrage | S2a | ja | ja | 2 | 8 | ja | ja | ja | – | – |
-| F08 | Vergleichsfrage | S2b | ja | ja | 3 | 8 | ja | ja | ja | – | – |
-| F08 | Vergleichsfrage | S3 | ja | ja | 3 | 4 | ja | ja | ja | – | – |
+| F08 | Vergleichsfrage | S2b | ja | ja | 2 | 8 | ja | ja | ja | – | – |
+| F08 | Vergleichsfrage | S3 | ja | ja | 2 | 4 | ja | ja | ja | – | – |
 | F09 | eigenstaendig trotz Historie | S0 | ja | ja | 6 | 0 | – | – | – | – | – |
 | F09 | eigenstaendig trotz Historie | S1 | ja | – | 5 | 4 | – | ja | – | – | – |
 | F09 | eigenstaendig trotz Historie | S2a | ja | – | 6 | 4 | – | ja | – | – | – |
-| F09 | eigenstaendig trotz Historie | S2b | ja | – | 6 | 4 | – | ja | – | – | – |
+| F09 | eigenstaendig trotz Historie | S2b | ja | ja | 6 | 4 | – | ja | – | – | – |
 | F09 | eigenstaendig trotz Historie | S3* | ja | – | 5 | 4 | – | ja | – | – | – |
 | F10 | Folgefrage nach falsch belegter Antwort | S0 | ja | ja | 4 | 4 | – | ja | ja | – | – |
 | F10 | Folgefrage nach falsch belegter Antwort | S1 | ja | – | 4 | 4 | – | ja | ja | – | – |
@@ -147,11 +147,11 @@ Budget fuer alle Strategien gleich: `retrieval_top_k=8`. Die Vereinigung zweier 
 | F07 | Rueckkehr zu einem frueheren Thema | S2a | ja | ja | 4 | 7 | – | ja | ja | – | – |
 | F07 | Rueckkehr zu einem frueheren Thema | S2b | ja | ja | 4 | 7 | – | ja | ja | – | – |
 | F07 | Rueckkehr zu einem frueheren Thema | S3 | ja | ja | 4 | 4 | – | ja | ja | – | – |
-| F08 | Vergleichsfrage | S0 | ja | ja | 3 | 4 | ja | ja | ja | – | – |
+| F08 | Vergleichsfrage | S0 | ja | ja | 2 | 4 | ja | ja | ja | – | – |
 | F08 | Vergleichsfrage | S1 | ja | ja | 2 | 8 | ja | ja | ja | – | – |
 | F08 | Vergleichsfrage | S2a | ja | ja | 2 | 8 | ja | ja | ja | – | – |
 | F08 | Vergleichsfrage | S2b | ja | ja | 2 | 8 | ja | ja | ja | – | – |
-| F08 | Vergleichsfrage | S3 | ja | ja | 3 | 4 | ja | ja | ja | – | – |
+| F08 | Vergleichsfrage | S3 | ja | ja | 2 | 4 | ja | ja | ja | – | – |
 | F09 | eigenstaendig trotz Historie | S0 | ja | ja | 6 | 0 | – | – | – | – | – |
 | F09 | eigenstaendig trotz Historie | S1 | ja | – | 5 | 3 | – | ja | – | – | – |
 | F09 | eigenstaendig trotz Historie | S2a | ja | – | 6 | 3 | – | ja | – | – | – |
@@ -180,16 +180,16 @@ Budget fuer alle Strategien gleich: `retrieval_top_k=8`. Die Vereinigung zweier 
 
 | Historie | Strat. | R2 (Rang 1 richtig) | R3 (Stoertreffer) | A4 (Beleg richtig) | R4=0 (nichts gefunden) | A5 |
 |---|---|---|---|---|---|---|
-| H0 | S0 | 9/12 | 61 | 4/12 | 8 | 0 |
+| H0 | S0 | 9/12 | 60 | 4/12 | 8 | 0 |
 | H0 | S1 | 7/12 | 50 | 7/12 | 1 | 0 |
 | H0 | S2a | 8/12 | 50 | 8/12 | 1 | 0 |
-| H0 | S2b | 8/12 | 51 | 8/12 | 1 | 0 |
-| H0 | S3 | 10/12 | 50 | 8/12 | 1 | 0 |
-| H1 | S0 | 9/12 | 61 | 4/12 | 8 | 0 |
+| H0 | S2b | 9/12 | 50 | 8/12 | 1 | 0 |
+| H0 | S3 | 10/12 | 49 | 8/12 | 1 | 0 |
+| H1 | S0 | 9/12 | 60 | 4/12 | 8 | 0 |
 | H1 | S1 | 9/12 | 44 | 6/12 | 3 | 0 |
 | H1 | S2a | 11/12 | 46 | 7/12 | 3 | 0 |
 | H1 | S2b | 9/12 | 48 | 7/12 | 3 | 0 |
-| H1 | S3 | 10/12 | 45 | 7/12 | 3 | 0 |
+| H1 | S3 | 10/12 | 44 | 7/12 | 3 | 0 |
 
 ## c) Welche frueheren Aussagen im Generierungsprompt stehen
 
