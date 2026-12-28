@@ -80,7 +80,7 @@ cd frontend && npm install && npx playwright install chromium && cd ..
 
 # Lokale Supabase-Instanz (benoetigt Docker)
 npx supabase start
-npx supabase db reset          # Migrationen einspielen
+npx supabase db reset          # Ausgangszustand; start migriert schon selbst
 npx supabase status -o json    # Werte fuer die .env ablesen
 ```
 

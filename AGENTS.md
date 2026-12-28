@@ -150,6 +150,15 @@ Ergebnisse.
   naechste Push ihn wieder an, mit einer Historie, die im Hauptzweig laengst als
   ein Commit liegt. Kaputt geht dabei nichts; es ist nur hinterher niemandem
   mehr anzusehen, welche Fassung gilt.
+- **Und ebenso: ob der zugehoerige Pull Request noch offen ist.** Ein Branch
+  kann einen Merge ueberleben; `ls-remote` meldet ihn dann vorhanden, und der
+  Push geht auf einen Zweig, an dem kein Pull Request mehr haengt -- die Arbeit
+  landet nirgends, und die Push-Ausgabe sieht dabei genau richtig aus.
+  `gh pr list --head <branch> --state all --json number,state`, und dann `state`
+  lesen. **Nicht** `--state open` mit einer Pruefung auf leere Ausgabe: Leer
+  heisst dort auch „Branchname falsch geschrieben" (F-29). `--force-with-lease`
+  faengt den Fall nicht -- ein Squash-Merge schreibt nach `master` und laesst
+  den Quellbranch unangetastet, die Lease haelt also. Siehe F-30.
 - **Die Ausgabe von `git push` wird gelesen.** `* [new branch]`, wo ein Update
   wie `abc1234..def5678` stehen muesste, ist kein Beiwerk, sondern der Hinweis.
   Siehe F-26.

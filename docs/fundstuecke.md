@@ -1270,6 +1270,95 @@ schützt nur dort. Deshalb steht die Lehre hier ohne jedes Werkzeug im Satz.
 
 ---
 
+## F-30 — Der Branch war noch da, der Pull Request nicht mehr
+
+**Symptom:** Keines, das aufgefallen wäre. `git push --force-with-lease` meldete
+`+ c572afe...c638121 (forced update)` — genau die Ausgabe, die dort stehen
+sollte. Erst der Blick auf den Pull Request danach zeigte: Der war seit sechs
+Minuten gemergt.
+
+**Ursache:** Vor dem Force-Push habe ich die Regel aus F-26 befolgt und
+`git ls-remote --heads origin refs/heads/feature/ci-image-und-browser`
+ausgeführt — ein Treffer, Branch vorhanden, Prüfung bestanden. Nur beantwortet
+sie die falsche Frage. Bei F-26 war die Gefahr ein *gelöschter* Branch; hier war
+der Branch vorhanden und der *Pull Request* geschlossen — und ein Branch, der
+einen Merge überlebt hat, ist mit diesem Kommando von einem Branch mit offenem
+Pull Request nicht zu unterscheiden.
+
+Dass er ihn überlebt, ist hier sogar der Normalfall: `delete_branch_on_merge`
+steht in diesem Repository auf `false`, ein Merge löscht den Quellbranch also
+nie. Die Branches zu #6 bis #9 sind nur deshalb verschwunden, weil sie hinterher
+von Hand gelöscht wurden. Damit deckt die Prüfung aus F-26 ausgerechnet den
+selteneren Fall ab — sie schlägt nur an, wenn jemand zwischendurch von Hand
+aufgeräumt hat. Für den Zustand, in dem ein frisch gemergter Branch hier
+regelmäßig steht, ist sie blind.
+
+Der Ablauf, nachgesehen statt erinnert: PR #10 wurde um 23:28:19 Uhr mit dem
+Kopf `c572afe` gemergt und liegt als Squash `1757090` in `master`. Mein
+Force-Push setzte den Branch um 23:34:56 Uhr auf `c638121` — sechs Minuten und
+37 Sekunden später, mit zwei Korrekturen, die in `master` damit nie ankamen.
+
+**Warum gefährlich:** Passiert ist diesmal nichts — `master` blieb unberührt,
+und der Unterschied waren genau die zwei beabsichtigten Korrekturen.
+Unangenehm sind zwei andere Dinge. Erstens landen die Korrekturen *nirgends*:
+Sie liegen auf einem Branch, an dem kein Pull Request mehr hängt, also sieht sie
+nie wieder jemand an — und `master` behält die beiden falschen Aussagen, deren
+Richtigstellung der ganze Zweck des Commits war. Ein Force-Push ins Leere ist
+von einem erfolgreichen nicht zu unterscheiden, solange man nur auf die
+Push-Ausgabe sieht. Zweitens lag die Lücke aus F-26 daneben die ganze Zeit
+offen: Hätte jemand den Branch in diesen sechs Minuten von Hand gelöscht — so
+wie die vier davor —, hätte derselbe Push ihn wieder angelegt, wortwörtlich
+F-26 zum zweiten Mal und trotz der eigens dagegen geschriebenen Prüfung. Die
+war nämlich *vor* dem Push gelaufen und zu diesem Zeitpunkt auch richtig; eine
+Prüfung, die einmal stimmt, bleibt nicht stehen. Dass es glimpflich ausging, lag
+daran, dass niemand den Branch in diesen sechs Minuten aufgeräumt hat — nicht an
+der Prüfung.
+
+Auch das Netz, das es gab, trägt hier nicht: `--force-with-lease` schützt davor,
+dass jemand anders auf *denselben Branch* geschoben hat. Ein Squash-Merge
+schreibt aber nach `master` und lässt den Quellbranch unangetastet. Der alte
+Wert stimmte also, die Lease hielt, und der Push ging durch. Die Schutzmaßnahme
+war nicht umgangen — sie war für diesen Fall blind.
+
+**Behoben durch:** Branch `fix/ci-kommentare-korrigieren` frisch von
+`origin/master`, die beiden Dateien aus dem verwaisten Branch übernommen und neu
+committet. `git diff --stat origin/feature/ci-image-und-browser HEAD` war danach
+leer, der Inhalt also bitgleich mit dem schon geprüften Stand. Erst danach wurde
+der verwaiste Branch gelöscht — in dieser Reihenfolge, aus demselben Grund wie
+bei F-26.
+
+**Lehre:** Der Branch ist nicht der Vorgang. Ob ein Commit dort noch erwünscht
+ist, entscheidet der Zustand des Pull Requests, nicht die Existenz der Referenz.
+Vor einem Push auf einen Branch, zu dem es einen Pull Request gibt, gehört
+deshalb beides geprüft: dass der Branch noch existiert *und* dass der Pull
+Request noch offen ist.
+
+**Und wieder mit dem richtigen Kommando.** `gh pr list --head <branch>
+--state all --json number,state` und ein Blick auf `state` — ausdrücklich
+**nicht** `--state open` mit einer Prüfung auf leere Ausgabe. Leer heißt dort
+„kein offener Pull Request" *oder* „Branchname falsch geschrieben", und damit
+wäre F-29 gleich wieder eingebaut. Gemessen in diesem Repository:
+`--head feature/ci-image-und-browser --state all` liefert
+`[{"number":10,"state":"MERGED"}]`, mit `--state open` eine leere Liste. Und
+anders als bei `git ls-remote` (siehe den Nachtrag zu F-26) vergleicht `--head`
+den vollständigen Namen: `ci-image-und-browser` und `feature/ci-image` liefern
+beide `[]`. Eine Prüfung, die eine Fehlermöglichkeit abstellt, ist selbst Code
+und gehört selbst geprüft — auch die zweite.
+
+Der eigentliche Fund steckt aber eine Ebene höher. Ich hatte eine Prüfung
+geschrieben, sie vor dem Push ausgeführt, und sie hat grün gemeldet — und
+trotzdem ist genau der Fehler eingetreten, gegen den sie geschrieben wurde. Eine
+Prüfung, die eine *benachbarte* Frage beantwortet, ist von einer bestandenen
+nicht zu unterscheiden, und sie ist schlechter als gar keine: Sie beendet das
+Nachdenken. Das ist dieselbe Familie wie F-20, F-28 und F-29, nur ohne
+Testläufer darin — *existiert der Branch?* statt *ist mein Commit dort noch
+erwünscht?*, und die Antwort auf die erste Frage sieht aus wie die erhoffte
+Antwort auf die zweite. Die allgemeine Fassung dieser Lehre steht seit F-29 in
+`AGENTS.md`, keine vierzig Minuten vor diesem Push committet. Geschrieben zu
+haben heißt nicht, sie angewandt zu haben.
+
+---
+
 ## Kleinkram aus Versionsunterschieden
 
 Keine Denkfehler, aber Zeitfresser — festgehalten, damit sie es nicht zweimal
