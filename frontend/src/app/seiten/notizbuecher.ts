@@ -79,8 +79,16 @@ export class Notizbuecher {
   protected neuerTitel = '';
   protected bearbeiteterTitel = '';
 
+  /**
+   * Der erste Listenabruf. `anlegen()` wartet ihn ab.
+   *
+   * Lehnt nie ab: `laden()` faengt seinen Fehler selbst und meldet ihn über
+   * `fehler()`. Ein fehlgeschlagener Abruf darf das Anlegen nicht blockieren.
+   */
+  private readonly ersterAbruf: Promise<void>;
+
   constructor() {
-    void this.laden();
+    this.ersterAbruf = this.laden();
   }
 
   private async laden(): Promise<void> {
@@ -101,6 +109,15 @@ export class Notizbuecher {
       return;
     }
     try {
+      // Der erste Listenabruf kann noch unterwegs sein: Das Formular steht
+      // ausserhalb von `@if (laedt())` und ist sofort benutzbar. Seine Antwort
+      // setzt die *ganze* Liste, und käme sie nach dem Anlegen zurück, hinge
+      // das Ergebnis daran, in welcher Reihenfolge der Server antwortet --
+      // entweder verschluckt sie das neue Notizbuch (Antwort älter als der
+      // POST) oder sie enthält es schon und `anlegen()` stellt eine zweite
+      // Zeile davor (Antwort jünger). Beides ist in der CI passiert, siehe
+      // F-33. Deshalb erst den Abruf abwarten, dann anlegen.
+      await this.ersterAbruf;
       const angelegt = await this.api.notebookAnlegen(titel);
       this.notebooks.set([angelegt, ...this.notebooks()]);
       this.neuerTitel = '';
