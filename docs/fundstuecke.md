@@ -1548,24 +1548,40 @@ genau, was es sollte; es war nur kein Modell der Wirklichkeit.
 
 ---
 
-## F-33 — Der Browsertest bricht beim ersten Notizbuch ab. Ursache offen.
+## F-33 — Der Browsertest bricht beim ersten Notizbuch ab. Ursache: ein Wettlauf in der Anwendung.
 
-**Status: ungeklaert.** Dieses Fundstueck beschreibt einen Fehler, der noch
-nicht verstanden ist. Es steht hier, damit die Untersuchung nicht bei null
-anfaengt — nicht, weil sie abgeschlossen waere. Drei Laeufe anstossen, bis die
-CI gruen ist, ist keine Fehlerbehebung.
+**Status: behoben am 2026-12-28.** Dieser Eintrag stand zwei Tage auf
+„ungeklaert". Er ist bewusst nicht umgeschrieben worden, als waere die Ursache
+von Anfang an klar gewesen: Der Weg dahin ist der Lehrsatz, nicht das Ergebnis.
+Die urspruengliche Hypothese war falsch, obwohl sie jede einzelne Beobachtung
+erklaerte.
 
-**Der wichtigste Teil dieses Fundstuecks ist nicht der Fehler, sondern was
-fehlt, um ihn zu finden.** Nach einem roten Browserlauf bleibt von der CI
-nichts uebrig, woran sich etwas nachvollziehen liesse: Der Schritt „Protokolle
-bei einem Fehlschlag" sichert `supabase status` und `docker ps -a`, mehr nicht.
-Weder das Protokoll von `ng serve` noch der Playwright-Bericht ueberleben den
-Lauf. Solange das so bleibt, laesst sich nach einem Fehlschlag **nicht
-entscheiden, ob das Problem im Test oder in der Anwendung liegt** — und jede
-Antwort darauf bliebe geraten. Das ist unabhaengig von diesem einen Fehler und
-trifft jeden kuenftigen Browser-Fehlschlag genauso.
+**Die Ursache.** `Notizbuecher.anlegen()` und der Listenabruf aus dem
+Konstruktor schrieben beide in dasselbe Signal, ohne Reihenfolge. Das
+Anlegeformular steht ausserhalb von `@if (laedt())` und ist benutzbar, bevor
+die Liste geladen ist. Wer sofort tippt und abschickt, hat zwei Anfragen
+gleichzeitig unterwegs — den GET und den POST —, und welche zuerst beantwortet
+wird, entscheidet nicht der Code, sondern das Netz:
 
-**Fehlerbild.** Immer dieselbe Stelle, immer dasselbe Zeitlimit:
+| Reihenfolge | Was passiert | Symptom |
+|---|---|---|
+| GET-Antwort **aelter** als der POST | Sie setzt die *ganze* Liste und verschluckt das eben angelegte Notizbuch | `Test timeout of 30000ms exceeded` beim Warten auf einen Verweis, den es nie gab |
+| GET-Antwort **juenger** als der POST | Sie enthaelt das neue Notizbuch bereits, `anlegen()` stellt eine zweite Zeile davor | `strict mode violation: … resolved to 2 elements` |
+
+Beide Zeilen sind in der CI aufgetreten. Das Zeitlimit war ein Folgeschaden,
+kein Timing-Problem: Der Test wartete korrekt auf etwas, das die Anwendung
+weggeworfen hatte.
+
+**Behoben** nicht durch Entdoppeln, sondern durch eine feste Reihenfolge: Der
+POST geht erst raus, wenn der erste Listenabruf beantwortet ist. Danach kann
+dessen Antwort nichts mehr ueberschreiben und das neue Notizbuch noch nicht
+enthalten. Entdoppeln haette nur eines der beiden Symptome beseitigt — und zwar
+das seltenere. Der Preis: Hat jemand schneller getippt als der erste Abruf
+zurueckkam, wartet das Anlegen auf ihn. Geprueft in
+`frontend/src/app/seiten/notizbuecher.spec.ts`, das beide Reihenfolgen von Hand
+herstellt, statt auf einen Wettlauf zu warten.
+
+**Fehlerbild, erste Fassung.** Immer dieselbe Stelle, immer dasselbe Zeitlimit:
 
 ```
 Error: locator.click: Test timeout of 30000ms exceeded.
@@ -1573,96 +1589,104 @@ Error: locator.click: Test timeout of 30000ms exceeded.
   at notizbuchAnlegen (frontend/e2e/notizbuch.spec.ts:71:49)
 ```
 
-Zeile 71 ist der Klick auf den Titel in der Notizbuchliste, direkt nach
-`anlegen`. Das Zeitlimit ist die Playwright-Vorgabe von 30 s — in
-`playwright.config.ts` steht **kein** globales `timeout`, die 60 s und 180 s
-dort gehoeren den beiden `webServer`-Eintraegen.
+**Fehlerbild, zweite Fassung — die aufklaerende.** Dieselbe Zeile 71, aber kein
+Zeitlimit:
 
-**Die betroffenen Laeufe**, alle am 2026-12-28, Branch
-`feature/e21-evaluation` (PR #13):
+```
+Error: locator.click: Error: strict mode violation:
+getByRole('link', { name: 'Durchklicken 1798470555371' }) resolved to 2 elements:
+  1) <a href="/notizbuecher/47bc2b78-…" data-testid="notizbuch-47bc2b78-…">
+  2) <a href="/notizbuecher/47bc2b78-…" data-testid="notizbuch-47bc2b78-…">
+```
 
-| Lauf | Versuch | Ergebnis |
-|---|---|---|
-| 52288669224 | 1 | **2 Fehlschlaege**: `notizbuch.spec.ts:125` und `:192`, 16 bestanden |
-| 52288669224 | 2 | **1 Fehlschlag**: nur `:125`; `:192` bestand in 1,0 s, 17 bestanden |
-| 52288669224 | 3 | gruen, 18 bestanden |
-| 52243219925 (`master`, f4bac79) | Gegenprobe | gruen, alle vier Jobs |
-| 52237105666 (`master`, a29a61e) | — | Browser-Job rot, **anderes** Symptom: „Die Komponente meldet keine gerenderte Seite" |
+Beide Elemente tragen **dieselbe UUID**. Es sind nicht zwei Notizbuecher,
+sondern dasselbe zweimal. Damit war die Ursache in wenigen Minuten gefunden,
+waehrend das Zeitlimit allein zwei Tage lang nichts verraten hatte. Eine
+Fehlermeldung, die den Zustand beschreibt, ist mehr wert als zehn, die nur das
+Scheitern melden.
 
-Dass derselbe Hilfsaufruf im zweiten Versuch einmal scheitert und einmal in
-1,0 s durchlaeuft, schliesst einen Fehler im Hilfsaufruf selbst praktisch aus.
-Betroffen ist jeweils das **erste** Notizbuch, das ein Lauf anlegt.
+**Die betroffenen Laeufe**, alle am 2026-12-28:
 
-**Was dagegen spricht — und was es nicht ausschliesst.** Die Tabelle sammelt
-Gegenproben, keine Beweise. Zwei Fehlschlaege auf dem Branch gegen einen gruenen
-Lauf auf `master` sind drei Datenpunkte; **ein Einfluss des Branches ist damit
-nicht ausgeschlossen**, nur unwahrscheinlich gemacht.
+| Lauf | Versuch | Branch | Ergebnis |
+|---|---|---|---|
+| 52288669224 | 1 | `feature/e21-evaluation` (PR #13) | **2 Fehlschlaege**: `notizbuch.spec.ts:125` und `:192`, 16 bestanden |
+| 52288669224 | 2 | dito | **1 Fehlschlag**: nur `:125`; `:192` bestand in 1,0 s, 17 bestanden |
+| 52288669224 | 3 | dito | gruen, 18 bestanden |
+| 52243219925 | Gegenprobe | `master`, f4bac79 | gruen, alle vier Jobs |
+| 52237105666 | — | `master`, a29a61e | Browser-Job rot, **anderes** Symptom: „Die Komponente meldet keine gerenderte Seite" |
+| 52318441292 | 1 | `feature/e21-umsetzung` (PR #15) | gruen, 18 bestanden |
+| 52322056701 | 1 | `fundstueck/bezahlte-aufrufe` (PR #16) | **1 Fehlschlag**, 17 bestanden — Fehlerbild zwei |
 
-| Verdacht | Gegenprobe |
-|---|---|
-| Inhalt des Branches | fasst nur `backend/tests/**`, `backend/pyproject.toml` und Dokumente an — nichts, was das Frontend oder die API beruehrt. Ein Wirkungspfad ist nicht ersichtlich; „nicht ersichtlich" ist aber kein Nachweis. |
-| Die drei neuen Fixture-PDFs kosten Zeit | Schritt „Pruefdaten erzeugen" dauerte **3 s**, in meinem Lauf wie in dem von `master` |
-| Die neuen PDFs landen im Frontend | nein: `export_spike_data.py` kopiert nur die Dateien seiner festen `DOCUMENTS`-Liste, und `make_fixtures()` laeuft nur, wenn `simple.pdf` fehlt |
-| `master` ist inzwischen allgemein rot | nein, Gegenprobe gruen — **ein** Lauf |
+**Der Branch-Einfluss ist jetzt ausgeschlossen, und zwar durch einen Zufall.**
+Die frueheren Gegenproben reichten dafuer nicht: Zwei Fehlschlaege auf einem
+Branch gegen einen gruenen Lauf auf `master` sind drei Datenpunkte, mehr nicht.
+Entschieden hat es PR #16 — ein Pull Request, der **ausschliesslich eine
+Markdown-Datei** aendert, kein Codezeichen. Dessen Browser-Job fiel aus. Damit
+ist ein Wirkungspfad ueber den Branchinhalt ausgeschlossen, nicht nur
+unwahrscheinlich gemacht.
 
-Wer das spaeter aufgreift, sollte den Branch-Einfluss zuerst sauber ausschliessen
-und nicht aus dieser Tabelle folgern: Denselben Stand mehrfach gegen `master`
-laufen lassen und die Fehlschlaege zaehlen, statt einzelne Laeufe zu vergleichen.
+Umgekehrt gilt: Ein gruener Lauf haette das nie geleistet. Bei PR #13 war der
+dritte Versuch gruen und die `master`-Gegenprobe ebenfalls — „gruen beim ersten
+Versuch" ist genau das, was ein Aussetzer in etwa jedem dritten Anlauf ohnehin
+produziert und mit „behoben" wie mit „diesmal nicht gefeuert" vertraeglich. Wer
+eine Ursache ausschliessen will, braucht einen Lauf, der **scheitert**,
+waehrend der Verdaechtige fehlt.
 
-**Die naheliegendste Hypothese — und sie ist nicht geprueft.** Der zweite
-`webServer` startet `npm start`, also `ng serve`. Playwright wartet darauf, dass
-`http://127.0.0.1:4200` **antwortet**, nicht darauf, dass das Bundle fertig ist.
-Eine verwandte Falle steht lokal schon in `CLAUDE.md`: „Der erste Browserlauf
-nach einer Codeaenderung ist unzuverlaessig. `ng serve` baut dann noch, und
-Tests laufen gegen ein altes Bundle."
+**Die falsche Hypothese, und warum sie so gut aussah.** Zwei Tage lang lautete
+der Verdacht: Der zweite `webServer` startet `ng serve`, Playwright wartet
+darauf, dass `http://127.0.0.1:4200` *antwortet*, nicht darauf, dass das Bundle
+fertig ist. Eine verwandte Falle steht lokal in `CLAUDE.md`. Diese Hypothese
+erklaerte **jede** Beobachtung: warum es den ersten schweren Test trifft, warum
+die Zahl der Fehlschlaege zwischen Versuchen schwankt, warum ein Neustart hilft,
+ohne dass sich etwas geaendert haette. Sie war trotzdem falsch. Der Satz
+„Erklaeren heisst nicht nachweisen" stand schon in der ersten Fassung dieses
+Eintrags — es war richtig, ihn hinzuschreiben, und es hat sich ausgezahlt, die
+Hypothese nicht als Befund auszugeben.
 
-**Verwandt, aber nicht dasselbe, und der Unterschied gehoert dazu:** Lokal ist
-das Symptom ein *veraltetes* Bundle. In der CI gibt es keines — der Checkout ist
-frisch. Dort muesste der Mechanismus also „noch nicht gebaut" heissen und nicht
-„noch das alte", etwa weil ein nachgeladener Teil des Bundles beim ersten Zugriff
-noch nicht uebersetzt ist. Das ist eine Vermutung ueber einen anderen Vorgang
-als den lokal beobachteten, und genau deshalb ungeprueft.
+Auch die damals formulierte offene Frage — „ob die Liste ueberhaupt nicht
+gerendert wurde oder ob `POST /api/notebooks` nicht zurueckkam" — ging an der
+Sache vorbei: Beides kam sauber zurueck. Gerendert wurde zu viel oder das
+Falsche, nicht zu wenig.
 
-Dass es ueberhaupt bis in einen roten Job durchschlaegt, liegt an `retries: 0`:
-Ein einzelner langsamer Start macht den ganzen Job rot. Die Hypothese wuerde
-erklaeren, warum es den ersten schweren Test trifft, warum die Zahl der
-Fehlschlaege zwischen Versuchen schwankt und warum ein Neustart hilft, ohne dass
-sich etwas geaendert haette.
+**Was von der ersten Fassung zu korrigieren ist.** Drei Aussagen stimmten
+nicht:
 
-Erklaeren heisst nicht nachweisen. Offen ist insbesondere, ob die Liste
-ueberhaupt nicht gerendert wurde oder ob `POST /api/notebooks` nicht
-zurueckkam — das Fehlerbild unterscheidet beides nicht.
+1. „Weder das Protokoll von `ng serve` noch der Playwright-Bericht ueberleben
+   den Lauf." Zu weit gegriffen. `error-context.md` und `trace.zip` **entstehen**
+   im Job; die Fehlermeldung selbst steht vollstaendig im Jobprotokoll und
+   enthielt beim zweiten Fehlerbild alles Noetige. Was fehlt, ist allein das
+   **Hochladen als Artefakt** — und bei Traces ist das Absicht, weil sie
+   `Authorization`-Kopfzeilen tragen.
+2. „Hier meldet der Lauf rot, ohne dass etwas kaputt ist." Falsch. Es war etwas
+   kaputt, und zwar in der Anwendung. Der rote Lauf hatte recht; wir haben ihn
+   zwei Tage lang fuer ein Umgebungsproblem gehalten. Das ist der teurere der
+   beiden Irrtuemer aus F-20/F-28/F-29: nicht ein gruener Lauf, dem man glaubt,
+   sondern ein roter, dem man nicht glaubt.
+3. Die wiederholten `404 GET /api/notebooks/…` im Protokoll sind **keine** Spur.
+   Sie stehen in gruenen Laeufen genauso und gehoeren zum Test „das zweite Konto
+   sieht das Notizbuch des ersten nicht".
 
-**Was zuerst zu tun waere, um die drei Moeglichkeiten zu trennen** (Test,
-CI-Umgebung, Anwendung):
+**Was weiterhin offen ist.** Das Sichern der Beweise. Nach einem roten
+Browserlauf bleibt ausser dem Jobprotokoll nichts uebrig: Der Schritt
+„Protokolle bei einem Fehlschlag" sichert `supabase status` und `docker ps -a`.
+Diesmal hat das Protokoll gereicht, weil Playwright den DOM-Zustand in die
+Meldung geschrieben hat. Darauf ist kein Verlass. Der Playwright-Bericht ohne
+Traces waere hochladbar und bleibt ein eigenes Arbeitspaket.
 
-1. **Beweise sichern, bevor weiter geraten wird.** Der Schritt „Protokolle bei
-   einem Fehlschlag" sichert heute nur `supabase status` und `docker ps -a`.
-   Weder das Protokoll von `ng serve` noch der Playwright-Bericht ueberleben den
-   Lauf. Solange das so ist, ist nach einem Fehlschlag **nichts** zu
-   untersuchen. Das ist der erste Schritt, und er allein behebt noch nichts.
-   (Traces bleiben aussen vor: Sie enthalten `Authorization`-Kopfzeilen.)
-2. **Nachsehen, ob der Entwicklungsserver fertig war**, als der erste Test lief
-   — im Protokoll von `ng serve` nach der Meldung ueber den fertigen Bundle-Bau
-   suchen und ihren Zeitstempel mit dem Teststart vergleichen. Das entscheidet
-   zwischen „CI-Umgebung/Testaufbau" und „Anwendung".
-3. **Die Anwendung getrennt pruefen:** Im Fehlerfall festhalten, ob
-   `POST /api/notebooks` mit 201 geantwortet hat und ob die Liste das Notizbuch
-   zurueckgibt. Kommt beides sauber, liegt es am Rendern oder am Bau — nicht am
-   Backend.
+Ebenfalls offen und unberuehrt: `retries: 0` sorgt dafuer, dass ein einzelner
+Fehlschlag den Job rot macht. Das war hier ein Vorteil — ein Wiederholungslauf
+haette den Fehler versteckt, und die Sache waere bis in die Vorfuehrung gelaufen.
 
-**Was keine Behebung waere:** das Zeitlimit hochsetzen. Das macht den Lauf
-gruen, ohne die Frage zu beantworten, und nimmt dem Test genau die Eigenschaft,
-die ihn wertvoll macht. Dasselbe gilt fuer `retries` — ein wiederholter Versuch
-versteckt die Sache, statt sie zu zeigen. Sollte sich der Verdacht auf `ng serve`
-bestaetigen, waere die saubere Loesung, in der CI einmal zu bauen und das
-Ergebnis statisch auszuliefern, statt gegen einen Entwicklungsserver zu testen.
-Das waere ein eigenes Arbeitspaket.
+**Was keine Behebung gewesen waere:** das Zeitlimit hochsetzen. Das haette den
+Lauf gruen gemacht, den Fehler aber nicht beseitigt — die doppelte Zeile waere
+geblieben und die verschwundene auch. Ein Nutzer haette beides gesehen. Es ist
+die naheliegendste Reaktion auf ein Zeitlimit und waere hier teuer geworden.
 
-Verwandt mit F-20, F-28 und F-29 — aber spiegelverkehrt: Dort ging es darum,
-dass ein Lauf gruen meldet, ohne etwas geprueft zu haben. Hier meldet er rot,
-ohne dass etwas kaputt ist. Beides hat dieselbe Wurzel, naemlich dass die Farbe
-des Laufs fuer das Ergebnis gehalten wird.
+**Lehre:** Ein roter Testlauf, dessen Ursache man nicht kennt, ist kein
+Umgebungsproblem, solange es nicht nachgewiesen ist. Die Hypothese „die CI ist
+schuld" ist bequem, weil sie niemanden zu einer Aenderung zwingt. Und: Wer eine
+Ursache ausschliessen will, braucht einen Fehlschlag ohne den Verdaechtigen,
+nicht einen Erfolg mit ihm.
 
 ---
 
