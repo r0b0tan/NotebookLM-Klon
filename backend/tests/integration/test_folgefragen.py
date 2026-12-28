@@ -22,10 +22,21 @@ die Suche die **falsche** Stelle liefert - dann ist die Antwort falsch und
 trotzdem lueckenlos belegt. Das ist die unangenehmste Sorte Fehler, die dieses
 System machen kann.
 
-Die beiden Tests unten sind mit ``xfail(strict=True)`` markiert. Sie
-beschreiben, was gelten *soll*. Solange E-21 offen ist, scheitern sie wie
-erwartet. Sobald die Folgefrage fuer die Suche umformuliert wird, schlagen sie
-ins Gegenteil um und melden sich - dann gehoert die Markierung entfernt.
+**Seit der Umsetzung von E-21 (S2b) gilt das nicht mehr fuer die Anwendung,
+aber weiter fuer die Rohsuche.** Eine Frage mit Vorgeschichte loest jetzt zwei
+Suchen aus - blosser Wortlaut und um den Verlauf angereicherte Anfrage -, und
+beide Trefferlisten werden ueber ihre Raenge zusammengefuehrt. Die Folgefrage
+landet damit beim richtigen Bauteil.
+
+Die Schwaeche der Rohsuche ist davon **unberuehrt**: Mit dem blossen Wortlaut
+der Folgefrage und ohne Mindestaehnlichkeit liegt weiterhin das falsche Bauteil
+vorn. S2b behebt das nicht, es stellt eine zweite Suche daneben. Beides steht
+unten nebeneinander, damit aus "die Anwendung antwortet richtig" nicht
+"die Suche trifft richtig" gelesen wird.
+
+Die frueheren ``xfail(strict=True)``-Markierungen sind damit erledigt. Sie
+haben getan, wofuer sie da waren: Als die Umsetzung griff, schlugen sie ins
+Gegenteil um und haben sich gemeldet.
 """
 
 from __future__ import annotations
@@ -82,15 +93,13 @@ def test_die_erste_frage_trifft_das_richtige_bauteil(api, alice, handbuch):
     assert antwort["citations"][0]["page_number"] == DRUCKVENTIL_SEITE
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason=(
-        "E-21: Die Suche laeuft nur mit dem Wortlaut der Folgefrage. Ohne das "
-        "Bauteil im Satz findet sie nichts oberhalb der Mindestaehnlichkeit."
-    ),
-)
-def test_folgefrage_sollte_beim_bauteil_bleiben(api, alice, handbuch):
-    """Die Folgefrage muesste den Preis des zuvor besprochenen Bauteils nennen."""
+def test_folgefrage_bleibt_beim_bauteil(api, alice, handbuch):
+    """Die Folgefrage nennt den Preis des zuvor besprochenen Bauteils.
+
+    Der Kerntest zu E-21, frueher `xfail`. Gefragt wird nur
+    "Und was kostet der Austausch?" - ohne das Bauteil. Die Antwort muss
+    trotzdem auf dessen Seite belegt sein.
+    """
     _fragen(api, alice, handbuch, FOLGEFRAGE_ERSTE)
     antwort = _fragen(api, alice, handbuch, FOLGEFRAGE_ZWEITE)
 
@@ -99,27 +108,24 @@ def test_folgefrage_sollte_beim_bauteil_bleiben(api, alice, handbuch):
     assert FOLGEFRAGE_PREIS in antwort["text"]
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason=(
-        "E-21: Ohne Schwelle liefert die Suche fuer die Folgefrage das falsche "
-        "Bauteil - eine belegte, aber falsche Antwort."
-    ),
-)
-def test_folgefrage_ohne_schwelle_findet_sonst_das_falsche_bauteil(
-    settings, alice, handbuch, api
-):
-    """Der gefaehrliche Fall, eine Ebene tiefer gemessen.
+def test_die_rohsuche_allein_trifft_weiter_daneben(settings, alice, handbuch, api):
+    """Was S2b **nicht** behebt, als Messung festgehalten.
 
-    Hier wird nicht die Antwort geprueft, sondern die Suche selbst - ohne
-    Mindestaehnlichkeit. Gaebe es die Schwelle nicht, waere das hier die
-    Grundlage der Antwort.
+    Eine Ebene unter der Antwort: die Suche selbst, mit dem blossen Wortlaut
+    der Folgefrage und ohne Mindestaehnlichkeit. Hier liegt weiterhin das
+    falsche Bauteil vorn - daran hat sich nichts geaendert und soll sich auch
+    nichts aendern. S2b macht die Rohsuche nicht besser, es stellt eine zweite
+    Suche daneben.
+
+    Der Test steht hier, damit aus dem gruenen Test darueber nicht der falsche
+    Schluss gezogen wird. Faellt er eines Tages um, weil die Rohsuche von sich
+    aus richtig trifft, ist das eine gute Nachricht - und ein Grund, den
+    zweiten Suchlauf noch einmal zu begruenden, statt ihn mitzuschleppen.
     """
     from app.db import user_client
     from app.rag.llm import get_embeddings
     from app.rag.retrieval import search_chunks
 
-    # Erste Frage stellen, damit der Zusammenhang ueberhaupt existiert.
     _fragen(api, alice, handbuch, FOLGEFRAGE_ERSTE)
 
     vektor = get_embeddings(settings).embed_query(FOLGEFRAGE_ZWEITE)
@@ -132,7 +138,129 @@ def test_folgefrage_ohne_schwelle_findet_sonst_das_falsche_bauteil(
         min_similarity=0.0,
     )
     assert treffer, "die Suche lieferte ueberhaupt nichts"
+    assert treffer[0].page_number != DRUCKVENTIL_SEITE, (
+        "Die Rohsuche trifft jetzt von sich aus das richtige Bauteil. Dann ist "
+        "die Begruendung fuer die zweite Suche zu pruefen - und dieser Test "
+        "gehoert umgeschrieben, nicht angepasst."
+    )
+
+
+def test_beide_suchen_zusammen_treffen_das_richtige_bauteil(
+    settings, alice, handbuch, api
+):
+    """Dieselbe Ebene, aber der Weg, den die Anwendung wirklich geht.
+
+    Zusammengesetzt wie in ``chat.ask``: beide Anfragen einbetten, beide Suchen
+    laufen lassen, ueber ``fuse_rrf`` zusammenfuehren. Das ist die Gegenprobe
+    zum Test darueber - dieselbe Frage, dasselbe Notizbuch, und trotzdem das
+    richtige Bauteil auf Rang 1.
+    """
+    from app.db import user_client
+    from app.rag.llm import get_embeddings
+    from app.rag.retrieval import angereicherte_anfrage, fuse_rrf, search_chunks
+
+    _fragen(api, alice, handbuch, FOLGEFRAGE_ERSTE)
+
+    client = user_client(settings, alice.token)
+    einbetter = get_embeddings(settings)
+    verlauf = (("user", FOLGEFRAGE_ERSTE),)
+    anfragen = [
+        FOLGEFRAGE_ZWEITE,
+        angereicherte_anfrage(FOLGEFRAGE_ZWEITE, verlauf),
+    ]
+    assert anfragen[0] != anfragen[1], "die Anreicherung hat nichts veraendert"
+
+    listen = [
+        search_chunks(
+            client=client,
+            settings=settings,
+            notebook_id=handbuch,
+            query_embedding=einbetter.embed_query(anfrage),
+            top_k=5,
+            min_similarity=0.0,
+        )
+        for anfrage in anfragen
+    ]
+    treffer = fuse_rrf(listen, budget=5)
+
+    assert treffer, "die Zusammenfuehrung lieferte nichts"
     assert treffer[0].page_number == DRUCKVENTIL_SEITE, (
         f"bester Treffer liegt auf Seite {treffer[0].page_number}, "
         f"erwartet waere Seite {DRUCKVENTIL_SEITE} (Druckventil)"
     )
+
+
+@pytest.fixture
+def gezaehlte_aufrufe(monkeypatch):
+    """Zaehlt Einbettungen und Suchen im Handler, ohne sie zu ersetzen.
+
+    Die echten Funktionen laufen weiter - gezaehlt wird nur. Ein Double waere
+    hier falsch: Die Frage ist nicht, *ob* der Handler sucht, sondern wie oft,
+    und das laesst sich nur am echten Ablauf ablesen.
+    """
+    from app.api import chat as chat_modul
+
+    zaehler = {"embeddings": 0, "suchen": 0}
+
+    echte_embeddings = chat_modul.get_embeddings
+    echte_suche = chat_modul.search_chunks
+
+    def zaehlender_einbetter(settings):
+        modell = echte_embeddings(settings)
+
+        class Mitzaehlend:
+            def embed_query(self, text: str):
+                zaehler["embeddings"] += 1
+                return modell.embed_query(text)
+
+            def embed_documents(self, texte):
+                return modell.embed_documents(texte)
+
+        return Mitzaehlend()
+
+    def zaehlende_suche(**kwargs):
+        zaehler["suchen"] += 1
+        return echte_suche(**kwargs)
+
+    monkeypatch.setattr("app.api.chat.get_embeddings", zaehlender_einbetter)
+    monkeypatch.setattr("app.api.chat.search_chunks", zaehlende_suche)
+    return zaehler
+
+
+def test_ohne_verlauf_genau_eine_einbettung_und_eine_suche(
+    api, alice, handbuch, gezaehlte_aufrufe
+):
+    """Die erste Frage eines Notizbuchs kostet nichts zusaetzlich.
+
+    Das ist der Grund fuer den Vergleich ``angereichert != inhalt`` im Handler.
+    Ohne ihn zahlte jede erste Frage ein zweites Embedding fuer eine Anfrage,
+    die mit der ersten Wort fuer Wort uebereinstimmt - und das bei jedem
+    Notizbuch, dauerhaft.
+    """
+    antwort = _fragen(api, alice, handbuch, FOLGEFRAGE_ERSTE)
+    assert antwort["citations"], f"kein Beleg, Code {antwort['code']}"
+    assert gezaehlte_aufrufe == {"embeddings": 1, "suchen": 1}
+
+
+def test_mit_verlauf_zwei_einbettungen_und_zwei_suchen(
+    api, alice, handbuch, gezaehlte_aufrufe
+):
+    """Und die Folgefrage genau zwei - nicht drei, nicht eine.
+
+    Zusammen mit dem Test darueber grenzt das nach oben *und* unten ab: Eine
+    Zusicherung, die nur sagt "mindestens eine Suche", waere auch von einer
+    Endlosschleife erfuellt.
+    """
+    _fragen(api, alice, handbuch, FOLGEFRAGE_ERSTE)
+    nach_der_ersten = dict(gezaehlte_aufrufe)
+    assert nach_der_ersten == {"embeddings": 1, "suchen": 1}
+
+    # Der Zaehler summiert ueber beide Fragen - gemessen wird deshalb die
+    # Differenz. Gegen die Summe zu pruefen hiesse, die erste Frage ein zweites
+    # Mal zu bewerten.
+    _fragen(api, alice, handbuch, FOLGEFRAGE_ZWEITE)
+    zuwachs = {
+        schluessel: gezaehlte_aufrufe[schluessel] - nach_der_ersten[schluessel]
+        for schluessel in gezaehlte_aufrufe
+    }
+    assert zuwachs == {"embeddings": 2, "suchen": 2}

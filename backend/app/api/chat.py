@@ -42,7 +42,7 @@ from app.rag.llm import (
     get_chat_model,
     get_embeddings,
 )
-from app.rag.retrieval import search_chunks
+from app.rag.retrieval import angereicherte_anfrage, fuse_rrf, search_chunks
 
 logger = logging.getLogger(__name__)
 
@@ -187,8 +187,23 @@ def ask(
         # bearbeitet werden.
         raise api_error(hindernis, status.HTTP_409_CONFLICT)
 
+    # Der Verlauf wird **vor** der Suche gelesen, nicht erst fuer den Prompt:
+    # Aus ihm entsteht die zweite Suchanfrage (E-21). Die aktuelle Frage steht
+    # noch nicht in der Tabelle -- gespeichert wird erst am Ende -, der Verlauf
+    # enthaelt also nur Zurueckliegendes.
+    verlauf = _verlauf(client, notebook_id, settings.history_turns)
+    angereichert = angereicherte_anfrage(inhalt, verlauf)
+
     try:
-        query_vector = get_embeddings(settings).embed_query(inhalt)
+        einbetter = get_embeddings(settings)
+        anfragen = [inhalt]
+        if angereichert != inhalt:
+            anfragen.append(angereichert)
+        # Zwei getrennte Aufrufe, nicht ein `embed_documents`: Manche Modelle
+        # betten Frage und Dokument verschieden ein, und die Chunks im Index
+        # sind als Dokumente eingebettet. Eine Suchanfrage als Dokument zu
+        # behandeln, waere ein stiller Fehler im Vektorraum.
+        vektoren = [einbetter.embed_query(anfrage) for anfrage in anfragen]
     except ModelConfigurationError:
         logger.exception("Modellkonfiguration unbrauchbar")
         raise api_error(ErrorCode.ANSWER_FAILED, status.HTTP_503_SERVICE_UNAVAILABLE) from None
@@ -196,11 +211,23 @@ def ask(
         logger.exception("Frage konnte nicht eingebettet werden")
         raise api_error(ErrorCode.ANSWER_FAILED, status.HTTP_502_BAD_GATEWAY) from None
 
-    treffer = search_chunks(
-        client=client,
-        settings=settings,
-        notebook_id=notebook_id,
-        query_embedding=query_vector,
+    listen = [
+        search_chunks(
+            client=client,
+            settings=settings,
+            notebook_id=notebook_id,
+            query_embedding=vektor,
+        )
+        for vektor in vektoren
+    ]
+    # Eine einzelne Liste kommt unveraendert durch: `fuse_rrf` wuerde sie nur
+    # nach ihren eigenen Raengen neu sortieren, also gar nicht. Der Sonderfall
+    # steht trotzdem da, damit die erste Frage eines Notizbuchs nachweislich
+    # denselben Weg nimmt wie vorher.
+    treffer = (
+        listen[0]
+        if len(listen) == 1
+        else fuse_rrf(listen, settings.retrieval_top_k)
     )
 
     if not treffer:
@@ -223,8 +250,6 @@ def ask(
             citations=(),
             code=code,
         )
-
-    verlauf = _verlauf(client, notebook_id, settings.history_turns)
 
     try:
         antwort = answer_from_chunks(
@@ -323,9 +348,14 @@ def _quellenlage(client, notebook_id: str) -> ErrorCode | None:
 def _verlauf(client, notebook_id: str, turns: int) -> tuple[tuple[str, str], ...]:
     """Die letzten Wortmeldungen, in Leserichtung.
 
-    Dient der sprachlichen Anknuepfung bei Folgefragen. Die *Suche* laeuft
-    weiterhin nur mit der aktuellen Frage - ein Umformulieren der Folgefrage zu
-    einer eigenstaendigen Suchanfrage steht noch aus (E-21).
+    Zwei Aufgaben, und das ist bewusst dieselbe Quelle: Der Verlauf dient der
+    sprachlichen Anknuepfung im Prompt **und** ist die Grundlage der zweiten
+    Suchanfrage (E-21, ``angereicherte_anfrage``).
+
+    Genommen werden die Wortmeldungen **beider** Rollen. Dass eine frueher
+    behauptete Zahl damit auch dann im Prompt steht, wenn keine aktuelle Quelle
+    sie mehr deckt, ist bekannt und als F-31 festgehalten -- eine eigene,
+    offene Entscheidung, nicht ein Versehen dieser Stelle.
     """
     if turns <= 0:
         return ()
