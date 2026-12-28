@@ -26,7 +26,7 @@ from pydantic import BaseModel
 from app.auth import CurrentUserDep
 from app.config import Settings, get_settings
 from app.db import service_client, user_client
-from app.errors import ErrorCode, api_error, not_found
+from app.errors import DAUERHAFTE_FEHLER, ErrorCode, api_error, not_found
 from app.rag.ingest import IngestionError, ingest_source
 from app.rag.llm import embedding_kennung
 
@@ -349,7 +349,7 @@ def reingest_source(
     client = user_client(settings, user.token)
     result = (
         client.table("sources")
-        .select("id, notebook_id, storage_path, status")
+        .select("id, notebook_id, storage_path, status, error_code")
         .eq("id", source_id)
         .execute()
     )
@@ -359,6 +359,16 @@ def reingest_source(
 
     if quelle["status"] != "failed":
         raise api_error(ErrorCode.NOT_RETRYABLE, status.HTTP_409_CONFLICT)
+
+    # Gescheitert ist nicht gleich wiederholbar.
+    #
+    # Ein Dokument mit 318 Seiten hat beim zweiten Versuch immer noch 318
+    # Seiten. Frueher lief der Versuch trotzdem los und endete nach derselben
+    # Arbeit mit demselben Code. Die Oberflaeche bietet den Knopf jetzt gar
+    # nicht mehr an -- aber die Oberflaeche ist nicht die Grenze, deshalb
+    # steht die Entscheidung hier.
+    if quelle.get("error_code") in {c.value for c in DAUERHAFTE_FEHLER}:
+        raise api_error(ErrorCode.RETRY_POINTLESS, status.HTTP_409_CONFLICT)
 
     service = service_client(settings)
     service.table("sources").update({"status": "pending", "error_code": None}).eq(

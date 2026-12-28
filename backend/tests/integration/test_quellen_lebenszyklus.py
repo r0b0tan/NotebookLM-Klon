@@ -186,6 +186,42 @@ class TestErneutVerarbeiten:
         assert antwort.status_code == 409, antwort.text
         assert antwort.json()["detail"]["code"] == "not_retryable"
 
+    def test_ein_dauerhafter_fehler_wird_nicht_wiederholt(
+        self, api, alice, service, alice_rag_source
+    ):
+        """Gescheitert ist nicht gleich wiederholbar.
+
+        Ein Dokument mit zu vielen Seiten hat beim zweiten Versuch immer noch
+        zu viele. Frueher lief der Versuch trotzdem los und endete nach
+        derselben Arbeit mit demselben Code -- bei einem Geschaeftsbericht
+        waren das rund 70 Sekunden und 3 GB Arbeitsspeicher je Klick.
+        """
+        service.table("sources").update(
+            {"status": "failed", "error_code": "too_many_pages"}
+        ).eq("id", alice_rag_source["id"]).execute()
+
+        antwort = api.post(f"/api/sources/{alice_rag_source['id']}/reingest", headers=auth(alice))
+
+        assert antwort.status_code == 409, antwort.text
+        assert antwort.json()["detail"]["code"] == "retry_pointless"
+
+        # Und der Zustand bleibt, wie er war - kein halb zurueckgesetzter Lauf.
+        stand = api.get(f"/api/sources/{alice_rag_source['id']}", headers=auth(alice)).json()
+        assert stand["status"] == "failed"
+        assert stand["error_code"] == "too_many_pages"
+
+    def test_ein_voruebergehender_fehler_wird_sehr_wohl_wiederholt(
+        self, api, alice, service, alice_rag_source
+    ):
+        """Gegenprobe nach oben: Die Sperre darf nicht alles abweisen."""
+        service.table("sources").update(
+            {"status": "failed", "error_code": "ingestion_interrupted"}
+        ).eq("id", alice_rag_source["id"]).execute()
+
+        antwort = api.post(f"/api/sources/{alice_rag_source['id']}/reingest", headers=auth(alice))
+
+        assert antwort.status_code == 200, antwort.text
+
     def test_fremde_quelle_laesst_sich_nicht_erneut_verarbeiten(
         self, api, mallory, alice_rag_source
     ):

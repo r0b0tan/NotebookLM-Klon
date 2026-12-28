@@ -27,6 +27,7 @@ class ErrorCode(StrEnum):
     INGESTION_INTERRUPTED = "ingestion_interrupted"
     EMBEDDINGS_OUTDATED = "embeddings_outdated"
     NOT_RETRYABLE = "not_retryable"
+    RETRY_POINTLESS = "retry_pointless"
     # Fragebetrieb
     NO_SOURCES = "no_sources"
     SOURCES_NOT_READY = "sources_not_ready"
@@ -38,6 +39,24 @@ class ErrorCode(StrEnum):
     QUESTION_LIMIT_REACHED = "question_limit_reached"
     ANSWER_FAILED = "answer_failed"
 
+
+
+#: Fehler, an denen ein zweiter Versuch nichts aendert.
+#:
+#: Sie beschreiben eine Eigenschaft des Dokuments, nicht eine Stoerung beim
+#: Verarbeiten. Ein erneutes Einlesen liefert zwangslaeufig denselben Code --
+#: es kostet nur Zeit und Arbeitsspeicher. Alles, was hier *nicht* steht, gilt
+#: als voruebergehend und darf wiederholt werden.
+DAUERHAFTE_FEHLER: frozenset[ErrorCode] = frozenset(
+    {
+        ErrorCode.NOT_A_PDF,
+        ErrorCode.FILE_TOO_LARGE,
+        ErrorCode.EMPTY_FILE,
+        ErrorCode.TOO_MANY_PAGES,
+        ErrorCode.PDF_ENCRYPTED,
+        ErrorCode.NO_EXTRACTABLE_TEXT,
+    }
+)
 
 MESSAGES: dict[ErrorCode, str] = {
     ErrorCode.NOT_FOUND: "Nicht gefunden.",
@@ -88,6 +107,10 @@ MESSAGES: dict[ErrorCode, str] = {
     ),
     ErrorCode.NOT_RETRYABLE: (
         "Diese Quelle wird gerade verarbeitet oder ist bereits fertig."
+    ),
+    ErrorCode.RETRY_POINTLESS: (
+        "An diesem Dokument scheitert die Verarbeitung dauerhaft. "
+        "Ein zweiter Versuch ändert daran nichts."
     ),
     ErrorCode.QUESTION_EMPTY: "Bitte eine Frage eingeben.",
     ErrorCode.QUESTION_TOO_LONG: "Die Frage ist zu lang.",
