@@ -1690,6 +1690,76 @@ nicht einen Erfolg mit ihm.
 
 ---
 
+## F-34 — Die Sperre gegen bezahlte Aufrufe deckt nur die Hälfte der Tests
+
+**Status: offen.** Festgehalten, nicht behoben. Gefunden beim Absichern eines
+Testlaufs, nicht durch einen Schaden.
+
+**Symptom:** Keines. Kein Test ruft heute eine kostenpflichtige API, und die
+Regel aus AGENTS.md ist eingehalten. Der Fund ist eine Lücke in der
+Absicherung, kein Fehlverhalten.
+
+**Die Lage:** In der `.env` steht `LLM_PROVIDER=openai` mit gesetztem
+`OPENAI_API_KEY` — so soll es sein, die Anwendung läuft damit. Der in
+CLAUDE.md vorgegebene Weg für Integrationstests lädt genau diese Datei:
+`set -a; source .env; set +a; cd backend && ../.venv/bin/python -m pytest`.
+Der Testlauf startet also mit einem echten Anbieter und einem gültigen
+Schlüssel in der Umgebung. Dass trotzdem nichts bezahlt wird, hängt an zwei
+Sperren:
+
+1. `addopts = "-q -m \"not eval and not kostet\""` in
+   `backend/pyproject.toml` wählt die Marke `kostet` per Voreinstellung ab.
+2. Die Fixture `_keine_bezahlten_aufrufe` in
+   `backend/tests/integration/conftest.py` (`scope="session"`,
+   `autouse=True`) setzt `LLM_PROVIDER=fake` und ruft danach
+   `get_settings.cache_clear()` — also bevor die Einstellungen das erste Mal
+   gelesen werden.
+
+**Ursache der Lücke:** Eine `conftest.py` gilt nur für das Verzeichnis, in dem
+sie liegt, und darunter. Die Fixture steht in `tests/integration/conftest.py`
+und greift deshalb **nur unterhalb von `tests/integration/`**. Die
+übergeordnete `backend/tests/conftest.py` hat nichts dergleichen; ihre einzige
+autouse-Fixture erzeugt die PDF-Fixtures. Für alle Tests außerhalb von
+`integration/` bleibt damit allein die Marke `kostet` — und die ist keine
+Sperre, sondern eine Absichtserklärung dessen, der den Test schreibt.
+
+**Warum gefährlich:** Weil die Absicherung von außen stärker aussieht, als sie
+ist. Wer sich auf „Kein automatisierter Test ruft eine kostenpflichtige API
+auf" verlässt, nimmt an, dass die Umgebung den Anbieter erzwingt. Tatsächlich
+erzwingt sie ihn nur in einem Unterverzeichnis. Ein Test mit echtem Einbetter,
+der außerhalb von `tests/integration/` liegt und bei dem jemand die Marke
+`kostet` zu setzen vergisst, läuft mit dem Schlüssel aus der `.env` durch —
+und zwar **lautlos**, weil ein Lauf gegen die echte API grün ist. Genau das
+Muster, das in diesem Protokoll mehrfach vorkommt: Nicht der Fehlschlag ist
+das Problem, sondern der Erfolg aus dem falschen Grund.
+
+Dazu kommt, dass die beiden Sperren verschieden geartet sind und das leicht
+verwechselt wird. `addopts` wirkt auf die *Auswahl* der Tests, die Fixture auf
+die *Umgebung*. Nur die zweite schützt einen Test, der versehentlich mitläuft.
+
+**Behebung:** Keine. Christoph hat entschieden, den Punkt zunächst nur
+festzuhalten. Der naheliegende Schritt wäre, die Fixture nach
+`backend/tests/conftest.py` zu ziehen, damit sie für den gesamten Testbaum
+gilt — zu prüfen wäre dann, ob `tests/integration/test_eval_e21_echt.py` als
+einziger beabsichtigter Aufrufer einer bezahlten API weiterhin funktioniert,
+denn der *braucht* den echten Anbieter und hat deshalb die Marke `kostet`. Eine
+Sperre, die der Lauf nicht mehr aufheben kann, würde ihn stilllegen. Das ist
+eigene Arbeit und gehört in ein eigenes Arbeitspaket.
+
+**Lehre:** Eine Sperre in einer `conftest.py` reicht genau so weit wie das
+Verzeichnis, in dem die Datei liegt. Wer eine Zusicherung formuliert, die für
+„alle Tests" gelten soll, muss nachsehen, ob sie dort auch ankommt — und nicht
+nur dort, wo sie zufällig gebraucht wurde. Mir ist die Lücke nur deshalb
+aufgefallen, weil ich eine fremde Entwarnung („dein Plan ist abgesichert")
+nachgeprüft statt übernommen habe; richtig war sie für meinen Lauf, aber nicht
+als allgemeine Aussage.
+
+Verwandt mit F-20, F-28 und F-29: dort galt „übersprungen" oder „nichts
+gefunden" als „nicht fehlgeschlagen". Hier ist es dasselbe eine Stufe früher —
+eine Sperre, die nicht greift, meldet sich nicht.
+
+---
+
 ## Kleinkram aus Versionsunterschieden
 
 Keine Denkfehler, aber Zeitfresser — festgehalten, damit sie es nicht zweimal
