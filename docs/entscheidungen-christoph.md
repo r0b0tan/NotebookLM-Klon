@@ -1217,3 +1217,58 @@ Interessante Fehler werden in [fundstuecke.md](fundstuecke.md) protokolliert —
 mit Symptom, Ursache und Lehre. Hier nur, was dort nicht hineinpasst.
 
 - _(laufend ergänzen)_
+
+---
+
+## E-30 — Die Seitengrenze steigt von 200 auf 400
+
+**Status:** offen · *von Christoph am 2026-12-28 angewiesen, Bestaetigung des
+Eintrags steht aus*
+
+**Lage:** 200 Seiten standen seit der Discovery als Startwert (Frage 7). Sie
+waren faktisch die Absicherung gegen einen Speicherengpass: Ohne
+`page.close()` hielt pdfplumber jede angefasste Seite im Cache, und ein
+Geschaeftsbericht mit 318 Seiten trieb den Serverprozess auf 3,2 GB. Dieser
+Grund ist mit F-35 entfallen.
+
+**Entscheidung:** `MAX_PAGES_PER_PDF` steht auf 400.
+
+**Die Begruendung, die *nicht* traegt:** Der Browsertest nennt eine Fundstelle
+auf Seite 180, und daraus liesse sich auf uebliche Dokumentlaengen schliessen.
+Das waere ein Zirkelschluss: `gross.pdf` ist eine selbst erzeugte Fixture mit
+200 Seiten, und die 180 wurde gewaehlt, um zu belegen, dass der Betrachter
+nicht alle Seiten rendert -- sie musste nur weit hinten liegen. Ueber die
+Praxis sagt die Zahl nichts.
+
+**Die Begruendung, die traegt:**
+
+- *Der Anlass aus der Praxis:* Der Geschaeftsbericht der Deutschen Bahn, den
+  Christoph tatsaechlich hochladen wollte, hat 318 Seiten bei 8 MB. 400 deckt
+  ihn mit 26 Prozent Luft.
+- *Fremde Erhebungen zur Groessenordnung:* FTSE-350-Geschaeftsberichte lagen
+  in EYs Durchsicht 2016/17 im Mittel bei 186 Seiten, US-amerikanische 10-K
+  bei rund 152. 400 liegt also beim Doppelten des Mittels. (Beides keine
+  aktuellen oder direkt vergleichbaren Zahlen -- als Groessenordnung
+  brauchbar, als Zusicherung nicht.)
+- *Der gemessene Preis:* Ein Dokument mit 400 Seiten und 16 MB, viel
+  Vektorgrafik, am laufenden System: **75,9 Sekunden**, Speicherspitze
+  **629 MB**. Waehrend der gesamten Lesephase steht der Speicher **still**
+  (404 MB ueber alle 400 Seiten) -- der Zuwachs entsteht erst beim Schreiben
+  der Chunks.
+
+**Warum nicht hoeher:** Der begrenzende Faktor ist nicht mehr der Speicher
+waehrend des Lesens, sondern zweierlei:
+
+1. *Die Dauer.* 76 Sekunden gelten mit dem Testdoppel fuer die Einbettung. Mit
+   einem echten Anbieter kommen rund 60 API-Aufrufe fuer etwa 3800 Textstellen
+   hinzu -- realistisch zwei Minuten. Das ist nur deshalb zumutbar, weil es
+   jetzt einen gezaehlten Fortschritt gibt.
+2. *Gleichzeitigkeit.* Das Einlesen laeuft als Hintergrundaufgabe im selben
+   Prozess. Die 225 MB, die das Schreiben der Chunks kostet, fallen **je
+   laufendem Einlesevorgang** an. Drei gleichzeitige Uploads dieser Groesse
+   sind rund 675 MB zusaetzlich. Das ist offen und gehoert zu E-28.
+
+**Was offen bleibt:** Die Fehlermeldung nennt die Grenze nicht („Das Dokument
+hat zu viele Seiten."). Sie koennte den Wert aus der Konfiguration nennen, was
+dem Nutzer mehr hilft -- dafuer muesste die Einstellung bis in die
+Meldungstabelle durchgereicht werden. Nicht umgesetzt.

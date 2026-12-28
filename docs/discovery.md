@@ -416,7 +416,7 @@ Verifiziert am 2026-12-22, Quellen am Ende.
 | 4 | **Sprache der Oberfläche?** | Deutsch, passend zum Arbeitgeber |
 | 5 | **Registrierung offen oder geschlossen?** Offene Registrierung auf öffentlicher URL ist Missbrauchsfläche | Offen lassen, damit der volle Auth-Flow prüfbar ist, aber mit strengen Rate Limits und ohne E-Mail-Bestätigung für den Testzugang |
 | 6 | **Antwort-Streaming?** | Nach dem Kern, falls Zeit — nicht gefordert, aber im Video wirkungsvoll |
-| 7 | **Limits?** Max. Dateigröße, Seiten pro PDF, Fragen pro Tag | 25 MB, 200 Seiten, 50 Fragen/Tag/Nutzer als Startwerte |
+| 7 | **Limits?** Max. Dateigröße, Seiten pro PDF, Fragen pro Tag | 25 MB, 200 Seiten, 50 Fragen/Tag/Nutzer als Startwerte. Die Seitengrenze steht seit dem 2026-12-28 auf 400 — siehe E-30; sie war als Startwert gesetzt und sicherte den Speicherengpass aus F-35 ab, den es nicht mehr gibt. |
 
 ---
 
