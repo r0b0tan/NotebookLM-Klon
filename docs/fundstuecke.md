@@ -1760,6 +1760,86 @@ eine Sperre, die nicht greift, meldet sich nicht.
 
 ---
 
+## F-35 — Nicht das Dokument war zu groß, sondern der Cache wurde nie geleert
+
+**Status: behoben am 2026-12-28.** Gefunden durch einen Hinweis in der
+pdfplumber-Dokumentation, nachdem ich bereits einen Umbau vorbereitet hatte.
+
+**Symptom:** Christoph lud einen Geschäftsbericht der Deutschen Bahn hoch,
+8 MB, 318 Seiten, und sagte: „Das dauert ja ewig." Der Serverprozess stand
+danach bei **3,2 GB** — auch im Leerlauf, bis zum Neustart. „Erneut
+verarbeiten" löste dasselbe aus.
+
+**Die naheliegende Deutung, die falsch war:** Ich habe das als Eigenschaft
+großer Dokumente gelesen und zwei Vorschläge daraus gemacht. Erst, die
+Seitengrenze von 200 auf 1000 zu heben — auf die Frage „Ist das weise?" habe
+ich das zurückgenommen, weil die Grenze genau die Absicherung gegen diesen
+Engpass *war* und ich einen Preis empfohlen hatte, den ich nicht gemessen
+hatte. Dann, auf Christophs Vorschlag „oooder die PDF bereits beim Hochladen
+chunken", einen Umbau auf seitenweise Verarbeitung. Dafür habe ich gemessen:
+
+| Stufe (`gross.pdf`, 200 Seiten, reiner Text) | Zeit | Speicherspitze |
+|---|---:|---:|
+| nur laden | 0,00 s | 12 MB |
+| + Rotation neutralisieren | 0,19 s | 46 MB |
+| + alle Seiten extrahieren | 5,15 s | **498 MB** |
+| + chunken | 4,81 s | 498 MB |
+| seitenweise extrahieren und chunken | 3,84 s | **49 MB** |
+
+Daraus habe ich geschlossen, der Umbau sei nötig. Das war ein Fehlschluss aus
+einer richtigen Messung: Der Prototyp gab **zwei** Dinge je Seite frei —
+pdfplumbers Cache *und* unsere eigene Ausgabe —, und ich habe die beiden
+Anteile als ein Ergebnis dargestellt.
+
+**Ursache:** Christoph las die Dokumentation und stellte eine engere Frage:
+pdfplumber hält Layout und Objekte jeder angefassten Seite in
+zwischengespeicherten Eigenschaften, und dafür gibt es ausdrücklich
+`Page.close()`. Seine Frage war, ob allein das schon reiche. Die Trennung der
+beiden Anteile beantwortet sie:
+
+| Variante | 200 S. Text | 318 S. Grafik |
+|---|---:|---:|
+| A — wie zuvor | 498 MB | **3883 MB** |
+| B — nur `page.close()` | 59 MB | **183 MB** |
+| C — voller Umbau auf seitenweise | 49 MB | 108 MB |
+
+**Eine Zeile holt 95 % der Ersparnis.** Der Umbau, den ich vorbereitet hatte,
+bringt darüber hinaus noch 75 MB. Das Ergebnis ändert sich dadurch
+nachweislich nicht: gleicher Fingerabdruck über alle Wortrechtecke,
+Zeichen-Offsets und Chunk-Texte, geprüft auf allen 16 Fixtures und am schweren
+Dokument.
+
+**Lehre, zwei Stück.**
+
+Die erste gilt mir: Ich habe aus einer Messung, die zwei Variablen zugleich
+änderte, auf die Notwendigkeit eines Umbaus geschlossen — und war dabei, am
+Kern der Verarbeitung zu bauen, kurz vor dem Betrieb. Wer einen Prototyp
+misst, der mehrere Dinge anders macht, hat **nicht** gemessen, welches davon
+wirkt. Die Trennung kostete zwei Läufe à einer Minute.
+
+Die zweite gilt der Bibliothek: Bei einer Bibliothek, die pro Element
+zwischenspeichert, ist die erste Frage nicht „wie baue ich das um", sondern
+„was sagt sie selbst über das Freigeben". Die Antwort stand in ihrer
+Dokumentation. Verwandt mit F-06 — nachmessen statt vermuten —, nur lag der
+Fehler diesmal nicht in der Hypothese, sondern im Versuchsaufbau.
+
+**Was dabei noch auffiel:** Die Oberfläche gab nach 90 Sekunden auf
+(`POLL_MAX = 90` bei einem Takt von einer Sekunde) und meldete „Die
+Verarbeitung dauert ungewöhnlich lange", während das Backend weiterarbeitete.
+Für 318 Seiten reicht das nicht — allein das Extrahieren braucht rund 50
+Sekunden. Seit es einen gezählten Fortschritt gibt, wird statt der
+verstrichenen Zeit der **Stillstand** gezählt: Solange sich Phase oder Zähler
+bewegen, wird weiter gefragt.
+
+**Abgesichert durch:** `backend/tests/test_seitencache.py` sichert zu, dass
+sich Lesen und Freigeben *abwechseln* — ein Test, der nur zählt, wie oft
+`close()` gerufen wurde, wäre auch dann grün, wenn alle Seiten erst am Schluss
+freigegeben würden, also genau in der Fassung, die den Speicher nicht
+begrenzt. Eine Messung der Speicherspitze im Regellauf wäre ehrlicher, kostet
+mit `tracemalloc` aber 18,7 statt 3,8 Sekunden und würde den Lauf dominieren.
+
+---
+
 ## Kleinkram aus Versionsunterschieden
 
 Keine Denkfehler, aber Zeitfresser — festgehalten, damit sie es nicht zweimal

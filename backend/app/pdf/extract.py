@@ -316,10 +316,29 @@ def extract_pages(source: Path | bytes) -> tuple[ExtractedPage, ...]:
 
     try:
         with pdfplumber.open(io.BytesIO(upright)) as pdf:
-            pages = tuple(
-                _extract_page(page, number, rotations.get(number - 1, 0))
-                for number, page in enumerate(pdf.pages, start=1)
-            )
+            erledigt: list[ExtractedPage] = []
+            for number, page in enumerate(pdf.pages, start=1):
+                erledigt.append(
+                    _extract_page(page, number, rotations.get(number - 1, 0))
+                )
+                # pdfplumber haelt Layout und Objekte jeder angefassten Seite
+                # in zwischengespeicherten Eigenschaften. Ohne dieses close()
+                # liegt am Ende das gesamte Dokument im Speicher.
+                #
+                # Gemessen an einem Dokument mit 318 Seiten und viel
+                # Vektorgrafik: 3883 MB Spitze ohne, 183 MB mit - Faktor 21.
+                # An einem reinen Textdokument mit 200 Seiten: 498 gegen
+                # 59 MB. Beides war bei gleicher Laufzeit eher schneller, und
+                # das Ergebnis ist nachweislich unveraendert: gleicher
+                # Fingerabdruck ueber alle Wortrechtecke, Zeichen-Offsets und
+                # Chunk-Texte, geprueft auf allen Fixtures und am schweren
+                # Dokument.
+                #
+                # `close()` ist genau `flush_cache()` + `get_textmap`-Leerung.
+                # Es ist hier gefahrlos, weil jede Seite danach nie wieder
+                # angefasst wird - alles Gebrauchte steht in `erledigt`.
+                page.close()
+            pages = tuple(erledigt)
     except PdfExtractionError:
         raise
     except Exception as exc:  # pdfminer wirft sehr unterschiedliche Typen

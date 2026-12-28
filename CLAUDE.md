@@ -87,6 +87,14 @@ dort nicht hingehoert.
   Schritt entfernt, bekommt lautlos falschen Text in den Index.
 - **`use_text_flow=True` ist bei gedrehten Seiten unbrauchbar** -- es zerlegt
   Woerter in Einzelzeichen.
+- **pdfplumber gibt den Seiten-Cache nie von selbst frei.** Ohne `page.close()`
+  nach jeder Seite liegt am Ende das ganze Dokument im Speicher: gemessen
+  3883 statt 183 MB bei 318 Seiten mit Grafik, 498 statt 59 MB bei 200 Seiten
+  reinem Text. Die Zeile steht in `extract_pages`; wer sie entfernt, bekommt
+  einen Serverprozess mit mehreren Gigabyte, die auch im Leerlauf nicht
+  zurueckkommen. Zugesichert ist nicht die Speicherspitze, sondern dass sich
+  Lesen und Freigeben **abwechseln** -- siehe F-35 und
+  `backend/tests/test_seitencache.py`.
 - **Ein ungezeichnetes Canvas misst als tiefschwarz.** Transparente Pixel sind
   `(0, 0, 0, 0)`; wer nur die Luminanz prueft, haelt ein leeres Canvas fuer
   vollflaechige Tinte. Immer zuerst den Alphakanal pruefen. Siehe F-03 in
