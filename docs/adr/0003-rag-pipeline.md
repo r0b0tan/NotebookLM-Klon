@@ -113,7 +113,9 @@ Preis:
   Wer satzgenau markieren will, muesste das Modell woertlich zitieren lassen
   und das Zitat im Chunk wiederfinden — mit Rueckfallweg, wenn es
   paraphrasiert. Bewusst offen gelassen.
-- Folgefragen werden fuer die *Suche* noch nicht umformuliert (E-21).
+- Folgefragen loesen fuer die *Suche* noch keine zweite, angereicherte
+  Anfrage aus. Entschieden ist das inzwischen (E-21: zwei Suchen, zusammen-
+  gefuehrt ueber RRF), umgesetzt noch nicht.
 
 ## Belege
 

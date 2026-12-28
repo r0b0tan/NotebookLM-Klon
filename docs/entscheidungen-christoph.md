@@ -41,7 +41,7 @@ Detailanalyse zu allem hier: [discovery.md](discovery.md)
 | E-18 | Viewer rendert bedarfsweise statt durchgehend scrollbar | **entschieden**, noch nicht gebaut |
 | E-19 | Chunk-Groesse 600 statt 1200 Zeichen (gemessen) | **entschieden** |
 | E-20 | Modell-Doubles liegen im Anwendungspaket, nicht unter tests/ | **entschieden** |
-| E-21 | Folgefragen werden fuer die Suche noch nicht umformuliert | **offen** |
+| E-21 | Folgefragen: zwei Suchen, zusammengefuehrt ueber RRF | **entschieden**, noch nicht gebaut |
 | E-27 | Zwei Bereiche statt drei; Dokument zeigt sich ungefragt | **offen** |
 | E-28 | Deployment-Artefakte: ein Image, ein Worker, Anbieter abfragbar | **offen** |
 
@@ -526,9 +526,30 @@ grün und wertlos machte (F-09). Seitdem hat es eigene Tests.
 
 ---
 
-## E-21 — Folgefragen werden fuer die Suche noch nicht umformuliert
+## E-21 — Folgefragen: zwei Suchen, zusammengefuehrt ueber RRF
 
-**Status:** offen
+**Status:** entschieden am 2026-12-28 · *Umsetzung steht aus, eigenes
+Arbeitspaket*
+
+**Gewaehlt ist S2b:** Jede Frage mit Verlauf loest zwei Suchen aus — eine mit
+dem blossen Wortlaut, eine mit der um den Verlauf angereicherten Anfrage — und
+die beiden Trefferlisten werden ueber Reciprocal Rank Fusion (`1/(60+Rang)`)
+zusammengefuehrt und auf dasselbe `retrieval_top_k` gekuerzt.
+
+Der Ausschlag gab nicht die hoechste Zahl, sondern ihre Unabhaengigkeit: S2b
+erreicht 11 von 12 unter **beiden** Historienvarianten. Die Entscheidung ueber
+den Gespraechsverlauf (F-31) soll nicht an der Retrieval-Strategie haengen, und
+umgekehrt. S2a ist unter H1 gleichauf, faellt unter H0 aber auf 9 zurueck — wer
+S2a nimmt, entscheidet zwei Fragen mit einer.
+
+**Woraus die Entscheidung folgt, und woraus nicht.** Sie steht auf der Messung
+weiter unten: zwoelf Dialoge, eine Fixture, `text-embedding-3-small`, und die
+Antworten kamen weiterhin vom lexikalischen Doppel. Gemessen ist die
+Trefferqualitaet an der erwarteten Seite, **nicht** die Guete der erzeugten
+Antwort. Das ist ausdruecklich *kein* allgemeiner Nachweis, dass RRF der
+Zusammenfuehrung ueber die Aehnlichkeit ueberlegen ist — es ist die begruendete
+Wahl auf der vorliegenden Datenlage. Faellt eine breitere Messung anders aus,
+ist das kein Widerspruch zu dieser Entscheidung, sondern ihre Fortschreibung.
 
 **Lage:** Der Gespraechsverlauf wandert in den Prompt, damit das Modell
 sprachlich anknuepfen kann. Die *Suche* laeuft aber weiterhin nur mit dem
@@ -756,9 +777,10 @@ F-31, die dort mit der Konsistenz begründet ist, zahlt sich hier ein zweites Ma
 aus. Die Begründungen bleiben getrennt, wie Christoph es verlangt hat — aber sie
 zeigen in dieselbe Richtung.
 
-**Neue Empfehlung: S2b, die Zusammenführung über RRF.** Zwei Suchen, die blanke
-Frage und die um den Verlauf angereicherte, zusammengeführt über
-`1/(60+Rang)`, gekürzt auf dasselbe `retrieval_top_k`.
+**Daraus folgt die Entscheidung: S2b, die Zusammenführung über RRF.** Zwei
+Suchen, die blanke Frage und die um den Verlauf angereicherte, zusammengeführt
+über `1/(60+Rang)`, gekürzt auf dasselbe `retrieval_top_k`. Festgehalten oben im
+Kopf dieses Eintrags.
 
 * 11 von 12 gegen 7 von 12 heute, und zwar **unabhängig davon, wie E-21 und
   F-31 über die Historie entscheiden.** Das ist der Hauptgrund: Die Entscheidung
@@ -780,7 +802,22 @@ das, was sie empfiehlt — dass S3 nichts bewirkt, hängt an einer einzigen Zahl
 
 **Noch nicht umgesetzt.** Dieses Arbeitspaket hat nur gemessen; `chat.py`,
 `answer.py` und `retrieval.py` sind unverändert, die beiden `xfail`-Marken in
-`test_folgefragen.py` stehen weiter.
+`test_folgefragen.py` stehen weiter. Die Umsetzung von S2b ist ein eigenes
+Arbeitspaket nach dem Review.
+
+**Drei Dinge bleiben ausdrücklich getrennt** — keines davon wird nebenbei
+miterledigt:
+
+| | |
+|---|---|
+| **E-21** (dieser Eintrag) | entschieden: S2b. Umsetzung offen. |
+| **F-31** — Historie nur aus Nutzerfragen | eigenständige Entscheidung, offen. Dass H1 der Trefferquote nützt, ist ein Nebenbefund und kein Grund, die Historienbehandlung im Zuge von E-21 zu ändern. |
+| **F-32** — zweites Ordnungskriterium in `match_chunks` | sinnvoll, aber eine Migration. Nicht in diesem Branch. |
+
+**Und hier ist Schluss mit Messen.** Man könnte zehn weitere PDFs nehmen,
+hundert Fragen formulieren und drei Embedding-Modelle vergleichen. Das Ziel ist
+ein NotebookLM-Klon als Bewerbungsaufgabe, kein eigenes Retrieval-Framework. Die
+Datenlage trägt eine begründete Wahl; mehr soll sie nicht tragen.
 
 
 **Im Video in einem Satz:** _(von mir)_
