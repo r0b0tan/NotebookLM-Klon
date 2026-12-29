@@ -138,8 +138,13 @@ Markierung nicht und das Skript weigert sich -- zu Recht. Dann einmal von Hand
 neu anlegen lassen.
 
 Die Integrationstests ueberspringen sich selbst, wenn keine lokale
-Supabase-Konfiguration gesetzt ist. **Kein Test ruft ein kostenpflichtiges
-Modell auf:** Die Integrationstests erzwingen `LLM_PROVIDER=fake` und damit
+Supabase-Konfiguration gesetzt ist -- **lokal**. In der CI laufen sie im
+Job `browser`, der ohnehin eine Wegwerfinstanz hochzieht, und dort ist ein
+vollstaendig uebersprungener Lauf ein Fehlschlag: Derselbe Waechter wie in den
+drei anderen Jobs prueft den eigenen JUnit-Bericht des Schrittes. Siehe E-33;
+bis zum 2026-12-29 liefen sie in der CI ueberhaupt nicht.
+
+**Kein Test ruft ein kostenpflichtiges Modell auf:** Die Integrationstests erzwingen `LLM_PROVIDER=fake` und damit
 deterministische Ersatzmodelle (E-20). Die PDF-Fixtures werden beim ersten
 Backend-Testlauf automatisch erzeugt. Kein Test ruft eine kostenpflichtige API
 auf.
