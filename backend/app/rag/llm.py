@@ -88,11 +88,32 @@ def get_chat_model(settings: Settings) -> BaseChatModel:
         raise ModelConfigurationError("OPENAI_API_KEY fehlt")
     from langchain_openai import ChatOpenAI
 
+    # ``temperature`` wird hier bewusst *nicht* gesetzt, und das ist eine
+    # Aenderung gegenueber frueher. Bis gpt-4o-mini stand hier ``temperature=0.0``
+    # mit der Begruendung, Belege sollten aus dem Kontext kommen und nicht aus
+    # Fantasie. Bei einem Reasoning-Modell ist dieser Weg versperrt: Die
+    # Deployment-Checkliste von OpenAI verlangt, ``temperature``, ``top_p``,
+    # ``top_logprobs`` und ``logprobs`` zu entfernen, sobald ``reasoning_effort``
+    # etwas anderes als ``none`` ist.
+    #
+    # Die Zusicherung haengt deshalb nicht mehr an einem Stichprobenparameter,
+    # sondern dort, wo sie ohnehin durchgesetzt wird: Eine Belegziffer, die das
+    # Modell nicht bekommen hat, wird verworfen, und bleibt kein Beleg uebrig,
+    # wird die Antwort nicht ausgeliefert (ADR 0003, ``answer_from_chunks``).
+    # Das war schon vorher die tragende Sicherung -- ``temperature=0.0`` hat sie
+    # nie ersetzt, sondern nur die Formulierung ruhiger gemacht.
+    #
+    # Nicht gesetzt heisst hier wirklich nicht gesendet: langchain-openai 1.8
+    # nimmt diese Felder nur in den Payload auf, wenn sie belegt sind
+    # (nachgemessen in ``tests/test_chatmodell_konfiguration.py``).
+    zusatz: dict[str, object] = {}
+    if settings.openai_reasoning_effort:
+        zusatz["reasoning_effort"] = settings.openai_reasoning_effort
+
     return ChatOpenAI(
         model=settings.openai_chat_model,
         api_key=settings.openai_api_key,
-        # Belege sollen aus dem Kontext kommen, nicht aus Fantasie.
-        temperature=0.0,
         timeout=60,
         max_retries=2,
+        **zusatz,
     )

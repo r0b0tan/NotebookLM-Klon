@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from functools import lru_cache
+from typing import Literal
 
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -36,7 +37,19 @@ class Settings(BaseSettings):
     # erlaubt den vollstaendigen Durchlauf ohne API-Schluessel und ohne Kosten.
     llm_provider: str = Field(default="openai", alias="LLM_PROVIDER")
     openai_api_key: str | None = Field(default=None, alias="OPENAI_API_KEY")
-    openai_chat_model: str = Field(default="gpt-4o-mini", alias="OPENAI_CHAT_MODEL")
+    openai_chat_model: str = Field(default="gpt-6-luna", alias="OPENAI_CHAT_MODEL")
+    # Wie viel das Modell vor der Antwort nachdenkt. Nur fuer Reasoning-Modelle;
+    # ein Modell ohne Reasoning lehnt den Parameter ab. Deshalb bedeutet der
+    # leere Wert "gar nicht senden" - das ist der Rueckweg auf ein Modell wie
+    # gpt-4o-mini, ohne den eine Rueckstellung des Modellnamens allein jede
+    # Anfrage scheitern liesse.
+    #
+    # Die zulaessigen Werte stehen hier als Literal und nicht als Pruefung im
+    # Aufrufpfad: Ein Tippfehler soll beim Start auffallen und nicht bei der
+    # ersten Frage eines Nutzers.
+    openai_reasoning_effort: Literal["", "none", "low", "medium", "high", "xhigh", "max"] = Field(
+        default="low", alias="OPENAI_REASONING_EFFORT"
+    )
     openai_embedding_model: str = Field(
         default="text-embedding-3-small", alias="OPENAI_EMBEDDING_MODEL"
     )
