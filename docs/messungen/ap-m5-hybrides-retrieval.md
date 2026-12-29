@@ -130,7 +130,9 @@ Top 8) zwingend im Kontext liegen; oben steht dort „–". Beides kann nicht
 gleichzeitig stimmen.
 
 Nachgerechnet wurde es auf demselben Datenbestand (8920 Chunks, unveraendert in
-der Datenbank), mit derselben Frage und ohne jeden Modellaufruf. Gemessen wurde
+der Datenbank), mit derselben Frage und ohne jeden Modellaufruf. Das Skript dazu
+liegt als `f01-rangprobe.py` daneben und laesst sich erneut fahren; der noetige
+Dump-Befehl steht in seinem Kopf. Gemessen wurde
 der Rang des bestplatzierten Chunks, der den Wert enthaelt — variiert wurden
 ausschliesslich zwei Entscheidungen der Vorverarbeitung:
 
@@ -143,10 +145,19 @@ ausschliesslich zwei Entscheidungen der Vorverarbeitung:
 | + die verseuchten Woerter | gefaltet | 5 | 4 |
 | **+ die verseuchten Woerter** | **roh** | **2** | **1** |
 
-**Die letzte Zeile reproduziert die Ursachenanalyse exakt** — Rang 2 und Rang 1,
-genau die dort berichteten Zahlen. Damit ist die Abweichung erklaert und keine
-der beiden Zahlen erfunden: *Derselbe Chunk wandert allein ueber zwei
-Vorverarbeitungsentscheidungen zwischen Rang 2 und Rang 30.*
+**Die letzte Zeile trifft die Zahlen der Ursachenanalyse genau** — Rang 2 und
+Rang 1. Damit ist die Abweichung erklaert und keine der beiden Zahlen erfunden:
+*Derselbe Chunk wandert allein ueber zwei Vorverarbeitungsentscheidungen
+zwischen Rang 2 und Rang 30.*
+
+**Einschraenkung, die dazugehoert:** Das urspruengliche Messskript lag in einem
+Sitzungsverzeichnis und existiert nicht mehr. Die Nachrechnung ist deshalb eine
+**Rekonstruktion** mit eigener, im Skript offengelegter Funktionswortliste, die
+auf dieselben Zahlen faellt — nicht ein erneuter Lauf desselben Codes. Dass die
+Rekonstruktion unter der verseuchten Bedingung genau Rang 2 und Rang 1 trifft
+und sonst nicht, ist ein starkes Indiz und kein Beweis. Was unabhaengig davon
+feststeht, ist die **Spannweite**: Sie ist an diesem Datenbestand gemessen und
+haengt an keiner Annahme ueber den alten Code.
 
 Zwei Dinge folgen daraus, beide unangenehm:
 
