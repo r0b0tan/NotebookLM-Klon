@@ -1541,8 +1541,29 @@ anfassen -- sie kostet Geld. Der Schritt setzt deshalb **kein** `-m` und
 laesst `addopts` aus `pyproject.toml` unangetastet; wer dort eingreift,
 hebelt beide Sperren aus (F-34).
 
+**Was es kostet, am Lauf abgelesen** (GitHub Actions, `ubuntu-24.04`, Lauf
+52483637212):
+
+| | |
+|---|---:|
+| Schritt „Integrationstests" | **38,4 s** (pytest selbst: 36,50 s) |
+| Schritt „Es muessen Integrationstests ausgefuehrt worden sein" | 0,2 s |
+| `browser`-Job vorher | 2m56s bis 3m12s |
+| `browser`-Job jetzt | **3m45s** |
+
+Die Differenz von rund 39 Sekunden deckt sich mit der Dauer des Schrittes --
+der Aufbau der Instanz wird also tatsaechlich geteilt und nicht ein zweites
+Mal bezahlt. Im selben Lauf gemeldet: `132 passed, 7 deselected` und
+`132 Tests ausgefuehrt.`, danach `18 Tests ausgefuehrt.` fuer die
+Browsertests. Die Isolation gilt damit auch in der CI und nicht nur lokal.
+
 **Was offen bleibt:**
 
 - Der Schritt haengt am `browser`-Job. Faellt dieser Job aus einem anderen
   Grund aus, fallen die Integrationstests mit -- das ist der Preis dafuer,
   die Instanz nicht zweimal aufzubauen.
+- Der erste Lauf dieses Schrittes war rot: `python -m pytest` griff das
+  System-Python des Runners, die Abhaengigkeiten liegen aber im `.venv`.
+  Bemerkenswert daran ist, **wie** es auffiel -- nicht am roten pytest, denn
+  der Waechter lief danach ohnehin und meldete "Kein JUnit-Bericht unter
+  backend/integration.xml". Die Kette hat gehalten, bevor sie gebraucht wurde.
