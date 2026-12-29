@@ -1638,3 +1638,62 @@ Falle wie F-32, eine Ebene hoeher. Deshalb prueft
 des OpenAI-SDK, der abbricht, bevor eine Verbindung entsteht. Vier
 Mutationsproben haben ihn widerlegbar gemacht; ein wieder eingesetztes
 `temperature=0.0` faellt sofort auf.
+
+## E-35 — Spectrum Glow: die Oberflaeche kommt aus fertigen Referenzen, paketweise
+
+**Status:** entschieden · *Von Christoph am 2026-12-29 vorgegeben und im selben
+Zug freigegeben. Entschieden ist, was unten woertlich aus seiner Freigabe
+zitiert ist; die Formulierung dieses Eintrags stammt vom Agenten.*
+
+**Entscheidung:** Fuenf fertige HTML/CSS-Referenzen in `design-reference/`
+(`styles.css`, `notizbuch.html`, `uebersicht.html`, `zustaende.html`,
+`anmelden.html`) werden **1:1** in die Angular-Anwendung uebernommen --
+„pixelgleich, keine Neuinterpretation", mit denselben Klassennamen, Werten,
+Abstaenden und Texten. Die Arbeit laeuft in **vier Paketen mit je eigener
+Freigabe**; eine Freigabe ist ausdruecklich „keine pauschale
+Implementierungsfreigabe fuer alle Pakete".
+
+**Warum die Referenzen mit eingecheckt sind.** Sie sind der Massstab, gegen den
+geprueft wird. Ein Abgleich gegen eine Datei, die nur auf einem Rechner liegt,
+laesst sich spaeter von niemandem wiederholen -- und die naechsten drei Pakete
+werden genau gegen diese Dateien geprueft. Die `.ref__`-Klassen darin gehoeren
+nur zur Referenzseite und kommen nicht ins Produkt.
+
+**Was Christoph fuer die weitere Planung festgelegt hat** (gilt, sobald das
+jeweilige Paket an der Reihe ist, und ersetzt keine Freigabe dafuer):
+
+- *Styles:* globales CSS, **kein SCSS, kein `::ng-deep`**. Manrope lokal
+  einschliesslich Lizenz. `display: contents` „nur dort, wo es tatsaechlich
+  erforderlich ist".
+- *Upload:* Mehrfachupload, Drag & Drop, Fortschritt und Abbruch sind drin.
+  Dazu woertlich: „Falls die Anwendung konsequent `fetch()` verwendet, ist eine
+  gekapselte XHR-Implementierung fuer Uploads zulaessig. Keine zusaetzliche
+  HTTP-Infrastruktur allein fuer diesen Anwendungsfall einfuehren."
+- *Quellen:* entfernen und herunterladen sind drin; **umbenennen bleibt
+  draussen**, ebenso „Passwort vergessen" und die Minimap.
+- *Verbindungsbanner:* „Keine Internetverbindung" bei erkanntem Offline-Zustand,
+  „Verbindung zum Server nicht moeglich" bei fehlgeschlagener
+  Netzwerkkommunikation -- HTTP-Fehler dagegen nach ihrer tatsaechlichen
+  Ursache. Ausblenden nach der naechsten erfolgreichen API-Kommunikation.
+  **Kein zusaetzlicher Health-Check-Endpunkt und kein permanentes Polling.**
+- *PDF-Betrachter:* zuerst pruefen, ob **dieselbe** Viewer-Instanz sich per
+  responsiver Positionierung als Bottom-Sheet darstellen laesst, ohne den
+  Canvas umzuhaengen. Sonst ist eine bedingt gemountete Instanz zulaessig --
+  aber „keine zwei gleichzeitig aktiven Viewer-Instanzen", Seitenposition,
+  Quellenauswahl und Zitatmarkierungen bleiben erhalten, PDF.js-Ressourcen
+  werden beim Zerstoeren freigegeben. Hintergrund ist der
+  Ressourcenverbrauch auf Mobilgeraeten.
+- *Qualitaetssicherung:* „Bestehende fachliche Testzusicherungen bleiben
+  unveraendert. Selektoren duerfen angepasst, Assertions nicht abgeschwaecht
+  werden." Der visuelle Abgleich bekommt zusaetzlich eine Tablet- und eine
+  schmale Desktop-Aufloesung.
+
+**Zwei Entscheidungen zur Trennung von Meldungen** -- temporaere Toasts fuer
+das, was der Nutzer selbst ausgeloest hat, persistente Hinweise fuer das, was
+von selbst geschieht. Deshalb steht `Toasts` **neben** `Hinweise` und ersetzt es
+nicht.
+
+**Offen bleibt:** Paket 2 bis 4 sind nicht freigegeben. Die
+Uebergangsdatei `frontend/src/uebergang-altbestand.css` haelt die alten
+Farbvariablen fuer `notizbuch.css` und `anmeldung.css` am Leben und faellt mit
+Paket 4 weg -- zusammen mit ihrem Eintrag in `angular.json`.
