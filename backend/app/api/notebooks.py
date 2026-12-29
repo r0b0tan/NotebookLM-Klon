@@ -23,6 +23,32 @@ SettingsDep = Annotated[Settings, Depends(get_settings)]
 
 FIELDS = "id, title, created_at, updated_at"
 
+#: So viele Quellen je Notizbuch kommen in die Vorschau der Liste.
+#:
+#: Fuenf, weil die Uebersichtskarte genau so viele unterscheidbare
+#: Quellenfarben kennt (``--src-1`` bis ``--src-5``). Mehr zu laden hiesse,
+#: bei einem Notizbuch mit zweihundert PDFs zweihundert Dateinamen zu
+#: uebertragen, von denen die Karte zwei anzeigt.
+SOURCE_PREVIEW_LIMIT = 5
+
+#: Felder der Liste -- mit eingebetteten Angaben, die die Uebersicht braucht.
+#:
+#: Alles in **einer** Anfrage. Die naheliegende Alternative waere, je
+#: Notizbuch die Quellen nachzuladen; bei zwanzig Notizbuechern waeren das
+#: einundzwanzig Abfragen fuer eine Liste. PostgREST kann eingebettete
+#: Ressourcen je Elternzeile sortieren und begrenzen, deshalb geht es ohne.
+#:
+#: ``source_count`` zaehlt **alle** Quellen und bleibt von der Grenze auf
+#: ``source_preview`` unberuehrt -- nachgemessen, nicht angenommen: Ein
+#: Notizbuch mit vier Nachrichten meldete ``count: 4`` neben einer auf zwei
+#: begrenzten Vorschau.
+LIST_FIELDS = (
+    "id, title, created_at, updated_at,"
+    " source_count:sources(count),"
+    " source_preview:sources(filename, status),"
+    " last_question:messages(created_at)"
+)
+
 
 #: Dieselbe Obergrenze wie die Pruefung in der Tabelle
 #: (``check (length(btrim(title)) between 1 and 200)``). Beide Zahlen
@@ -67,16 +93,75 @@ class NotebookOut(BaseModel):
     updated_at: str
 
 
-@router.get("", response_model=list[NotebookOut])
+class SourcePreview(BaseModel):
+    """Eine Quelle, soweit die Uebersicht sie braucht.
+
+    Der Status steht dabei, weil die Karte eine Quellenfarbe erst vergibt,
+    wenn die Quelle bereit ist -- eine PDF, die noch eingelesen wird, hat in
+    der Liste einen grauen Punkt und traegt nichts zum Spektrum-Streifen bei.
+    """
+
+    filename: str
+    status: str
+
+
+class NotebookListItem(NotebookOut):
+    """Ein Notizbuch in der Liste.
+
+    Eigenes Modell statt zusaetzlicher Felder an ``NotebookOut``: Die
+    Einzelabfrage ``GET /api/notebooks/{id}`` laedt diese Angaben nicht und
+    wuerde sonst ``source_count: 0`` melden -- eine Zahl, die nicht stimmt,
+    ist schlechter als eine, die es nicht gibt.
+    """
+
+    source_count: int
+    source_preview: list[SourcePreview]
+    #: Wann zuletzt **gefragt** wurde, nicht wann zuletzt geantwortet wurde.
+    #: Deshalb nur Nachrichten mit ``role = user``. ``None``, solange niemand
+    #: gefragt hat.
+    last_question_at: str | None
+
+
+def _listeneintrag(zeile: dict) -> dict:
+    """Formt eine PostgREST-Zeile in die Antwort der Liste um.
+
+    PostgREST liefert eingebettete Angaben immer als Liste, auch die
+    Aggregatfunktion: ``source_count`` kommt als ``[{"count": 3}]`` an, bei
+    einem leeren Notizbuch als ``[{"count": 0}]``. ``last_question`` ist
+    entweder einelementig oder leer.
+    """
+    anzahl = zeile.pop("source_count", None) or [{}]
+    frage = zeile.pop("last_question", None) or []
+    return {
+        **zeile,
+        "source_count": anzahl[0].get("count", 0),
+        "source_preview": zeile.get("source_preview") or [],
+        "last_question_at": frage[0]["created_at"] if frage else None,
+    }
+
+
+@router.get("", response_model=list[NotebookListItem])
 def list_notebooks(user: CurrentUserDep, settings: SettingsDep) -> list[dict]:
     client = user_client(settings, user.token)
     result = (
         client.table("notebooks")
-        .select(FIELDS)
+        .select(LIST_FIELDS)
         .order("updated_at", desc=True)
+        # Vorschau in der Reihenfolge, in der die PDFs hinzugefuegt wurden --
+        # dieselbe Reihenfolge, in der die Notizbuch-Ansicht ihre Farben
+        # vergibt. Liefe sie hier anders herum, truege dieselbe Quelle in der
+        # Uebersicht eine andere Farbe als im Notizbuch.
+        .order("created_at", desc=False, foreign_table="source_preview")
+        .limit(SOURCE_PREVIEW_LIMIT, foreign_table="source_preview")
+        # Filter auf einer eingebetteten Ressource sortiert die Elternzeile
+        # nicht aus: Ein Notizbuch ohne Fragen steht weiter in der Liste, nur
+        # mit leerem ``last_question``.
+        .eq("last_question.role", "user")
+        .order("created_at", desc=True, foreign_table="last_question")
+        .limit(1, foreign_table="last_question")
         .execute()
     )
-    return result.data
+    return [_listeneintrag(zeile) for zeile in result.data]
 
 
 @router.post("", response_model=NotebookOut, status_code=status.HTTP_201_CREATED)
