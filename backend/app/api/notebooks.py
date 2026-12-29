@@ -15,7 +15,7 @@ from pydantic import BaseModel, Field
 from app.auth import CurrentUserDep
 from app.config import Settings, get_settings
 from app.db import user_client
-from app.errors import not_found
+from app.errors import ErrorCode, api_error, not_found
 
 router = APIRouter(prefix="/api/notebooks", tags=["notebooks"])
 
@@ -24,8 +24,40 @@ SettingsDep = Annotated[Settings, Depends(get_settings)]
 FIELDS = "id, title, created_at, updated_at"
 
 
+#: Dieselbe Obergrenze wie die Pruefung in der Tabelle
+#: (``check (length(btrim(title)) between 1 and 200)``). Beide Zahlen
+#: auseinanderlaufen zu lassen hiesse, dass die Datenbank etwas ablehnt, das
+#: die API durchgewunken hat -- und der Nutzer bekaeme dafuer einen 500.
+MAX_TITLE_CHARS = 200
+
+
 class NotebookIn(BaseModel):
-    title: str = Field(min_length=1, max_length=200)
+    # Laenge und Leerraum prueft der Handler, nicht Pydantic: Pydantic
+    # antwortet mit seinem eigenen Fehlerformat, die Oberflaeche erwartet aber
+    # ueberall dieselbe Form mit Code und Meldung. Ebenso in `chat.Question`.
+    title: str = Field(min_length=1)
+
+
+def _gepruefter_titel(roh: str) -> str:
+    """Trimmt zuerst, prueft danach -- in dieser Reihenfolge.
+
+    Die Tabelle prueft ``length(btrim(title))``. Wer hier nur die Rohlaenge
+    prueft, laesst einen Titel aus lauter Leerzeichen durch: Er ist eine
+    gueltige Zeichenkette mit Laenge fuenf und nach dem Trimmen leer. Die
+    Datenbank lehnt ihn dann mit ``23514`` ab, die Ausnahme ist unbehandelt,
+    und der Nutzer liest "Unerwarteter Fehler" statt "Bitte einen Titel
+    eingeben". Gemessen am 2026-12-29, siehe F-38.
+    """
+    titel = roh.strip()
+    if not titel:
+        raise api_error(ErrorCode.TITLE_EMPTY, status.HTTP_422_UNPROCESSABLE_ENTITY)
+    if len(titel) > MAX_TITLE_CHARS:
+        raise api_error(
+            ErrorCode.TITLE_TOO_LONG,
+            status.HTTP_422_UNPROCESSABLE_ENTITY,
+            limit=MAX_TITLE_CHARS,
+        )
+    return titel
 
 
 class NotebookOut(BaseModel):
@@ -54,7 +86,7 @@ def create_notebook(
     client = user_client(settings, user.token)
     result = (
         client.table("notebooks")
-        .insert({"title": payload.title.strip(), "owner_id": user.id})
+        .insert({"title": _gepruefter_titel(payload.title), "owner_id": user.id})
         .execute()
     )
     return result.data[0]
@@ -78,7 +110,7 @@ def rename_notebook(
     client = user_client(settings, user.token)
     result = (
         client.table("notebooks")
-        .update({"title": payload.title.strip()})
+        .update({"title": _gepruefter_titel(payload.title)})
         .eq("id", notebook_id)
         .execute()
     )
