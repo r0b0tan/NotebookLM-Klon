@@ -314,7 +314,12 @@ jobs:
         run: |
           set -euo pipefail
           set -a; . ../.env; set +a
-          python -m pytest tests/integration --junit-xml=integration.xml
+          # `../.venv/bin/python`, nicht `python`: In diesem Job liegen die
+          # Abhaengigkeiten im .venv des Wurzelverzeichnisses, nicht global --
+          # anders als im backend-Job, der pip global installiert. Mit `python`
+          # meldete der Schritt `No module named pytest`. Derselbe Pfad, den
+          # CLAUDE.md fuer lokal nennt.
+          ../.venv/bin/python -m pytest tests/integration --junit-xml=integration.xml
 
       # Derselbe Waechter wie in den anderen drei Jobs, unveraendert. Er traegt
       # hier die Last der Entscheidung aus E-33: Lokal darf eine fehlende
