@@ -1,6 +1,12 @@
 # AP-M5 — Hybrides Retrieval, gemessen
 
-**Status:** Untersuchung. **An der produktiven Anwendung ist nichts geaendert**
+**Status:** Abgeschlossene Untersuchung. **Die hybride Suche wird vor der
+Abgabe nicht in die produktive Anwendung uebernommen** — entschieden am
+29.12.2026. Was hier steht, ist eine experimentell untersuchte
+Weiterentwicklung samt ihren Einschraenkungen, keine Zusage und kein
+Umsetzungsstand.
+
+**An der produktiven Anwendung ist nichts geaendert**
 — weder an Extraktion, Chunking, Prompt noch am Retrieval. Der lexikalische
 Index entsteht im Arbeitsspeicher und verschwindet mit dem Prozess. Keine
 Migration, kein zusaetzlicher Dienst, keine neue Abhaengigkeit.
@@ -24,9 +30,11 @@ kann, stand Folgendes vorher fest:
   *Eine fruehere Fassung dieser Messung benutzte eine selbst zusammengestellte
   Liste, die Woerter aus der Formulierung der Evaluationsfragen enthielt —*
   `nennt`, `weist`, `anhand`, `beide`, `unterscheidet` *und sogar das
-  Inhaltswort* `werte`. *Das war Anpassung an den Datensatz und ist entfernt.
-  Das Ergebnis aendert sich dadurch nicht, aber die Messung war vorher nicht
-  sauber.*
+  Inhaltswort* `werte`. *Das war Anpassung an den Datensatz und ist entfernt.*
+  **Nachtrag vom 29.12.2026:** *Die Aussage „das Ergebnis aendert sich dadurch
+  nicht" galt fuer die Variantenwertung (6 von 9 und so fort) und war fuer die
+  Raenge einzelner Werte* **falsch** — *siehe „Wie belastbar sind diese Raenge?"
+  weiter unten.*
 * **BM25** mit k1=1,5 und b=0,75. Tokens sind Folgen aus Buchstaben und
   Ziffern, kleingeschrieben, ohne Stammformreduktion.
 * **Auffuellregel fuer D und E:** erst das Kontingent jeder Liste in Rangfolge,
@@ -88,9 +96,11 @@ sondern eine Folge des festen Budgets:
   Variante, die Plaetze an die lexikalische Liste abgibt, verliert sie. Bei
   einem Budget von acht kostet jeder lexikalische Platz genau einen
   Vektorplatz.
-* **F-01 erreicht keine einzige Variante.** Der unangepasste Wert `45.191` liegt
-  auf Vektorrang 10, und auch lexikalisch kommt er nicht nach vorn. Von den
-  beiden noetigen Werten ist durchgehend nur `26.087` im Kontext.
+* **F-01 erreicht in dieser Messung keine einzige Variante.** Der unangepasste
+  Wert `45.191` liegt auf Vektorrang 10; von den beiden noetigen Werten ist
+  durchgehend nur `26.087` im Kontext. Der lexikalische Rang dieses Chunks ist
+  allerdings **nicht belastbar** — er haengt an der Vorverarbeitung, siehe
+  naechsten Abschnitt.
 * **F ist deutlich schlechter.** Das korrigiert meine eigene fruehere Aussage:
   In der Ursachenanalyse hatte ich aus einer Simulation geschlossen, eine
   Zusammenfuehrung „holte F-04 in den Kontext". Sie tut das — aber ueber tiefe
@@ -110,6 +120,57 @@ sondern eine Folge des festen Budgets:
 
 Fuer F-01 ist in **keiner** Variante der vollstaendige Antwortkontext
 vorhanden. Fuer F-02 nur im Bestand, und dort auf den letzten beiden Plaetzen.
+
+### Wie belastbar sind diese Raenge? — Nachtrag vom 29.12.2026
+
+Zwischen diesem Bericht und `ap-m3-ursachenanalyse.md` steht ein **Widerspruch**,
+der aufgefallen ist und hier aufgeloest wird. Die Ursachenanalyse nennt fuer
+`45.191` den BM25-Rang **2**. Ein Rang 2 muesste in Variante B (rein lexikalisch,
+Top 8) zwingend im Kontext liegen; oben steht dort „–". Beides kann nicht
+gleichzeitig stimmen.
+
+Nachgerechnet wurde es auf demselben Datenbestand (8920 Chunks, unveraendert in
+der Datenbank), mit derselben Frage und ohne jeden Modellaufruf. Gemessen wurde
+der Rang des bestplatzierten Chunks, der den Wert enthaelt — variiert wurden
+ausschliesslich zwei Entscheidungen der Vorverarbeitung:
+
+| Stoppwoerter | Umlaute | Rang `45.191` | Rang `26.087` |
+|---|---|---:|---:|
+| keine | gefaltet | **30** | 44 |
+| keine | roh | 9 | 16 |
+| generische Funktionswoerter | gefaltet | 12 | 8 |
+| generische Funktionswoerter | roh | 7 | 3 |
+| + die verseuchten Woerter | gefaltet | 5 | 4 |
+| **+ die verseuchten Woerter** | **roh** | **2** | **1** |
+
+**Die letzte Zeile reproduziert die Ursachenanalyse exakt** — Rang 2 und Rang 1,
+genau die dort berichteten Zahlen. Damit ist die Abweichung erklaert und keine
+der beiden Zahlen erfunden: *Derselbe Chunk wandert allein ueber zwei
+Vorverarbeitungsentscheidungen zwischen Rang 2 und Rang 30.*
+
+Zwei Dinge folgen daraus, beide unangenehm:
+
+1. **Der Rang 2 hing an der verseuchten Stoppwortliste.** Sie entfernte mit
+   `unterscheidet`, `nennt`, `beide`, `anhand` und `werte` **fuenf Woerter, die
+   genau in der F-01-Frage stehen**, und schnitt die Anfrage damit auf
+   Inhaltsbegriffe zu. Das ist kein Zufallseffekt, sondern die Verseuchung, die
+   oben bereits eingeraeumt ist — sie wirkte auf F-01 am staerksten, weil die
+   Liste aus der Formulierung dieser Fragen stammte.
+2. **Die Evaluationsfragen stehen ASCII-transliteriert** (`Geschaeftsjahr`,
+   `fuer`), die PDF-Texte haben echte Umlaute. Faltet die Vorverarbeitung die
+   Umlaute, trifft `geschaeftsjahr` ploetzlich tausende Chunks und verwaessert
+   das Ranking; faltet sie nicht, faellt der Term ersatzlos weg. **Echte
+   Nutzerfragen haetten Umlaute.** Die lexikalische Messung haengt damit an einer
+   Eigenheit der Fragedatei und bildet das Produktionsverhalten nicht sauber ab.
+
+**Was das fuer den Bericht bedeutet.** Die Aussagen auf **Antwortebene** sind
+davon nicht beruehrt: Dort wurden die tatsaechlich zusammengestellten Kontexte an
+das Modell gegeben, und was darin lag, lag darin. Betroffen sind die
+**Rangtabellen einzelner Werte** — sie zeigen eine Richtung und sind keine
+Messgroesse mit zwei gueltigen Stellen. Und es ist ein dritter, eigenstaendiger
+Grund, die hybride Suche nicht vor der Abgabe umzusetzen: *Wir kennen die
+Empfindlichkeit des lexikalischen Teils gegenueber seiner eigenen
+Vorverarbeitung nicht.*
 
 ### Dubletten, Quellenvielfalt, Laufzeit, Ressourcen
 
@@ -235,7 +296,15 @@ ein Teil davon daran haengt, wie diese zehn Fragen formuliert sind. Die Zahlen
 sind belastbar fuer diesen Fragensatz; sie sind keine Zusicherung fuer beliebige
 Fragen.
 
-## Zwei eigene Messfehler, offengelegt
+## Drei eigene Messfehler, offengelegt
+
+**Alle Tabellen auf Antwortebene in diesem Bericht zeigen den Stand *nach*
+diesen Korrekturen.** Die ersten beiden Fehler hatten zusammen **48 von 400
+Durchgaengen** falsch eingeordnet, durchweg zuungunsten der Varianten; die
+Zahlen der Rohauswertung sind damit ueberholt und stehen hier bewusst nicht
+mehr. Gegenprobe: Jede Zeile der Variantentabelle summiert auf 100, und die
+Spalten der Fragetabelle summieren auf 38/26/36, 48/27/25, 66/15/19 und
+60/14/26.
 
 1. **Die Trefferpruefung verglich wieder Zeichenfolgen statt Betraege.**
    `21,854 Mrd. €` ist derselbe Wert wie `21.854 Mio. €`, wurde aber als
@@ -267,10 +336,24 @@ vor der Abgabe:
 
 1. **Der lexikalische Index gehoert nicht in den Arbeitsspeicher.** Gemessen:
    53 MB und 0,89 s Aufbau fuer **ein** Notizbuch mit 8920 Chunks, bei jedem
-   Prozessstart neu. Der richtige Ort ist die Volltextsuche von Postgres — eine
-   `tsvector`-Spalte mit GIN-Index und eine zweite Datenbankfunktion neben
+   Prozessstart neu. Der naheliegende Ort ist die Volltextsuche von Postgres —
+   eine `tsvector`-Spalte mit GIN-Index und eine zweite Datenbankfunktion neben
    `match_chunks`. Das ist **keine zusaetzliche Infrastruktur** (Postgres bringt
    es mit), aber es ist eine Migration und ein Nachtrag ueber 8920 Zeilen.
+
+   **Und es ist nicht dasselbe Verfahren.** Die hier gemessene Verbesserung ist
+   mit **BM25** gemessen (k1=1,5, b=0,75, ohne Stammformreduktion, Snowball-
+   Stoppwoerter). Die Volltextsuche von Postgres rangiert mit `ts_rank` oder
+   `ts_rank_cd` und ist **kein BM25**: Sie kennt keine
+   Dokumentlaengennormalisierung ueber b, keine Saettigung ueber k1 und
+   gewichtet ueber Wortgewichte und Abdeckung; die deutsche Konfiguration
+   stemmt ausserdem und wirft Stoppwoerter nach eigener Liste weg — und gerade
+   gegenueber Stoppwortbehandlung und Wortformen ist der lexikalische Teil
+   nachweislich empfindlich (siehe „Wie belastbar sind diese Raenge?").
+   **Die Zahlen dieses Berichts uebertragen sich deshalb nicht auf eine
+   tsvector-Umsetzung.** Wer diesen Weg geht, braucht eine **erneute
+   Evaluation** auf Antwortebene; die hier gemessenen 66 gegen 38 sind dafuer
+   kein Vorschuss, sondern nur der Anlass, es zu versuchen.
 2. **`fuse_rrf` entscheidet Gleichstand ueber die Aehnlichkeit**, und ein nur
    lexikalisch gefundener Chunk hat keine. Das hat in dieser Messung *zugunsten*
    der Vektorliste gewirkt und C nahe an A gehalten — die Verbesserung kam also
@@ -283,3 +366,29 @@ benennt eine klare Richtung, einen nicht verstandenen Mechanismus und zwei
 offene Entwurfsfragen. Eine Aenderung am Retrieval am Abgabetag, mit einem
 Index im Arbeitsspeicher und einer ungeklaerten Gleichstandsregel, waere das
 Gegenteil dessen, was diese Untersuchung nahelegt.
+
+## Geltungsbereich dieser Zahlen
+
+Damit aus diesem Bericht nichts gelesen wird, was er nicht hergibt:
+
+* **Gemessen wurden zehn Fragen an drei Geschaeftsberichten eines einzigen
+  Konzerns.** Das ist ein Fragensatz, keine Stichprobe. Aus „66 von 100
+  Durchgaengen korrekt" folgt **keine Trefferquote der Anwendung** und keine
+  Aussage darueber, wie gut sie beliebige PDFs beantwortet.
+* **Die zehn Fragen sind absichtlich schwer.** Sie wurden fuer die
+  Ursachenanalyse danach ausgesucht, dass sie Tabellen, Mehrjahresuebersichten
+  und dokumentenuebergreifende Zusammenhaenge treffen — also genau die Stellen,
+  an denen die Baseline versagt hat. Ein Fragensatz aus Fliesstext derselben
+  Dokumente faellt anders aus, in beide Richtungen unbekannt weit.
+* **Die Varianten sind untereinander vergleichbar, die Absolutwerte nicht
+  uebertragbar.** Gleiche Fragen, gleiches Modell, gleicher Prompt, gleiche
+  Wiederholungszahl: Der Vergleich A gegen C traegt. Die Zahl 66 traegt nur fuer
+  diesen Satz.
+* **Nichtdeterministik ist nicht wegmessbar.** Zehn Wiederholungen je Frage
+  zeigen, dass dieselbe Frage bei identischem Kontext in beide Richtungen
+  ausgehen kann (F-06 in C: 6 von 10). Einzelne Zellen sind entsprechend
+  unscharf; die Spaltensummen sind es weniger.
+* **Ueber einspaltige, gewoehnliche PDFs sagt diese Messung nichts.** Alle drei
+  Dokumente sind mehrspaltige Geschaeftsberichte mit Zahlentabellen. Die
+  Funktionsfaehigkeit bei gewoehnlichen Dokumenten ist ein eigener, offener
+  Pruefpunkt.

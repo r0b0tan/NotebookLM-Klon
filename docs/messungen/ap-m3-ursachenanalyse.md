@@ -529,6 +529,19 @@ Eine Zusammenfuehrung holte also **F-04 in den Kontext** — den Fall, der sonst
 dreizehnmal von dreizehn eine falsche Zahl nennt — und behielte F-07, F-08 und
 F-09. F-01 und F-05 blieben draussen.
 
+**Nachtrag vom 29.12.2026 — die Raenge in diesen beiden Tabellen sind nicht
+belastbar.** Die handgeschriebene Stoppwortliste enthielt Woerter aus der
+Formulierung der Evaluationsfragen (`unterscheidet`, `nennt`, `beide`, `anhand`
+und das Inhaltswort `werte`); fuenf davon stehen in der F-01-Frage. Nachgerechnet
+auf demselben Datenbestand wandert der Rang von `45.191` allein ueber
+Stoppwortliste und Umlautbehandlung zwischen **2 und 30** — der hier berichtete
+Rang 2 entsteht genau unter der verseuchten Liste. Die Aussage „alle drei
+Retrieval-Ausfaelle waeren lexikalisch innerhalb des Budgets gewesen" ist damit
+**nicht gesichert**. Die Aufloesung steht in
+`ap-m5-hybrides-retrieval.md`, Abschnitt „Wie belastbar sind diese Raenge?";
+die saubere Messung dort kommt auf dasselbe Gesamtbild (BM25 und Vektorsuche
+versagen an verschiedenen Stellen), aber nicht auf dieselben Raenge.
+
 **Was diese Gegenprobe nicht ist.** Der BM25-Index ist eine Eigenbau-Messung mit
 handgeschriebener Stoppwortliste und ohne Stammformreduktion; die
 Zusammenfuehrung ist auf vorberechneten Raengen simuliert, nicht in der
