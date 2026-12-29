@@ -257,3 +257,29 @@ def alice_rag_source(api, alice, alice_notebook) -> dict:
         )
     assert response.status_code == 201, response.text
     return _eingelesen(api, alice, response.json())
+
+
+@pytest.fixture
+def alice_bauteile_source(api, alice, alice_notebook) -> dict:
+    """Eine **zweite**, byteverschiedene Quelle im selben Notizbuch.
+
+    Zusammen mit ``alice_rag_source`` ergibt das den Normalfall einer
+    Recherche: zwei Dokumente, zu denen dieselbe Unterhaltung Fragen stellt.
+    Byteverschieden muss sie sein, seit die Dublettensperre (E-32) dieselbe
+    Datei im selben Notizbuch mit 409 abweist -- zweimal dieselbe Fixture
+    ergaebe keine zwei Quellen mehr, sondern einen Fehlschlag im Aufbau.
+
+    Die beiden Dokumente teilen sich **kein** Fachwort: ``Kuendigungsfrist``
+    kommt nur in ``rag.pdf`` vor, ``Druckventil`` nur hier. Erst dadurch laesst
+    sich pruefen, *welche* Datei ein Beleg nennt -- bei zwei inhaltlich
+    aehnlichen Quellen waere jede Zuordnung gleich plausibel.
+    """
+    pdf = Path(__file__).parents[1] / "fixtures" / "folgefrage.pdf"
+    with pdf.open("rb") as handle:
+        response = api.post(
+            f"/api/notebooks/{alice_notebook}/sources",
+            files={"file": ("bauteile.pdf", handle, "application/pdf")},
+            headers=auth(alice),
+        )
+    assert response.status_code == 201, response.text
+    return _eingelesen(api, alice, response.json())
