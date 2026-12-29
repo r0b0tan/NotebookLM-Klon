@@ -2040,6 +2040,148 @@ die Komponente dazwischen neu, ist das Feld kurz leer. Nicht gemessen.
 
 ---
 
+## F-38 — Was niemand ausfuehrt, meldet auch nicht, dass es falsch ist
+
+**Status: behoben am 2026-12-29.** Gefunden auf Christophs Frage, wieso so
+grundlegende Dinge nicht getestet werden. Die Frage kam nach der
+Dublettensperre (E-32) und war berechtigt -- die Antwort besteht aber aus drei
+verschiedenen Ursachen, von denen nur eine eine Testluecke ist.
+
+### Erstens: Die fehlende Dublettensperre war gar keine Testluecke
+
+Sie war eine Funktionsluecke. Kein Test meldet eine Funktion, die nie gebaut
+wurde; Tests pruefen, was da ist. Dass sie fehlte, folgt aus E-13 („bewusst
+nichts dazuerfinden") und war insofern Absicht.
+
+Was man aber haette sehen koennen: Die Tabelle **sah** geschuetzt aus.
+
+```sql
+storage_path text not null unique
+```
+
+Ein Unique-Constraint -- auf einer Spalte, die eine frisch erzeugte UUID
+enthaelt und deshalb nie kollidieren kann. Das liest sich wie ein Schutz und
+ist keiner. **Beim Lesen eines Schemas zaehlt nicht, ob ein Constraint
+dasteht, sondern worauf er liegt.**
+
+### Zweitens: QA-15 war still unbrauchbar geworden
+
+Im QA-Katalog stand „Zu viele Seiten | `gross.pdf` | (Grenze: 200)". E-30 hob
+die Grenze auf 400, `gross.pdf` hat gemessen 200 Seiten -- der Fall pruefte
+seit dem 2026-12-28 das Gegenteil dessen, was dastand: Das Dokument wird
+angenommen.
+
+Der Grund ist benennbar und hat nichts mit Nachlaessigkeit zu tun. Die Tests
+zur Seitengrenze setzen die Grenze **selbst** (`grenze=1`, `grenze=9999`) und
+pruefen die Mechanik. Das ist richtig so: Ein Test, der „400" festnagelt,
+waere nur eine zweite Kopie der Konfiguration und wuerde bei jeder Aenderung
+rot, ohne je einen Fehler zu finden. Die Folge ist jedoch, dass **kein Test
+den konfigurierten Wert kennt**. Nachgeprueft, wer bei E-30 mitgezogen wurde:
+
+| Ort | Stand |
+|---|---|
+| `config.py` | 400 |
+| `.env.example` | 400 |
+| `discovery.md` | mit Nachtrag auf 400 |
+| `entscheidungen-christoph.md` | E-30 |
+| **`qa-katalog.md`** | **200** |
+
+Vier von fuenf wurden gepflegt. Der eine, der liegen blieb, ist genau der, den
+kein Programm liest. **Ein Handprueffall, den niemand ausfuehrt, meldet nie,
+dass er falsch ist** -- dieselbe Familie wie F-20, F-28, F-29 und F-30:
+„nichts gefunden" zaehlt als „in Ordnung". Zum fuenften Mal in diesem Projekt.
+
+### Drittens: ein echter Fehler, 500 statt Fehlermeldung
+
+Gesucht wurde gezielt nach Stellen, an denen die API eine andere Groesse
+prueft als die Datenbank. Eine gab es:
+
+```
+POST /api/notebooks  {"title": "     "}
+→ postgrest.exceptions.APIError: new row for relation "notebooks"
+  violates check constraint "notebooks_title_check"  (code 23514)
+→ HTTP 500 {"code": "internal_error", "message": "Unerwarteter Fehler."}
+```
+
+Pydantic prueft `min_length=1` auf der **Rohlaenge**, die Tabelle prueft
+`length(btrim(title))` auf der **getrimmten**. Fuenf Leerzeichen bestehen die
+erste Pruefung und fallen durch die zweite. Dasselbe beim Umbenennen, das
+`payload.title.strip()` schrieb -- getrimmt, aber ungeprueft.
+
+Einordnung, damit es nicht groesser wirkt, als es ist: Ueber die eigene
+Oberflaeche ist das nicht erreichbar, der Knopf haengt an
+`!neuerTitel.trim()`. Es braucht einen direkten API-Aufruf. Aber die API ist
+Teil dessen, was bewertet wird.
+
+**Was dabei ausdruecklich in Ordnung war** -- auch das gehoert in einen
+ehrlichen Befund:
+
+- `filename`: Der Handler kuerzt mit `[:300]`, bevor er schreibt. Ein Name mit
+  404 Zeichen liefert 201, nicht 500.
+- `content` (die Frage): vollstaendig abgedeckt in
+  `test_kontingent.py::TestFragePruefen`, einschliesslich `\u00a0`. Dort war
+  derselbe Gedanke schon einmal zu Ende gedacht.
+
+Die Luecke war also punktuell, nicht flaechig.
+
+### Behoben, vier Teile
+
+1. **Trimmen vor dem Pruefen.** `_gepruefter_titel` in `api/notebooks.py`
+   trimmt zuerst und prueft danach, mit eigenen Fehlercodes `title_empty` und
+   `title_too_long` -- derselbe Weg wie `chat.Question`, damit die Oberflaeche
+   ueberall dieselbe Form bekommt. `MAX_TITLE_CHARS = 200` steht neben dem
+   Verweis auf die Tabellenpruefung.
+2. **Die Zahl aus dem QA-Katalog entfernt**, statt sie auf 400 zu setzen.
+   Zwei Wahrheiten waren der Grund, warum sie auseinanderliefen; QA-16 nennt
+   jetzt ebenso `MAX_UPLOAD_BYTES` statt „25 MB".
+3. **Eine Fixture, die per Bauart ueber der Grenze liegt**
+   (`zu_viele_seiten.pdf`, 401 Seiten) -- und zwei Waechtertests, die den
+   **Abstand** zur konfigurierten Grenze pruefen, in beide Richtungen. Wer die
+   Grenze verschiebt, bekommt sie rot auf den Tisch, mit der Anweisung in der
+   Meldung.
+4. **Die Fixture-Erzeugung vergleicht jetzt Zeitstempel** statt auf
+   `simple.pdf` zu pruefen. Vorher waere eine neu hinzugekommene Fixture auf
+   keiner Maschine entstanden, auf der die alten schon lagen -- der Test
+   haette bei allen anderen an einer fehlenden Datei gescheitert, nur nicht
+   bei dem, der sie hinzugefuegt hat.
+
+### Mutationsproben, vier Stueck
+
+| Mutation | Erwartet | Gemessen |
+|---|---|---|
+| `if not roh` statt `if not titel` (der alte Fehler) | die Leerraumfaelle rot | **9 failed, 8 passed** |
+| Grenze auf 800 | Waechter meldet die Fixture | rot, mit Handlungsanweisung |
+| Grenze auf 150 | Waechter meldet `gross.pdf` | rot, Gegenrichtung |
+| `make_fixtures.py` angefasst | alle Fixtures neu | `simple.pdf` neu erzeugt: **ja** |
+
+### Lehre, drei Stueck
+
+- **Ein Constraint im Schema ist erst dann ein Schutz, wenn man nachsieht,
+  worauf er liegt.** `unique` auf einer frischen UUID beruhigt nur.
+- **Wo die API eine andere Groesse prueft als die Datenbank, ist der
+  Unterschied immer ein 500.** Nicht eine Meldung, nicht ein 422 -- ein
+  Serverfehler, weil die Ausnahme von unten kommt, wo niemand sie erwartet.
+- **Ein Dokument, das kein Programm liest, veraltet lautlos.** Entweder es
+  nennt keine Zahlen, die anderswo stehen, oder ein Test haelt es fest. Die
+  erste Variante ist billiger.
+
+### Abgesichert durch
+
+- `backend/tests/integration/test_eingabegrenzen.py` -- 17 Faelle zu Titel und
+  Dateiname, in beide Richtungen abgegrenzt.
+- `backend/tests/test_seitengrenze.py` -- die beiden Waechter auf dem Abstand
+  zwischen Fixture und Grenze.
+- `test_kontingent.py::TestFragePruefen` -- die Frage, unveraendert.
+
+### Noch nicht erledigt
+
+QA-58 („Titel aus Leerzeichen") steht als Handfall im Katalog, weil die
+Oberflaeche den Knopf sperrt. Dass die **API** denselben Fall sauber abweist,
+prueft der Testlauf -- von Hand ist es gar nicht ausloesbar, und genau das ist
+der Grund, warum es ein Test sein muss und kein Katalogeintrag.
+
+---
+
 ## Kleinkram aus Versionsunterschieden
 
 Keine Denkfehler, aber Zeitfresser — festgehalten, damit sie es nicht zweimal
