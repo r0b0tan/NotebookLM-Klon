@@ -1912,6 +1912,133 @@ aufgenommen, weil kein Test den echten Prozesstod abdeckt.
 
 ---
 
+## F-37 — Der wacklige Browsertest lag nicht am Retrieval, sondern an der Uhr
+
+**Status: Test behoben am 2026-12-28, Ursache festgehalten und offen.** Gefunden
+auf Christophs Auftrag, dem wackligen Test nachzugehen.
+
+**Symptom:** Der Browsertest „ein Zitat auf Seite 180 rendert genau diese Seite"
+fiel in etwa jedem vierten vollen Lauf um, einzeln dagegen acht von acht Mal
+gruen. Gemeldet wurde:
+
+```
+expect(locator).toContainText("Seite 42") failed
+Locator: locator('[data-rolle="assistant"]').nth(1)
+Received: "Die Notfallkennung des Reaktorblocks lautet sieben-vier-zwei. [1]
+           1 gross.pdf · Seite 180"
+```
+
+**Die naheliegende Deutung, die falsch war:** Ich hatte das als Retrieval-Fehler
+gelesen -- die zweite Antwort zitiere die falsche Seite -- und auf `match_chunks`
+gezeigt, das `order by c.embedding <=> p_query_embedding` ohne zweites Kriterium
+sortiert. Dazu passte, dass das lexikalische Doppel Gleichstaende erzeugt. Die
+Deutung klang geschlossen und war in jedem Teil unbelegt.
+
+**Gemessen statt vermutet, drei Befunde:**
+
+1. **Die Suche ist deterministisch.** Dieselbe Anfrage vierzigmal gegen dieselbe
+   Datenbank: eine einzige Reihenfolge, keine Abweichung. Seite 42 gewinnt die
+   Zusammenfuehrung mit RRF 0,0320 gegen 0,0164 fuer Seite 180 -- Faktor zwei,
+   keine Kante.
+2. **Es gibt gar keinen Vektor-Index.** Weder HNSW noch IVFFlat liegt auf
+   `chunks`; die Suche ist ein exakter Scan. Naeherung als Erklaerung scheidet
+   damit aus. (Die Discovery hatte HNSW vorgesehen -- bei 600 Chunks ohne
+   Folgen, aber es steht nirgends, dass darauf verzichtet wurde.)
+3. **Die Gleichstaende gibt es wirklich, nur an der falschen Stelle.** Vier
+   Chunks liegen auf exakt 0,3104, aber auf den Raengen 8 bis 11. Sie tragen
+   1/68 bei und koennen Platz 1 nicht umwerfen.
+
+**Die tatsaechliche Ursache:** Im eingefangenen roten Lauf zitierten **beide**
+Antworten richtig -- Seite 42 und Seite 180. Verkehrt war die Reihenfolge:
+
+```
+22:37:01.158  user       Was regelt Anhang 42?
+22:37:01.163  assistant  Der Abschnitt Anhang 42 ...        -> Seite 42
+22:37:03.381  user       Wie lautet die Notfallkennung?
+22:37:03.387  assistant  Die Notfallkennung ...             -> Seite 180
+```
+
+Die *zweite* Runde traegt einen Zeitstempel 2,2 Sekunden **vor** der ersten.
+`GET /notebooks/{id}/messages` sortiert allein nach `created_at`, also rutschte
+sie nach oben, und `nth(1)` zeigte auf die erste Antwort.
+
+**Der Beweis, dass die Uhr und nicht die Nebenlaeufigkeit schuld ist:** Unter
+3787 Runden in der lokalen Datenbank steht in einer die **Antwort 2,946
+Sekunden vor ihrer eigenen Frage**. Beide Zeilen fuegt derselbe Handler
+nacheinander ein, in einer einzigen Anfrage -- dazwischen kann sich keine
+zweite Anfrage schieben. Insgesamt widersprechen 764 von 7735 Zeilen der
+monotonen Transaktionsnummer `xmin`, die groessten Rueckspruenge messen
+5,076 Sekunden.
+
+Dass WSL2 und Docker dafuer bekannt sind, ist eine Zuschreibung, keine Messung:
+Der Versatz zwischen Datenbank- und Hostuhr liegt im Normalfall stabil bei
++30 ms, ein einmaliger Sprung zeigt sich darin nicht. Bewiesen ist, dass
+`created_at` nicht monoton ist -- nicht, warum.
+
+**Was daran mehr wiegt als der Test:** `_verlauf` liest denselben Verlauf mit
+`order("created_at", desc=True)` und speist ihn in den Prompt **und** in die
+angereicherte zweite Suchanfrage aus E-21. Springt die Uhr, bekommt das Modell
+die Unterhaltung in falscher Reihenfolge -- und der Nutzer sieht sie so. Auf
+der gehosteten Instanz ist die Uhr NTP-gefuehrt, das Risiko also klein; dass
+die Reihenfolge eines Gespraechs an einer Wanduhr haengt, bleibt ein
+Entwurfsproblem. Ein Tiebreaker `(created_at, id)` hilft dagegen **nicht**:
+Bei drei Sekunden Versatz braucht es einen monotonen Schluessel, etwa eine
+Sequenzspalte. Das ist nicht umgesetzt und zu entscheiden.
+
+**Lehre, zwei Stueck.**
+
+Erstens: *Einzeln gruen, im Verbund rot* ist kein Hinweis auf Nebenlaeufigkeit
+im Pruefling -- hier war es ein Hinweis auf eine Annahme im Test. Dass ich
+zuerst beim Retrieval gesucht habe, lag daran, dass dort die interessantere
+Geschichte lag.
+
+Zweitens: Eine Zusicherung ueber die *Position* sichert etwas anderes zu als
+beabsichtigt. `nth(1)` fragt „die zweite Antwort von oben", gemeint war „die
+Antwort auf die zweite Frage". Solange beides zusammenfaellt, faellt der
+Unterschied nicht auf.
+
+**Es traf zwei Stellen, nicht eine.** Nach der ersten Korrektur fiel die
+Testdatei im naechsten Stapel wieder um, an einer anderen Zusicherung: Nach
+dem Neuladen erwartete `[data-rolle="user"]').first()` die erste Frage und
+bekam die Folgefrage. Ich hatte diese Stelle vorher als unbedenklich
+eingestuft, weil davor `toHaveCount` steht -- bei **vier** Wortmeldungen ist
+`first()` aber genauso eine Positionsannahme wie `nth(1)`. Dieselbe Mechanik,
+und hier mit dem nutzersichtbaren Symptom: Nach einem Neuladen stand die
+Folgefrage ueber der ersten Frage.
+
+**Behoben am Test, nicht an der Ursache:** Antwort und Frage werden jetzt ueber
+ihren Gegenstand gefunden (`filter({ hasText: ... })`) statt ueber ihre
+Position, an allen drei betroffenen Stellen. Das ist die richtige Zusicherung
+unabhaengig von der Uhr. Die Nichtmonotonie von `created_at` bleibt offen.
+
+Die drei verbliebenen `first()` in der Datei stehen jeweils unmittelbar hinter
+einem `toHaveCount(1)`; bei genau einem Element ist die Position eindeutig.
+
+**Mutationsproben, beide noetig:**
+
+- Verlauf in der Oberflaeche verkehrt herum (`[...messages].reverse()`): Der
+  neue Test bleibt gruen, der alte wird rot -- mit **woertlich derselben**
+  Fehlermeldung wie der echte Fehlschlag. Damit ist der Zusammenhang belegt
+  und nicht nur plausibel.
+- Nur die erste Fundstelle wirkt (`schonEinmal`-Sperre im Betrachter): Der
+  neue Test wird rot, und zwar am zweiten Sprung (erwartet 42, erhalten 180).
+  Er prueft also weiterhin, wofuer dieser Teil da ist.
+
+**Abgesichert durch:** `frontend/e2e/notizbuch.spec.ts`, die Faelle „ein Zitat
+auf Seite 180 rendert genau diese Seite" und „von der Anmeldung bis zur
+Fundstelle und zurueck nach dem Neuladen". Beide ueberstehen eine vollstaendig
+umgedrehte Reihenfolge. Gegen die Nichtmonotonie selbst sichert nichts zu --
+sie ist festgehalten, nicht behoben.
+
+**Noch nicht erklaert:** Die Testreihe ist damit nicht stabil. Ein weiterer,
+unabhaengiger Wackelkandidat sitzt in `zitat-navigation.spec.ts`
+(„Die Komponente meldet keine gerenderte Seite" aus `waitUntilPainted`).
+Verdacht: Dort wird erst auf `data-painted` gewartet und danach in einem
+zweiten, nicht wiederholenden Schritt `data-rendered-page` gelesen -- rendert
+die Komponente dazwischen neu, ist das Feld kurz leer. Nicht gemessen.
+
+---
+
 ## Kleinkram aus Versionsunterschieden
 
 Keine Denkfehler, aber Zeitfresser — festgehalten, damit sie es nicht zweimal
