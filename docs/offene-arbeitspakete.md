@@ -14,8 +14,9 @@ steht daneben der Befehl, mit dem sich der Stand nachsehen lässt.
 
 **Zustand: fertig geschrieben, nicht integriert.**
 
-Der Code liegt auf dem **nur lokalen** Branch `test/mehrere-quellen`, Commit
-`3e9c953`. Kein Upstream, kein Pull Request, nicht auf `origin`.
+Der Code liegt auf dem Branch `test/mehrere-quellen`, Commit `3e9c953`.
+**Seit dem 2026-12-29 auf `origin`**, samt Tag — aber weiterhin ohne Pull
+Request und nicht nach `master` integriert.
 
 ```bash
 git log --oneline -1 ap-01-mehrere-quellen     # erwartet: 3e9c953
@@ -31,9 +32,12 @@ Enthalten sind:
 | `backend/tests/integration/conftest.py` (Erweiterung) | 26 |
 
 **Gegen Verlust gesichert:** Der Commit trägt das Tag
-`ap-01-mehrere-quellen`. Ein versehentliches `git branch -D` kostet ihn damit
-nicht mehr. **Das Tag liegt nur lokal** — gegen einen Plattenschaden hilft es
-nicht. Dagegen hilft allein ein Push, und der braucht eine Freigabe.
+`ap-01-mehrere-quellen`, und beides liegt seit dem 2026-12-29 auch auf
+`origin` — ein Plattenschaden kostet ihn damit nicht mehr.
+
+```bash
+git ls-remote --heads --tags origin | grep mehrere   # erwartet: zwei Zeilen
+```
 
 **Warum es liegt:** Der Branch zweigt vor `#24`/`#25` ab; eine Integration
 braucht einen Rebase und einen eigenen Durchlauf. Das ist ein Arbeitspaket,
@@ -84,5 +88,8 @@ Löschen der Zeile sind die `storage_path`-Werte nicht mehr zu ermitteln.
 - **E-27 bis E-33 stehen auf `offen`.** Sieben Entscheidungen sind umgesetzt und
   gemergt, aber noch nicht bestätigt. Vor der Abgabe sollte das nicht so stehen
   bleiben. (E-34 ist am 2026-12-29 bestätigt worden.)
-- **Elf bereits gemergte Branches liegen noch auf `origin`.** Kosmetisch.
+- **Bereits gemergte Branches liegen noch auf `origin`.** Kosmetisch.
   `git ls-remote --heads origin`.
+- **E-34 ist bestätigt und PR #26 ist am 2026-12-29 nach `master` gemergt.**
+  Die Messungen zu AP-M3 bis AP-M5 liegen in **PR #27**, der nur Dokumentation
+  und eine abgewählte Messmechanik enthält.
