@@ -130,6 +130,15 @@ def _absatz(thema: str, anzahl: int, versatz: int = 0) -> list[str]:
 # "Notfallkennung" kommt im gesamten Dokument genau einmal vor. Jede Seite
 # traegt ihre Nummer im Fuelltext, damit die Suche Seiten nicht verwechselt.
 GROSS_SEITEN = 200
+
+#: Seitenzahl der Fixture fuer "zu viele Seiten".
+#:
+#: Muss ueber ``MAX_PAGES_PER_PDF`` liegen (Standard 400, siehe E-30). Wird die
+#: Grenze angehoben, muss diese Zahl mitwachsen -- darauf verlaesst sich aber
+#: niemand: `tests/test_seitengrenze.py` prueft den Abstand und wird rot, statt
+#: dass der QA-Fall still unbrauchbar wird. Genau das war bei QA-15 passiert,
+#: als E-30 die Grenze von 200 auf 400 hob (F-38).
+ZU_VIELE_SEITEN = 401
 GROSS_FACT = "Die Notfallkennung des Reaktorblocks lautet sieben-vier-zwei."
 GROSS_FACT_PAGE = 180
 GROSS_QUESTION = "Wie lautet die Notfallkennung?"
@@ -234,6 +243,20 @@ def build_folgefrage_eval(
         if name in ohne_preis:
             zeilen = [z for z in zeilen if not z.startswith(f"Der Austausch {genitiv} kostet")]
         _page(c, zeilen, leading=20, size=10)
+    c.save()
+
+
+def build_zu_viele_seiten(path: Path) -> None:
+    """Ein Dokument oberhalb von ``MAX_PAGES_PER_PDF`` -- fuer QA-15.
+
+    Bewusst schlank: Diese Seiten werden nie extrahiert. Die Seitenzahl wird
+    **vor** dem Extrahieren geprueft (`test_seitenzahl_extrahiert_nicht`), das
+    ist ja gerade der Zweck der Grenze. Eine Zeile je Seite genuegt und haelt
+    die Datei klein.
+    """
+    c = canvas.Canvas(str(path), pagesize=A4)
+    for nummer in range(1, ZU_VIELE_SEITEN + 1):
+        _page(c, [f"Seite {nummer} von {ZU_VIELE_SEITEN}."])
     c.save()
 
 
@@ -352,6 +375,7 @@ def main() -> None:
     )
     build_folgefrage_eval(HERE / "folgefrage_eval_entfallen.pdf", ohne_preis=("Druckventil",))
     build_gross(HERE / "gross.pdf")
+    build_zu_viele_seiten(HERE / "zu_viele_seiten.pdf")
     for angle in (90, 180, 270):
         build_rotated(simple, HERE / f"rotated_{angle}.pdf", angle)
     build_cropbox(simple, HERE / "cropbox.pdf")

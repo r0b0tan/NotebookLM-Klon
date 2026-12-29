@@ -14,6 +14,8 @@ from fastapi import HTTPException, status
 
 class ErrorCode(StrEnum):
     NOT_FOUND = "not_found"
+    TITLE_EMPTY = "title_empty"
+    TITLE_TOO_LONG = "title_too_long"
     NOT_A_PDF = "not_a_pdf"
     FILE_TOO_LARGE = "file_too_large"
     EMPTY_FILE = "empty_file"
@@ -61,6 +63,8 @@ DAUERHAFTE_FEHLER: frozenset[ErrorCode] = frozenset(
 
 MESSAGES: dict[ErrorCode, str] = {
     ErrorCode.NOT_FOUND: "Nicht gefunden.",
+    ErrorCode.TITLE_EMPTY: "Bitte einen Titel eingeben.",
+    ErrorCode.TITLE_TOO_LONG: "Der Titel ist zu lang.",
     ErrorCode.NOT_A_PDF: "Nur PDF-Dateien werden unterstützt.",
     ErrorCode.FILE_TOO_LARGE: "Die Datei ist zu groß.",
     ErrorCode.EMPTY_FILE: "Die Datei ist leer.",

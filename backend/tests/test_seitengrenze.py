@@ -143,3 +143,62 @@ def test_jeder_dauerhafte_fehler_hat_einen_text():
     for code in DAUERHAFTE_FEHLER:
         assert MESSAGES.get(code), f"{code} hat keinen Text fuer die Oberflaeche"
     assert MESSAGES.get(ErrorCode.RETRY_POINTLESS)
+
+
+# --- Die Fixtures gegen die konfigurierte Grenze ---------------------------
+#
+# Die Tests oben setzen die Grenze selbst (1 bzw. 9999) und pruefen die
+# Mechanik. Das ist richtig so -- ein Test, der "400" festnagelt, waere nur
+# eine zweite Kopie der Konfiguration. Die Folge ist aber, dass **kein** Test
+# den konfigurierten Wert kennt. Genau daran ging QA-15 still kaputt: E-30 hob
+# die Grenze von 200 auf 400, `gross.pdf` hat 200 Seiten, und der Handfall
+# "Zu viele Seiten | gross.pdf" war damit unbrauchbar, ohne dass irgendetwas
+# rot wurde. Niemand fuehrt einen Handprueffall aus, um zu erfahren, dass er
+# falsch ist (F-38).
+#
+# Die beiden folgenden Tests schliessen nicht den Fall, sondern die Luecke:
+# Sie pruefen den **Abstand** zwischen Fixture und Grenze, in beide
+# Richtungen. Wer die Grenze verschiebt, bekommt sie rot auf den Tisch.
+
+
+def _standardgrenze() -> int:
+    """Der eingebaute Standardwert, ohne eine `.env` zu lesen.
+
+    `Settings()` zu bauen braeuchte Supabase-Variablen -- diese Datei laeuft
+    aber im Unit-Lauf, ohne Umgebung. Das Feld selbst traegt den Wert.
+    """
+    from app.config import Settings
+
+    return int(Settings.model_fields["max_pages_per_pdf"].default)
+
+
+def test_die_fixture_fuer_zu_viele_seiten_liegt_ueber_der_grenze(fixture_path):
+    from pypdf import PdfReader
+
+    grenze = _standardgrenze()
+    seiten = len(PdfReader(str(fixture_path("zu_viele_seiten.pdf"))).pages)
+    assert seiten > grenze, (
+        f"`zu_viele_seiten.pdf` hat {seiten} Seiten, die Grenze steht auf "
+        f"{grenze}. Damit laesst sich QA-15 nicht mehr pruefen: Das Dokument "
+        "wird angenommen statt abgewiesen. ZU_VIELE_SEITEN in "
+        "`make_fixtures.py` anheben und die Fixtures neu erzeugen."
+    )
+
+
+def test_das_grosse_dokument_liegt_unter_der_grenze(fixture_path):
+    """Die Gegenrichtung, und genauso noetig.
+
+    `gross.pdf` traegt die Fundstelle auf Seite 180 fuer E-18 und **muss**
+    eingelesen werden koennen. Faellt es ueber die Grenze, scheitert nicht
+    dieser Test, sondern der Browsertest -- mit einer Meldung ueber eine
+    nicht gerenderte Seite, aus der niemand die Ursache liest.
+    """
+    from pypdf import PdfReader
+
+    grenze = _standardgrenze()
+    seiten = len(PdfReader(str(fixture_path("gross.pdf"))).pages)
+    assert seiten <= grenze, (
+        f"`gross.pdf` hat {seiten} Seiten und faellt damit ueber die Grenze "
+        f"von {grenze}. Der Durchlauf bis zur Fundstelle auf Seite 180 ist "
+        "dann nicht mehr pruefbar."
+    )

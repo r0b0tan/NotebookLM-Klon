@@ -120,6 +120,19 @@ dort nicht hingehoert.
 - **Pruefungen, die nur nach unten abgrenzen, sind halb so viel wert.**
   „Der Zielsatz liegt in der Markierung" ist auch erfuellt, wenn die ganze
   Seite markiert ist. Immer auch nach oben abgrenzen.
+- **Ein Constraint im Schema ist erst dann ein Schutz, wenn feststeht, worauf
+  er liegt.** `sources.storage_path` war `not null unique` -- auf einem Wert,
+  der eine frische UUID enthaelt und deshalb nie kollidieren kann. Das las sich
+  wie eine Dublettensperre und war keine. Siehe F-38 und E-32.
+- **Wo die API eine andere Groesse prueft als die Datenbank, ist der
+  Unterschied immer ein 500.** Pydantic prueft die Rohlaenge, die Tabelle
+  `length(btrim(...))`: Ein Titel aus Leerzeichen bestand die eine Pruefung und
+  fiel durch die andere -- die Ausnahme kommt dann von unten, wo sie niemand
+  erwartet. Erst trimmen, dann pruefen. Siehe F-38.
+- **Ein Dokument, das kein Programm liest, veraltet lautlos.** Als die
+  Seitengrenze auf 400 stieg, zogen vier von fuenf Orten mit; liegen blieb der
+  QA-Katalog, also genau der, den nur ein Mensch liest. Entweder keine Zahlen
+  nennen, die anderswo stehen, oder ein Test haelt sie fest. Siehe F-38.
 - **Ein nicht erreichbarer Schluesselendpunkt ist kein 401.** Das Token ist in
   Ordnung, nur ungeprueft. 401 wuerde den Nutzer abmelden; richtig ist 503.
   Siehe F-11.
