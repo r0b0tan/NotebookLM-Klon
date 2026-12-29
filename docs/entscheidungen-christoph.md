@@ -49,6 +49,7 @@ Detailanalyse zu allem hier: [discovery.md](discovery.md)
 | E-31 | Einlesen beschleunigen: eine Idee gebaut, eine verworfen, zwei vertagt | **offen** |
 | E-32 | Dieselbe Datei nicht zweimal im selben Notizbuch | **offen** |
 | E-33 | Lokal darf uebersprungen werden, im CI-Schritt nicht | **offen** |
+| E-34 | Chatmodell gpt-6-luna mit Denkaufwand `low` | **entschieden** |
 
 ---
 
@@ -1567,3 +1568,73 @@ Browsertests. Die Isolation gilt damit auch in der CI und nicht nur lokal.
   Bemerkenswert daran ist, **wie** es auffiel -- nicht am roten pytest, denn
   der Waechter lief danach ohnehin und meldete "Kein JUnit-Bericht unter
   backend/integration.xml". Die Kette hat gehalten, bevor sie gebraucht wurde.
+
+---
+
+## E-34 — Chatmodell gpt-6-luna mit Denkaufwand `low`
+
+**Status:** entschieden · *Von Christoph am 2026-12-29 vorgegeben, am selben Tag
+umgesetzt und am selben Tag ausdruecklich bestaetigt: `gpt-6-luna` mit
+`reasoning_effort=low`. Bestaetigt ist die Entscheidung; die Formulierung
+dieses Eintrags stammt weiterhin vom Agenten.*
+
+**Entscheidung (Christophs Vorgabe):** Das Chatmodell wird von `gpt-4o-mini`
+auf `gpt-6-luna` umgestellt, `reasoning_effort` auf `low` gesetzt. Das
+Embedding-Modell `text-embedding-3-small` bleibt unveraendert.
+
+**Warum das Embedding unangetastet bleibt:** Ein Wechsel dort wuerde jeden
+gespeicherten Vektor entwerten. Die Kennung `openai:text-embedding-3-small:1536`
+haengt an jedem Chunk und wird beim Suchen verlangt (E-11, F-23); ein anderes
+Modell hiesse: alles neu einlesen. Der Antwortteil und der Suchteil sind hier
+bewusst getrennt entscheidbar.
+
+**Was an dieser Umstellung nicht nur ein Modellname war.** `gpt-6-luna` ist ein
+Reasoning-Modell, und die Deployment-Checkliste von OpenAI sagt dazu woertlich:
+„When reasoning effort is not `none`, remove `temperature`, `top_p`, and
+`top_logprobs`; also remove `logprobs` from Chat Completions requests."
+
+Im Code stand an dieser Stelle seit Beginn `temperature=0.0`, mit der
+Begruendung „Belege sollen aus dem Kontext kommen, nicht aus Fantasie". Dieser
+Parameter musste also weg -- und damit auch die Begruendung, die an ihm hing.
+
+**Die ehrliche Fassung der Begruendung:** `temperature=0.0` war nie die
+tragende Sicherung gegen erfundene Belege. Die tragende Sicherung ist der
+Zitatvertrag aus ADR 0003: Eine Belegziffer, die das Modell nicht bekommen hat,
+wird verworfen; bleibt kein Beleg uebrig, wird die Antwort nicht ausgeliefert.
+Die Temperatur hat die Formulierung ruhiger gemacht, mehr nicht. Dass sie
+wegfaellt, kostet Reproduzierbarkeit -- nicht Belegtreue.
+
+**Warum der Denkaufwand konfigurierbar ist und nicht fest im Code steht.**
+Zwei Gruende, und der zweite ist der wichtigere:
+
+1. Die Checkliste empfiehlt ausdruecklich, mit `low` zu beginnen und zu
+   vergleichen („start with `low` and compare results"). Der Vergleich ist das
+   naechste Arbeitspaket; er darf keinen Codeeingriff brauchen.
+2. **Ein Modell ohne Reasoning lehnt den Parameter ab.** Stuende er fest im
+   Code, waere ein Rueckweg auf `gpt-4o-mini` ueber den Modellnamen allein
+   wirkungslos -- jede Frage liefe in einen Fehler. Genau zu diesem Griff
+   wuerde aber jemand unter Zeitdruck greifen. Der leere Wert
+   `OPENAI_REASONING_EFFORT=` entfernt den Parameter deshalb vollstaendig.
+
+**Gemessen statt angenommen** (Einzelheiten in
+[docs/messungen/ap-m1-gpt-6-luna.md](messungen/ap-m1-gpt-6-luna.md)):
+
+| | |
+|---|---:|
+| Antwortzeit des Modellaufrufs | 1,55 s |
+| Input-/Output-Token je Frage | 1100 / 21 |
+| **Reasoning-Token bei `low`** | **0** |
+| Antwortendes Modell laut Metadaten | `gpt-6-luna` |
+
+Dass `low` hier null Reasoning-Token erzeugt, war nicht vorhersehbar und
+entscheidet die Kostenfrage: Es bleibt bei Input plus Output.
+
+**Was die Testsuite dazu beitraegt -- und was nicht.** Jeder automatisierte
+Test laeuft ueber `LLM_PROVIDER=fake`; der Modellname kommt darin nicht vor.
+Ein gruener Lauf sagt ueber diese Umstellung von sich aus **nichts** -- dieselbe
+Falle wie F-32, eine Ebene hoeher. Deshalb prueft
+`tests/test_chatmodell_konfiguration.py` nicht das Ergebnis, sondern die
+**Parameter, die das Programm verlassen**: ein Spion an `Completions.create`
+des OpenAI-SDK, der abbricht, bevor eine Verbindung entsteht. Vier
+Mutationsproben haben ihn widerlegbar gemacht; ein wieder eingesetztes
+`temperature=0.0` faellt sofort auf.

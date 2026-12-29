@@ -4,7 +4,7 @@ Kleiner NotebookLM-Nachbau: PDFs in Notebooks hochladen, Fragen dazu stellen,
 Antworten mit belegbaren Zitaten erhalten und vom Zitat an die Fundstelle im
 PDF springen.
 
-> **Stand (2026-12-28):** Die Anwendung ist bedienbar. Anmelden, Notizbuch
+> **Stand (2026-12-29):** Die Anwendung ist bedienbar. Anmelden, Notizbuch
 > anlegen, PDF hochladen, fragen, aufs Zitat klicken, nachhaken, neu laden --
 > der Verlauf ist danach noch da, und eine Folgefrage ohne eigenes Subjekt
 > findet ihren Gegenstand ueber eine zweite Suche mit Gespraechskontext
@@ -29,6 +29,19 @@ Angular im Browser, FastAPI als Backend, Supabase als Plattform (Postgres mit
 pgvector, Auth, Storage). Angular nutzt Supabase direkt nur fuer die
 Authentifizierung; alle Daten laufen ueber FastAPI. PDF-Verarbeitung liegt im
 Backend, weil sie CPU-gebunden ist.
+
+**Die Modelle:** Geantwortet wird mit **`gpt-6-luna`** bei einem Denkaufwand von
+`low`, eingebettet mit `text-embedding-3-small` (1536 Dimensionen). Beides steckt
+an genau einer Stelle, `backend/app/rag/llm.py`, und ist ueber die `.env`
+austauschbar. Weil `gpt-6-luna` ein Reasoning-Modell ist, wird `temperature`
+**nicht** gesetzt -- die Deployment-Checkliste von OpenAI verlangt, diesen
+Parameter samt `top_p`, `top_logprobs` und `logprobs` zu entfernen, sobald
+`reasoning_effort` etwas anderes als `none` ist. Die Belegtreue haengt nicht
+daran, sondern am Zitatvertrag weiter unten. Siehe E-34.
+
+**Zum Rueckweg:** Ein Modell ohne Reasoning lehnt `reasoning_effort` ab. Wer auf
+eines zurueckstellt, muss deshalb `OPENAI_REASONING_EFFORT=` leer lassen; der
+Modellname allein genuegt nicht.
 
 **Der Weg einer Frage:**
 
@@ -328,6 +341,7 @@ certbot sind damit ungetestet.
 | [docs/discovery.md](docs/discovery.md) | Analyse vom 22.12.: Anforderungen, Architekturvarianten, Risiken, Teststrategie. Historischer Stand, mit Nachtraegen oben |
 | [docs/entscheidungen-christoph.md](docs/entscheidungen-christoph.md) | Entscheidungs-Logbuch mit Begruendungen |
 | [docs/fundstuecke.md](docs/fundstuecke.md) | Protokoll der interessanten Fehler, mit Ursache und Lehre |
+| [docs/offene-arbeitspakete.md](docs/offene-arbeitspakete.md) | Was bekannt, aber nicht erledigt ist — mit dem Grund dafuer |
 | [AGENTS.md](AGENTS.md) | Arbeitsregeln fuer Coding Agents |
 
 Wer wenig Zeit hat: der Abschnitt „Architektur" oben, dann
