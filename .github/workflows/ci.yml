@@ -275,6 +275,58 @@ jobs:
           print("\n".join(z.split("=")[0] for z in zeilen), "geschrieben")
           PY
 
+      # --- Integrationstests -------------------------------------------
+      #
+      # Sie liefen bis hierher **nirgends**. Der backend-Job ueberspringt sie
+      # absichtlich (dort gibt es keine Instanz), und dieser Job zog zwar eine
+      # Instanz hoch, fuhr danach aber nur Playwright. 132 Faelle -- die
+      # gesamte Zusicherung ueber RLS, Zwei-Client-Trennung, Quellen-
+      # Lebenszyklus, Kontingent und Folgefragen -- waren allein durch lokale
+      # Laeufe belegt, und der gruene Haken sagte nichts darueber.
+      #
+      # Hier, im browser-Job, weil die teure Vorbereitung schon steht:
+      # Instanz, Migrationen, .env. Ein eigener Job wuerde sie ein zweites Mal
+      # aufbauen und mehrere Minuten kosten.
+      #
+      # **Vor** den Pruefdaten und den Browsertests, aus zwei Gruenden: Die
+      # Datenbank ist hier frisch aus `db reset`, und ein Fehlschlag bricht ab,
+      # bevor Zeit in Chromium und die Exporte fliesst.
+      #
+      # Die Isolation gegenueber den Browsertests ist nicht zugesichert worden,
+      # sondern nachgesehen: Die Integrationstests arbeiten auf eigenen Konten
+      # (`test-<uuid>@example.test`), die Row Level Security trennt deren Daten
+      # ab, `export_spike_data.py` fasst die Datenbank gar nicht an,
+      # `export_pipeline_citation.py` legt ein Wegwerfkonto an und loescht es
+      # im `finally`, und `globalSetup` raeumt die Daten der Pruefkonten vor
+      # jedem Browserlauf selbst ab (`pruefkonten.py --daten-loeschen`). Einen
+      # zusaetzlichen Schritt fuer den Ausgangszustand braucht es deshalb
+      # nicht -- er existiert bereits.
+      #
+      # `addopts` aus `pyproject.toml` bleibt unangetastet und damit auch
+      # `-m "not eval and not kostet"`. Die sieben abgewaehlten Faelle sind
+      # sechs Messungen zu E-21 (Minuten Laufzeit, keine Zusicherung) und eine
+      # Messung mit dem **echten** Embedding-Modell. Letztere darf kein
+      # automatischer Lauf anfassen: Sie kostet Geld. Wer hier `-m` setzt,
+      # hebelt beides aus -- siehe F-34.
+      - name: Integrationstests
+        id: integrationstests
+        working-directory: backend
+        run: |
+          set -euo pipefail
+          set -a; . ../.env; set +a
+          python -m pytest tests/integration --junit-xml=integration.xml
+
+      # Derselbe Waechter wie in den anderen drei Jobs, unveraendert. Er traegt
+      # hier die Last der Entscheidung aus E-33: Lokal darf eine fehlende
+      # Instanz zum Ueberspringen fuehren -- in einem Schritt, der
+      # ausdruecklich fuer Integrationstests da ist, waere ein vollstaendig
+      # uebersprungener Lauf das Gegenteil einer Zusicherung. Faellt die
+      # `.env` aus oder fehlt eine Variable, ueberspringt die Conftest alles,
+      # pytest meldet Exit-Code 0 -- und dieser Schritt macht daraus rot.
+      - name: Es muessen Integrationstests ausgefuehrt worden sein
+        if: always() && steps.integrationstests.conclusion != 'skipped'
+        run: ./.venv/bin/python .github/scripts/ausgefuehrte_tests.py backend/integration.xml
+
       # Beide Exporte, in dieser Reihenfolge. Ohne den zweiten fehlt der
       # Pruefseite das Durchlauf-Dokument, und `zitat-navigation.spec.ts`
       # scheitert an etwas, das wie ein Anwendungsfehler aussieht.

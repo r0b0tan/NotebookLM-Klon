@@ -48,6 +48,7 @@ Detailanalyse zu allem hier: [discovery.md](discovery.md)
 | E-30 | Die Seitengrenze steigt von 200 auf 400 | **offen** |
 | E-31 | Einlesen beschleunigen: eine Idee gebaut, eine verworfen, zwei vertagt | **offen** |
 | E-32 | Dieselbe Datei nicht zweimal im selben Notizbuch | **offen** |
+| E-33 | Lokal darf uebersprungen werden, im CI-Schritt nicht | **offen** |
 
 ---
 
@@ -1472,3 +1473,76 @@ einem `db reset` waere das verschwendete Arbeit.
   loswerden will, deren Hash fehlt, kann das nur ueber das Notizbuch.
 - Der Hash liegt jetzt vor und waere auch fuer eine Integritaetspruefung der
   Datei im Storage zu gebrauchen. Das ist nicht gebaut und nicht verlangt.
+
+---
+
+## E-33 — Lokal darf uebersprungen werden, im CI-Schritt nicht
+
+**Status:** offen · *Von Christoph am 2026-12-29 vorgegeben und noch am selben
+Tag umgesetzt; Bestaetigung der Formulierung steht aus*
+
+**Anlass:** Beim Nachsehen, ob die Tests der Dublettensperre in der CI
+tatsaechlich liefen, stand im Protokoll des `backend`-Jobs
+`298 passed, 132 skipped`. Die 132 sind saemtliche Integrationstests. Der
+`backend`-Job ueberspringt sie absichtlich -- dort gibt es keine Instanz --,
+und die naheliegende Annahme war, dass sie im `browser`-Job laufen, der eine
+Wegwerfinstanz hochzieht, die `.env` schreibt und Pruefdaten exportiert. Er
+tat es nicht: Nach dem Aufbau folgte `npx playwright test` und sonst nichts.
+
+**Was damit nicht abgesichert war:** Zugriffstrennung ueber RLS mit zwei
+echten Konten, die Zwei-Client-Trennung aus ADR 0002, der Lebenszyklus einer
+Quelle einschliesslich des Absturzfalls, das Fragenkontingent, die
+Folgefragen-Mechanik aus E-21 -- alles allein durch lokale Laeufe belegt. Der
+gruene Haken an einem Pull Request sagte darueber nichts.
+
+**Entscheidung (Christophs Formulierung):** Lokal darf eine fehlende
+Supabase-Instanz weiterhin zum Ueberspringen der Integrationstests fuehren. In
+einem ausdruecklich fuer Integrationstests vorgesehenen CI-Schritt muss eine
+fehlende oder nicht funktionsfaehige Testumgebung zum Fehlschlag fuehren.
+
+**Warum beides zugleich richtig ist:** Lokal ist das Ueberspringen eine
+Bequemlichkeit mit Ansage -- wer Chunking oder Extraktion aendert, soll nicht
+erst Docker starten muessen. In einem Schritt, der *nur* fuer
+Integrationstests da ist, waere dieselbe Nachsicht das Gegenteil einer
+Zusicherung: Faellt die `.env` aus, ueberspringt die Conftest alles, pytest
+meldet Exit-Code 0, und der Haken ist gruen. Gemessen: **132 skipped,
+Exit-Code 0.**
+
+**Wie es durchgesetzt wird:** Kein neuer Mechanismus. Der Schritt schreibt
+einen **eigenen** JUnit-Bericht, und darauf laeuft derselbe Waechter wie in
+den drei anderen Jobs (`ausgefuehrte_tests.py`). Er zaehlt ausgefuehrte
+Faelle, nicht erwartete -- eine verdrahtete Testanzahl gibt es nirgends.
+Gemessen am selben leeren Lauf: **Waechter Exit-Code 1.**
+
+**Wo der Schritt liegt und warum dort:** Im `browser`-Job, zwischen dem
+Schreiben der `.env` und dem Erzeugen der Pruefdaten. Die teure Vorbereitung
+steht dort bereits; ein eigener Job wuerde Instanz und Migrationen ein zweites
+Mal aufbauen. Und ein Fehlschlag bricht ab, bevor Zeit in die
+Chromium-Installation und die Exporte fliesst.
+
+**Die Isolation wurde nachgesehen, nicht angenommen:**
+
+| Beruehrt die Datenbank? | Befund |
+|---|---|
+| `export_spike_data.py` | **nein** -- liest die PDF-Fixtures und schreibt JSON |
+| `export_pipeline_citation.py` | ja, aber mit eigenem Wegwerfkonto, das es im `finally` loescht |
+| `globalSetup` der Browsertests | raeumt die Daten der Pruefkonten vor jedem Lauf selbst ab |
+| Integrationstests | eigene Konten `test-<uuid>@example.test`, durch RLS getrennt |
+
+Einen zusaetzlichen Schritt fuer den Ausgangszustand der Browsertests braucht
+es deshalb nicht -- er existiert bereits in `globalSetup`. Praktisch
+nachgewiesen: Nach einem vollen Integrationslauf gegen dieselbe Instanz blieben
+die Browsertests **18 von 18** gruen.
+
+**Die sieben abgewaehlten Faelle bleiben abgewaehlt.** Sechs Messungen zu E-21
+(`-m eval`, Minuten Laufzeit, keine Zusicherung) und eine Messung mit dem
+echten Embedding-Modell (`-m kostet`). Die letzte darf kein automatischer Lauf
+anfassen -- sie kostet Geld. Der Schritt setzt deshalb **kein** `-m` und
+laesst `addopts` aus `pyproject.toml` unangetastet; wer dort eingreift,
+hebelt beide Sperren aus (F-34).
+
+**Was offen bleibt:**
+
+- Der Schritt haengt am `browser`-Job. Faellt dieser Job aus einem anderen
+  Grund aus, fallen die Integrationstests mit -- das ist der Preis dafuer,
+  die Instanz nicht zweimal aufzubauen.

@@ -34,4 +34,5 @@ playwright-report/
 
 # JUnit-Bericht des CI-Testlaufs
 backend/bericht.xml
+backend/integration.xml
 frontend/bericht.xml

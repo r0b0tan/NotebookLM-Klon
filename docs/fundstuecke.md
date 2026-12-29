@@ -2173,6 +2173,23 @@ Die Luecke war also punktuell, nicht flaechig.
   zwischen Fixture und Grenze.
 - `test_kontingent.py::TestFragePruefen` -- die Frage, unveraendert.
 
+### Nachtrag am 2026-12-29: dieselbe Klasse, eine Ebene hoeher
+
+Beim Nachsehen, ob die neuen Tests in der CI tatsaechlich liefen, stand im
+Protokoll des `backend`-Jobs `298 passed, 132 skipped`. Die 132 sind
+**saemtliche Integrationstests** -- und sie liefen auch im `browser`-Job
+nicht, obwohl der eine Supabase-Instanz hochzieht. Sie liefen nirgends.
+
+Das ist nicht derselbe Fehler, sondern derselbe **Fehlertyp**, eine Ebene
+hoeher: Der Waechter `ausgefuehrte_tests.py` laeuft dreimal unveraendert und
+schlaegt zuverlaessig an, wenn ein *Lauf* leer bleibt. Dass ein ganzes
+Testverzeichnis in keinem Lauf vorkommt, prueft er nicht -- er wird ja nur
+gefragt, wo jemand ihn hingestellt hat. Behoben in E-33.
+
+**Die Lehre dazu:** Ein Waechter beantwortet die Frage, die man ihm stellt.
+„Lief dieser Lauf leer?" ist nicht dieselbe Frage wie „Wird dieser Test
+irgendwo ausgefuehrt?".
+
 ### Noch nicht erledigt
 
 QA-58 („Titel aus Leerzeichen") steht als Handfall im Katalog, weil die
