@@ -15,18 +15,20 @@ Arbeitsteilung der beiden Supabase-Clients:
 
 from __future__ import annotations
 
+import hashlib
 import logging
 import uuid
 from datetime import UTC, datetime, timedelta
 from typing import Annotated
 
 from fastapi import APIRouter, BackgroundTasks, Depends, File, UploadFile, status
+from fastapi.exceptions import HTTPException
 from pydantic import BaseModel
 
 from app.auth import CurrentUserDep
 from app.config import Settings, get_settings
 from app.db import service_client, user_client
-from app.errors import DAUERHAFTE_FEHLER, ErrorCode, api_error, not_found
+from app.errors import DAUERHAFTE_FEHLER, MESSAGES, ErrorCode, api_error, not_found
 from app.rag.ingest import FORTSCHRITT_LEER, IngestionError, ingest_source
 from app.rag.llm import embedding_kennung
 
@@ -38,6 +40,14 @@ SettingsDep = Annotated[Settings, Depends(get_settings)]
 
 PDF_MAGIC = b"%PDF-"
 CHUNK = 64 * 1024
+
+#: Der Unique-Index, der dieselbe Datei im selben Notizbuch nur einmal zulaesst.
+#: Steht hier, weil der Name in der Fehlermeldung von Postgres auftaucht und
+#: damit den Dublettenfall von jedem anderen Schreibfehler trennt.
+DUBLETTEN_INDEX = "sources_dublette_idx"
+
+#: SQLSTATE fuer unique_violation.
+UNIQUE_VERLETZT = "23505"
 
 FIELDS = (
     "id, notebook_id, filename, status, error_code, page_count, byte_size, "
@@ -101,6 +111,81 @@ async def _read_validated(upload: UploadFile, limit: int) -> bytes:
     if not bytes(data[: len(PDF_MAGIC)]) == PDF_MAGIC:
         raise api_error(ErrorCode.NOT_A_PDF, status.HTTP_415_UNSUPPORTED_MEDIA_TYPE)
     return bytes(data)
+
+
+def _vorhandene_dublette(
+    settings: Settings, user: CurrentUserDep, notebook_id: str, inhalts_hash: str
+) -> dict | None:
+    """Sucht eine Quelle desselben Notizbuchs mit genau diesen Bytes.
+
+    Gelesen wird ueber den **Nutzer-Client**: Welche Quellen sichtbar sind,
+    entscheidet Row Level Security und keine if-Abfrage (ADR 0002). Dass das
+    Notebook dem Nutzer gehoert, steht an dieser Stelle ohnehin schon fest.
+
+    Diese Abfrage ist **nicht** die Durchsetzung der Sperre -- das ist der
+    Unique-Index. Sie dient zwei Dingen: der Meldung, die den vorhandenen
+    Dateinamen nennen kann, und dem Ersparnis, ein grosses PDF gar nicht erst
+    in den Storage zu schieben. Wer sie fuer die Sperre selbst haelt, baut
+    denselben Wettlauf wie in F-33: Bei einem Doppelklick laufen beide
+    Anfragen durch die Pruefung, bevor eine von beiden geschrieben hat.
+    """
+    client = user_client(settings, user.token)
+    result = (
+        client.table("sources")
+        .select("id, filename, status")
+        .eq("notebook_id", notebook_id)
+        .eq("content_hash", inhalts_hash)
+        .limit(1)
+        .execute()
+    )
+    return result.data[0] if result.data else None
+
+
+def _dublette(vorhanden: dict | None) -> HTTPException:
+    """409 mit dem Namen der Quelle, die schon da ist.
+
+    Der Name gehoert in die Meldung. Ohne ihn liest der Nutzer "liegt bereits
+    vor" und sucht eine zweite Zeile, die es gar nicht gibt -- unter zwanzig
+    Quellen findet er die gemeinte nicht.
+
+    Ist die vorhandene Quelle gescheitert, steht der naechste Schritt dabei:
+    "Erneut verarbeiten" am vorhandenen Eintrag. Ein zweiter Upload waere der
+    schlechtere Weg zum selben Ziel, weil die Datei im Storage ohnehin liegt.
+    """
+    if vorhanden is None:
+        # Sollte nicht vorkommen: Der Index hat gerade angeschlagen, also gibt
+        # es die Zeile. Nur wenn sie zwischen Konflikt und Nachlesen geloescht
+        # wurde, steht hier nichts - dann lieber die magere Meldung als ein 500.
+        return api_error(ErrorCode.DUPLICATE_SOURCE, status.HTTP_409_CONFLICT)
+
+    name = str(vorhanden.get("filename") or "")
+    text = MESSAGES[ErrorCode.DUPLICATE_SOURCE]
+    if name:
+        text = f"Dieses Dokument liegt in diesem Notizbuch bereits als „{name}“ vor."
+    if vorhanden.get("status") == "failed":
+        text += " Die vorhandene Quelle lässt sich dort erneut verarbeiten."
+    return api_error(
+        ErrorCode.DUPLICATE_SOURCE,
+        status.HTTP_409_CONFLICT,
+        message=text,
+        existing_source_id=str(vorhanden["id"]),
+    )
+
+
+def _ist_dublettenkonflikt(exc: Exception) -> bool:
+    """Trennt den Dublettenfall von jedem anderen Schreibfehler.
+
+    Geprueft werden beide Wege, auf denen Postgres das meldet: der SQLSTATE
+    ``23505`` und der Name des Index in der Meldung. Nur auf den Text zu
+    schauen waere bruechig, nur auf den Code zu schauen zu grob -- ein zweiter
+    Unique-Index auf `sources` (es gibt bereits einen auf `storage_path`) traegt
+    denselben Code und meint etwas anderes.
+    """
+    code = getattr(exc, "code", None)
+    text = str(exc)
+    if code == UNIQUE_VERLETZT:
+        return DUBLETTEN_INDEX in text or "content_hash" in text
+    return UNIQUE_VERLETZT in text and DUBLETTEN_INDEX in text
 
 
 def _ingest_in_background(
@@ -292,6 +377,20 @@ async def upload_source(
     _owned_notebook_id(notebook_id, user, settings)
     data = await _read_validated(file, settings.max_upload_bytes)
 
+    # Byte-Gleichheit, nicht inhaltliche Aehnlichkeit. Zwei Exportlaeufe
+    # desselben Berichts sind byteverschieden -- PDFs tragen einen
+    # Erzeugungszeitstempel und eine /ID im Trailer. Gefangen wird damit
+    # "dieselbe Datei noch einmal hochgeladen", und das ist der Fall, der
+    # vorkommt: Doppelklick, oder ein zweites Mal aus dem Download-Ordner.
+    inhalts_hash = hashlib.sha256(data).hexdigest()
+
+    # Vor dem Storage, nicht danach: Ein Zehn-Megabyte-PDF soll gar nicht erst
+    # hochgeladen werden, und es bleibt kein verwaistes Objekt zurueck, das
+    # hinterher wieder entfernt werden muesste.
+    vorhanden = _vorhandene_dublette(settings, user, notebook_id, inhalts_hash)
+    if vorhanden is not None:
+        raise _dublette(vorhanden)
+
     source_id = str(uuid.uuid4())
     # Der erste Pfadbestandteil traegt die Zugriffspruefung im Storage.
     storage_path = f"{user.id}/{notebook_id}/{source_id}.pdf"
@@ -314,17 +413,35 @@ async def upload_source(
                     "notebook_id": notebook_id,
                     "filename": (file.filename or "dokument.pdf")[:300],
                     "storage_path": storage_path,
+                    "content_hash": inhalts_hash,
                     "byte_size": len(data),
                     "status": "pending",
                 }
             )
             .execute()
         )
-    except Exception:
+    except Exception as exc:
         # Verwaiste Datei im Storage aufraeumen, damit kein ungeprueftes
         # Objekt ohne zugehoerigen Datensatz liegen bleibt.
-        logger.exception("Quelle konnte nicht angelegt werden")
         service.storage.from_(settings.supabase_storage_bucket).remove([storage_path])
+
+        # Hier, und nicht in der Vorabpruefung, wird die Dublettensperre
+        # tatsaechlich durchgesetzt. Der Hauptfall ist der Doppelklick, und
+        # dabei laufen beide Anfragen durch jede Vorabpruefung hindurch, bevor
+        # eine von ihnen geschrieben hat -- derselbe Wettlauf wie in F-33. Der
+        # Verlierer landet hier, seine Datei ist gerade entfernt worden, und er
+        # bekommt dieselbe Antwort wie bei der Vorabpruefung.
+        if _ist_dublettenkonflikt(exc):
+            logger.info(
+                "Dublette in Notizbuch %s abgewiesen (Wettlauf): %s",
+                notebook_id,
+                inhalts_hash[:12],
+            )
+            raise _dublette(
+                _vorhandene_dublette(settings, user, notebook_id, inhalts_hash)
+            ) from None
+
+        logger.exception("Quelle konnte nicht angelegt werden")
         raise api_error(ErrorCode.UPLOAD_FAILED, status.HTTP_502_BAD_GATEWAY) from None
 
     background.add_task(_ingest_in_background, settings, source_id, notebook_id, storage_path)

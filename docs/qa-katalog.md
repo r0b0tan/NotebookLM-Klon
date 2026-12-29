@@ -118,6 +118,10 @@ Eine Datei, die **kein** PDF ist, braucht es auch — etwa ein Bildschirmfoto.
 | QA-15 | Zu viele Seiten | `gross.pdf` | „Das Dokument hat zu viele Seiten." (Grenze: 200) | nein |
 | QA-16 | Zu gross | Datei ueber 25 MB | „Die Datei ist zu gross." | nein |
 | QA-17 | Waehrend der Verarbeitung fragen | Direkt nach dem Upload eine Frage stellen | „Die Quellen werden noch verarbeitet." — keine halbe Antwort. | nein |
+| QA-54 | **Dieselbe Datei zweimal** | `rag.pdf` hochladen, warten, dann **dieselbe Datei** noch einmal waehlen | Die Meldung nennt die vorhandene Quelle beim Namen. Die Liste zeigt sie weiterhin **genau einmal**, auch nach dem Neuladen. | ja |
+| QA-55 | Dieselbe Datei umbenannt | `rag.pdf` zu `rag-kopie.pdf` kopieren und hochladen | Ebenfalls abgewiesen — erkannt werden die Bytes, nicht der Dateiname. | ja |
+| QA-56 | Doppelklick auf „Hochladen" | Dieselbe Datei zweimal **unmittelbar** hintereinander abschicken, ohne das Ende abzuwarten | Genau eine Quelle entsteht. Keine halbe Zeile, kein zweiter Balken. Dieselbe Falle wie QA-03. | teilweise |
+| QA-57 | Dieselbe Datei im anderen Notizbuch | `rag.pdf` in einem **zweiten** Notizbuch hochladen | Geht durch: Die Sperre gilt je Notizbuch, nicht je Konto. | ja |
 
 ## 3. Fragen stellen, Antwort mit Zitaten
 
