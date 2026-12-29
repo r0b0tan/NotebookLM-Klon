@@ -172,11 +172,30 @@ test.describe('Ein Notizbuch benutzen', () => {
         timeout: 20_000,
       });
       await expect(page.locator('.wortmeldung')).toHaveCount(4);
-      await expect(page.locator('[data-rolle="user"]').first()).toContainText(FRAGE);
+
+      /*
+       * Gefragt wird, ob die erste Frage den Neuladen ueberlebt hat -- nicht,
+       * an welcher Stelle sie steht. `first()` sicherte hier beides zugleich
+       * zu, und das zweite sichert die Anwendung nicht zu: Die Reihenfolge
+       * haengt allein an `created_at`, und der Zeitstempel ist nicht monoton
+       * (F-37). Gemessen in einem von dreizehn vollen Laeufen stand nach dem
+       * Neuladen die Folgefrage vorn, und der Test scheiterte an einer
+       * Reihenfolge, die er gar nicht pruefen wollte.
+       */
+      await expect(page.locator('[data-rolle="user"]').filter({ hasText: FRAGE })).toHaveCount(1);
 
       // Und der Sprung funktioniert danach weiterhin - Seite und Rechtecke
       // haengen am gespeicherten Zitat, nicht nur an der Antwort von vorhin.
-      await page.locator('[data-rolle="assistant"]').first().getByTestId('beleg-1').click();
+      //
+      // Die Antwort ueber ihren Gegenstand waehlen, aus demselben Grund: Der
+      // Beleg der Folgefrage zeigt auf eine andere Seite, und bei vertauschter
+      // Reihenfolge pruefte der Rest des Tests stillschweigend das falsche
+      // Zitat.
+      await page
+        .locator('[data-rolle="assistant"]')
+        .filter({ hasText: 'Kuendigungsfrist' })
+        .getByTestId('beleg-1')
+        .click();
       await expect(page.getByTestId('pdf-viewer')).toHaveAttribute('data-painted', 'true', {
         timeout: 30_000,
       });
@@ -361,7 +380,27 @@ test.describe('Ein Notizbuch benutzen', () => {
         timeout: 60_000,
       });
 
-      const zweite = page.locator('[data-rolle="assistant"]').nth(1);
+      /*
+       * Die zweite Antwort ueber ihren Gegenstand finden, nicht ueber ihre
+       * Position.
+       *
+       * Hier stand `nth(1)`. Das unterstellt, dass die Oberflaeche die
+       * Wortmeldungen in der Reihenfolge zeigt, in der gefragt wurde -- und
+       * genau das sichert sie nicht zu: Sortiert wird allein nach
+       * `created_at`, und dieser Zeitstempel ist nicht monoton. Springt die
+       * Uhr der Datenbank zurueck, rutscht die juengere Runde nach oben,
+       * `nth(1)` zeigt auf die *erste* Antwort, und der Test scheitert mit
+       * "Seite 180" statt "Seite 42" -- gemessen in einem von zwoelf bis
+       * fuenfzehn vollen Laeufen, obwohl beide Antworten richtig zitieren.
+       * Siehe F-37.
+       *
+       * Der Gegenstand ist der richtige Anker: Welche Antwort zur zweiten
+       * Frage gehoert, haengt nicht daran, an welcher Stelle sie steht. Die
+       * Zusicherung selbst bleibt angreifbar -- gesucht wird nach "Anhang 42",
+       * geprueft wird die Seitenzahl.
+       */
+      const zweite = page.locator('[data-rolle="assistant"]').filter({ hasText: 'Anhang 42' });
+      await expect(zweite).toHaveCount(1);
       await expect(zweite).toContainText(`Seite ${ZWEITE_SEITE}`);
       await zweite.getByTestId('beleg-1').click();
 
