@@ -71,6 +71,11 @@ feststeht. Welche Aufrufstellen das sind, prueft
 ein Zitat auf Seite 180 eines 200-seitigen Dokuments zeichnet Seite 180 und
 sonst keine (E-18).
 
+**Dieselbe Datei kommt nicht zweimal ins selbe Notizbuch.** Erkannt wird
+Byte-Gleichheit (SHA-256), nicht der Dateiname; durchgesetzt wird die Sperre
+von einem Unique-Index, nicht von einer Pruefung im Handler -- der Hauptfall
+ist der Doppelklick, und der laeuft durch jede Vorabpruefung hindurch (E-32).
+
 ## Einrichtung
 
 ```bash

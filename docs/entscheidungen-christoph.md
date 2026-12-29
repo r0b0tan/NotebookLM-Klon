@@ -44,6 +44,10 @@ Detailanalyse zu allem hier: [discovery.md](discovery.md)
 | E-21 | Folgefragen: zwei Suchen, zusammengefuehrt ueber RRF | **entschieden** |
 | E-27 | Zwei Bereiche statt drei; Dokument zeigt sich ungefragt | **offen** |
 | E-28 | Deployment-Artefakte: ein Image, ein Worker, Anbieter abfragbar | **offen** |
+| E-29 | Testmechanik laeuft im Unit-Lauf mit, getrennt durch die Dateiendung | **offen** |
+| E-30 | Die Seitengrenze steigt von 200 auf 400 | **offen** |
+| E-31 | Einlesen beschleunigen: eine Idee gebaut, eine verworfen, zwei vertagt | **offen** |
+| E-32 | Dieselbe Datei nicht zweimal im selben Notizbuch | **offen** |
 
 ---
 
@@ -1398,3 +1402,73 @@ Container minutenlang weiterrechnet statt aufzugeben.
   belegt, ist unbekannt. Erst daraus ergibt sich, ob 1500m richtig gewaehlt
   ist.
 - Die Servergroesse stand in keinem Dokument. Sie steht jetzt hier.
+
+---
+
+## E-32 — Dieselbe Datei nicht zweimal im selben Notizbuch
+
+**Status:** offen · *Auf Christophs Zuruf am 2026-12-29 gebaut, Bestaetigung
+steht aus*
+
+**Anlass:** Christophs Beobachtung, dass es gegen ein versehentlich zweimal
+hochgeladenes Dokument keinen Schutz gibt. Das traf zu, und zwar aus einem
+Grund, der in der Tabelle wie ein Schutz aussieht: `sources.storage_path` ist
+`unique`, aber der Wert enthaelt eine frisch erzeugte UUID. Er kann gar nicht
+kollidieren. Jeder Upload war zwangslaeufig neu.
+
+**Was daran schlecht war:** Nicht der verbrauchte Speicherplatz, sondern die
+Suche. Zwei Kopien erzeugen zwei Saetze Chunks mit identischem Text. Die
+Antwort stuetzt sich dann auf zwei Belege, die auf dieselbe Stelle zeigen, aus
+scheinbar verschiedenen Quellen -- und ein Teil der acht abgerufenen
+Textstellen (RETRIEVAL_TOP_K) ist mit Dubletten belegt statt mit anderem Inhalt. Ohne eine
+Funktion zum Loeschen einer Quelle (die in den neun Anforderungen nicht steht)
+war eine versehentliche Dublette ausserdem nicht mehr zu entfernen.
+
+**Entscheidung, zwei Teile:**
+
+1. **Die Grenze ist das Notizbuch, nicht das Konto.** Dasselbe PDF in zwei
+   Recherchen ist gewollt. Eine kontoweite Sperre naehme das weg und wuerfe
+   die Frage auf, was beim Loeschen des einen Notizbuchs mit der geteilten
+   Datei geschieht.
+2. **Abgewiesen wird mit 409 und einer Meldung, die die vorhandene Quelle beim
+   Namen nennt** -- nicht stillschweigend die vorhandene Quelle
+   zurueckgegeben. Ein Erfolg, bei dem nichts hochgeladen wurde, laesst den
+   Nutzer eine zweite Zeile suchen, die es nicht gibt.
+
+**Woran "exakt gleich" festgemacht ist:** SHA-256 ueber die hochgeladenen
+Bytes, abgelegt in `sources.content_hash`. **Nicht** der Dateiname: Derselbe
+Download heisst mal `bericht.pdf`, mal `bericht (1).pdf`, und zwei ganz
+verschiedene Dokumente heissen beide `Jahresbericht.pdf`. Beide Richtungen
+sind als Test zugesichert.
+
+**Was das zugestandenermassen nicht faengt:** Zwei Exportlaeufe desselben
+Dokuments sind byteverschieden -- PDFs tragen einen Erzeugungszeitstempel und
+eine `/ID` im Trailer. Gefangen wird "dieselbe Datei noch einmal hochgeladen",
+nicht "inhaltlich dasselbe Dokument". Das ist genau der Fall, der vorkommt
+(Doppelklick, zweites Mal aus dem Download-Ordner), und mehr war auch nicht
+verlangt. Eine inhaltliche Erkennung muesste ueber den extrahierten Text
+gehen und waere eine eigene Entscheidung.
+
+**Wo die Sperre durchgesetzt wird:** In der Datenbank, durch einen
+Unique-Index auf `(notebook_id, content_hash)`. Die Pruefung im Handler ist
+ausdruecklich *kein* Schutz -- der Hauptfall ist der Doppelklick, und dabei
+laufen beide Anfragen durch jede Vorabpruefung hindurch, bevor eine von ihnen
+geschrieben hat. Genau dieser Wettlauf war F-33. Sie dient zwei anderen
+Dingen: ein grosses PDF gar nicht erst hochzuladen, und die Meldung mit dem
+vorhandenen Dateinamen zu fuellen. Beides ist getrennt zugesichert, weil der
+Index allein jeden Test gruen liesse, auch wenn jedes Dokument sinnlos durch
+den Storage wanderte.
+
+**Der Altbestand bleibt ohne Hash.** `content_hash` ist nullable, und ein
+Unique-Index laesst beliebig viele `null` zu -- vorhandene Quellen blockieren
+also nichts. Der Preis: Eine schon vorhandene Quelle rutscht einmal durch;
+erst der Upload danach kollidiert, weil dann beide Zeilen einen Hash tragen.
+Nachtragen hiesse, jede Datei aus dem Storage zu lesen; bei Demo-Daten vor
+einem `db reset` waere das verschwendete Arbeit.
+
+**Was offen bleibt:**
+
+- Eine Quelle laesst sich weiterhin nicht einzeln loeschen. Wer eine Dublette
+  loswerden will, deren Hash fehlt, kann das nur ueber das Notizbuch.
+- Der Hash liegt jetzt vor und waere auch fuer eine Integritaetspruefung der
+  Datei im Storage zu gebrauchen. Das ist nicht gebaut und nicht verlangt.

@@ -22,6 +22,7 @@ class ErrorCode(StrEnum):
     PDF_ENCRYPTED = "pdf_encrypted"
     NO_EXTRACTABLE_TEXT = "no_extractable_text"
     UPLOAD_FAILED = "upload_failed"
+    DUPLICATE_SOURCE = "duplicate_source"
     EMBEDDING_FAILED = "embedding_failed"
     INGESTION_FAILED = "ingestion_failed"
     INGESTION_INTERRUPTED = "ingestion_interrupted"
@@ -71,6 +72,12 @@ MESSAGES: dict[ErrorCode, str] = {
         "Gescannte Dokumente werden nicht unterstützt."
     ),
     ErrorCode.UPLOAD_FAILED: "Die Datei konnte nicht gespeichert werden.",
+    # Der vorhandene Dateiname wird zur Laufzeit eingesetzt. Er steht hier
+    # nicht als Platzhalter im Text, sondern wird angehaengt: Eine Meldung
+    # ohne Namen liesse den Nutzer die zweite Zeile suchen, die es nicht gibt.
+    ErrorCode.DUPLICATE_SOURCE: (
+        "Dieses Dokument liegt in diesem Notizbuch bereits vor."
+    ),
     ErrorCode.EMBEDDING_FAILED: (
         "Das Dokument konnte nicht durchsuchbar gemacht werden. "
         "Bitte später erneut versuchen."
