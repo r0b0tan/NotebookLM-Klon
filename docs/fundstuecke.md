@@ -1942,8 +1942,9 @@ Deutung klang geschlossen und war in jedem Teil unbelegt.
    keine Kante.
 2. **Es gibt gar keinen Vektor-Index.** Weder HNSW noch IVFFlat liegt auf
    `chunks`; die Suche ist ein exakter Scan. Naeherung als Erklaerung scheidet
-   damit aus. (Die Discovery hatte HNSW vorgesehen -- bei 600 Chunks ohne
-   Folgen, aber es steht nirgends, dass darauf verzichtet wurde.)
+   damit aus -- und zwar nicht aus Versehen: Das ist E-16, entschieden am
+   2026-12-22. Hier stand zuerst, es sei nirgends festgehalten. Das war
+   schlicht nicht nachgesehen.
 3. **Die Gleichstaende gibt es wirklich, nur an der falschen Stelle.** Vier
    Chunks liegen auf exakt 0,3104, aber auf den Raengen 8 bis 11. Sie tragen
    1/68 bei und koennen Platz 1 nicht umwerfen.
