@@ -101,6 +101,15 @@ dort nicht hingehoert.
   `docs/fundstuecke.md`.
 - **Zeichnen nie an `querySelector` direkt nach einer Signaländerung haengen.**
   Das Template ist dann noch nicht gerendert. `viewChildren`-Query verwenden.
+- **Einen Renderzustand in einem Zug erheben, nie in zwei Schritten.** Erst
+  `await expect(viewer).toHaveAttribute('data-painted', 'true')` und danach
+  `data-rendered-page` lesen prueft nicht, dass beides zusammen gilt: Zwischen
+  den Aufrufen liegt eine Protokollrunde, und die Pruefseite waehlt beim Laden
+  von sich aus das erste Dokument vor -- `data-painted` steht nach dem Klick
+  also noch vom vorigen Dokument auf `true`, waehrend `load()` die Seite schon
+  genullt hat. Der Test meldet dann einen Zustand, den es nie gleichzeitig gab.
+  Alle Angaben gehoeren in **ein** `page.waitForFunction`, das bei
+  Unstimmigkeit `null` liefert. Siehe F-39.
 - **Der Service-Role-Key gehoert nur in Schreibvorgaenge, die der Nutzer nicht
   selbst ausfuehren darf** -- und erst, nachdem die Zugehoerigkeit ueber den
   Nutzer-Client feststeht. Gelesen werden Nutzerdaten immer ueber den

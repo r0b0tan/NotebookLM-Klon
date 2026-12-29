@@ -29,10 +29,30 @@ interface InkMeasurement {
 }
 
 interface CanvasState {
+  readonly page: number;
+  readonly zoom: number;
   readonly width: number;
   readonly height: number;
   readonly opaqueRatio: number;
 }
+
+/** Woran ein brauchbarer Renderzustand zu erkennen ist.
+ *
+ * Leer gelassen heisst: irgendein fertiger Zustand genuegt. Gesetzt heisst:
+ * **dieser** Zustand, und zwar in derselben Erhebung wie die Pixel.
+ */
+interface Erwartung {
+  readonly zoom?: number;
+  readonly seite?: number;
+}
+
+/** Frist fuer den vollstaendigen Renderzustand.
+ *
+ * Dieselbe Zeit, die Playwright einer `expect`-Zusicherung gibt und die
+ * vorher fuer `data-painted` allein galt -- die Wartezeit waechst also nicht,
+ * sie deckt nur jetzt den ganzen Zustand statt eines einzelnen Attributs.
+ */
+const RENDERZUSTAND_FRIST = 5_000;
 
 /** Misst die Tinte (dunkle Pixel) im Canvas-Bereich unter der Markierung. */
 async function measureInkUnderHighlight(page: Page): Promise<InkMeasurement> {
@@ -122,38 +142,99 @@ function profileDistance(a: readonly number[], b: readonly number[]): number {
   return worst;
 }
 
-/** Zustand des gerenderten Canvas: Groesse und Anteil deckender Pixel.
+/** Erhebt den vollstaendigen Renderzustand -- oder gar keinen.
  *
  * Gemessen wird die Seite, die die Komponente selbst als gezeichnet meldet
  * (`data-rendered-page`). Das ist strenger als eine feste Seitennummer: Die
  * Behauptung der Komponente wird gegen die Pixel geprueft, die tatsaechlich
  * auf dem Canvas stehen. Seit der Betrachter nur noch die gebrauchte Seite
  * rendert (E-18), gibt es ohnehin nicht mehr zu jeder Seite ein Canvas.
+ *
+ * **Alles in einem Zug, und zwar im Browser.** Vorher wartete der Test erst
+ * auf `data-painted`, las danach `data-rendered-page` und mass dann die
+ * Pixel -- drei Zeitpunkte, zwischen denen die Komponente neu laden kann.
+ * Genau das ist am 29.12. passiert, siehe F-39. Diese Funktion liefert einen
+ * Zustand nur, wenn alle Angaben **gleichzeitig** zusammenpassen, und wartet
+ * sonst weiter: keine feste Wartezeit, sondern eine Bedingung.
  */
-async function canvasState(page: Page): Promise<CanvasState> {
+async function renderzustand(page: Page, erwartung: Erwartung = {}): Promise<CanvasState> {
+  try {
+    const handle = await page.waitForFunction(
+      (soll: Erwartung) => {
+        const viewer = document.querySelector<HTMLElement>('[data-testid="pdf-viewer"]');
+        if (!viewer || viewer.dataset['painted'] !== 'true') {
+          return null;
+        }
+        const gezeichneterZoom = Number(viewer.dataset['renderedZoom']);
+        if (!Number.isFinite(gezeichneterZoom)) {
+          return null;
+        }
+        if (soll.zoom !== undefined && gezeichneterZoom !== soll.zoom) {
+          return null;
+        }
+        const nummer = viewer.dataset['renderedPage'];
+        if (!nummer || nummer === 'null') {
+          return null;
+        }
+        if (soll.seite !== undefined && Number(nummer) !== soll.seite) {
+          return null;
+        }
+        const canvas = document.querySelector<HTMLCanvasElement>(`canvas[data-page="${nummer}"]`);
+        const context = canvas?.getContext('2d', { willReadFrequently: true });
+        if (!canvas || !context) {
+          return null;
+        }
+        const { data } = context.getImageData(0, 0, canvas.width, canvas.height);
+        let opaque = 0;
+        for (let i = 3; i < data.length; i += 4) {
+          if (data[i] >= 250) {
+            opaque++;
+          }
+        }
+        // Erst hier steht fest, dass Seite, Zoom und Pixel aus demselben
+        // Zustand stammen.
+        return {
+          page: Number(nummer),
+          zoom: gezeichneterZoom,
+          width: canvas.width,
+          height: canvas.height,
+          opaqueRatio: opaque / (canvas.width * canvas.height),
+        };
+      },
+      erwartung,
+      { timeout: RENDERZUSTAND_FRIST },
+    );
+    return await handle.jsonValue();
+  } catch (fehler) {
+    // Nichts wird verschluckt: Der Fehlschlag bleibt ein Fehlschlag, bekommt
+    // aber den Befund mit, den die blosse Zeitueberschreitung nicht nennt.
+    const erwartet = Object.entries(erwartung)
+      .filter(([, wert]) => wert !== undefined)
+      .map(([name, wert]) => `${name} ${wert}`)
+      .join(', ');
+    throw new Error(
+      `Kein vollstaendiger Renderzustand innerhalb von ${RENDERZUSTAND_FRIST} ms` +
+        `${erwartet ? ` (erwartet: ${erwartet})` : ''}: ${await renderbefund(page)}`,
+      { cause: fehler },
+    );
+  }
+}
+
+/** Was die Komponente im Augenblick des Fehlschlags meldet. */
+async function renderbefund(page: Page): Promise<string> {
   return page.evaluate(() => {
     const viewer = document.querySelector<HTMLElement>('[data-testid="pdf-viewer"]');
-    const nummer = viewer?.dataset['renderedPage'];
-    if (!nummer || nummer === 'null') {
-      throw new Error('Die Komponente meldet keine gerenderte Seite');
+    if (!viewer) {
+      return 'Es gibt kein Element mit data-testid="pdf-viewer".';
     }
-    const canvas = document.querySelector<HTMLCanvasElement>(`canvas[data-page="${nummer}"]`);
-    const context = canvas?.getContext('2d', { willReadFrequently: true });
-    if (!canvas || !context) {
-      throw new Error(`Kein Canvas zur gemeldeten Seite ${nummer}`);
-    }
-    const { data } = context.getImageData(0, 0, canvas.width, canvas.height);
-    let opaque = 0;
-    for (let i = 3; i < data.length; i += 4) {
-      if (data[i] >= 250) {
-        opaque++;
-      }
-    }
-    return {
-      width: canvas.width,
-      height: canvas.height,
-      opaqueRatio: opaque / (canvas.width * canvas.height),
-    };
+    const nummer = viewer.dataset['renderedPage'] ?? '(fehlt)';
+    const canvas = document.querySelector(`canvas[data-page="${nummer}"]`);
+    return (
+      `data-painted=${viewer.dataset['painted'] ?? '(fehlt)'}, ` +
+      `data-rendered-page=${nummer}, ` +
+      `data-rendered-zoom=${viewer.dataset['renderedZoom'] ?? '(fehlt)'}, ` +
+      `Canvas zur gemeldeten Seite: ${canvas ? 'ja' : 'nein'}`
+    );
   });
 }
 
@@ -163,9 +244,8 @@ async function canvasState(page: Page): Promise<CanvasState> {
  * Standardmasse 300x150 und besteht sonst jede inhaltliche Pruefung, weil
  * seine Pixel transparent sind.
  */
-async function waitUntilPainted(page: Page): Promise<void> {
-  await expect(page.getByTestId('pdf-viewer')).toHaveAttribute('data-painted', 'true');
-  const state = await canvasState(page);
+async function waitUntilPainted(page: Page, erwartung: Erwartung = {}): Promise<CanvasState> {
+  const state = await renderzustand(page, erwartung);
   expect(
     state.width === 300 && state.height === 150,
     'Canvas hat die Standardmasse 300x150 - es wurde nie gezeichnet',
@@ -174,6 +254,7 @@ async function waitUntilPainted(page: Page): Promise<void> {
     state.opaqueRatio,
     'Canvas ist ueberwiegend transparent - die Seite wurde nicht gerendert',
   ).toBeGreaterThan(0.95);
+  return state;
 }
 
 async function openDocument(page: Page, id: string): Promise<void> {
@@ -209,19 +290,25 @@ async function selectCitation(page: Page, id: string): Promise<void> {
   // leeres Canvas und bekommt null Tinte unter einer korrekt sitzenden
   // Markierung. Dieselbe Falle wie bei der Zoomstufe (F-04), nur fuer die
   // Seite: Es braucht die Angabe, *was* gezeichnet wurde.
-  const seite = await markierung.getAttribute('data-page');
-  const viewer = page.getByTestId('pdf-viewer');
-  await expect(viewer).toHaveAttribute('data-rendered-page', String(seite));
-  await expect(viewer).toHaveAttribute('data-painted', 'true');
+  //
+  // Beides zusammen, nicht nacheinander: Seite und Fertig-Signal in zwei
+  // Zusicherungen hintereinander koennen beide einmal gegolten haben, ohne je
+  // gleichzeitig zu gelten -- siehe F-39.
+  const seite = Number(await markierung.getAttribute('data-page'));
+  expect(Number.isInteger(seite), 'Die Markierung nennt keine Seite').toBe(true);
+  const state = await waitUntilPainted(page, { seite });
+  expect(state.page, 'Gezeichnet wurde eine andere Seite als die der Markierung').toBe(seite);
 }
 
 async function setZoom(page: Page, zoom: number): Promise<void> {
   await page.getByTestId(`zoom-${zoom}`).click();
   // Auf die tatsaechlich gezeichnete Zoomstufe warten, nicht nur auf
   // "fertig": letzteres steht direkt nach dem Klick noch vom vorherigen
-  // Rendern auf true.
-  await expect(page.getByTestId('pdf-viewer')).toHaveAttribute('data-rendered-zoom', String(zoom));
-  await waitUntilPainted(page);
+  // Rendern auf true. Die Zoomstufe ist Teil desselben Zustands wie die
+  // Pixel, deshalb wird sie dort geprueft und nicht in einem eigenen Schritt
+  // davor.
+  const state = await waitUntilPainted(page, { zoom });
+  expect(state.zoom, 'Gezeichnet wurde eine andere Zoomstufe').toBe(zoom);
 }
 
 test.describe('Zitat-Navigation', () => {
