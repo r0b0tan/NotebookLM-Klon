@@ -1,6 +1,6 @@
 import { Injectable, inject } from '@angular/core';
 
-import type { Answer, Message, Notebook, SignedUrl, Source } from './api-model';
+import type { Answer, Message, Notebook, NotebookListItem, SignedUrl, Source } from './api-model';
 import { Auth } from './auth';
 import { ApiError, fehlerAusAntwort } from './fehler';
 
@@ -37,8 +37,8 @@ export class Api {
 
   // --- Notizbuecher --------------------------------------------------------
 
-  notebooks(): Promise<Notebook[]> {
-    return this.anfrage<Notebook[]>('/notebooks');
+  notebooks(): Promise<NotebookListItem[]> {
+    return this.anfrage<NotebookListItem[]>('/notebooks');
   }
 
   notebook(id: string): Promise<Notebook> {

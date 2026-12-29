@@ -1,0 +1,7 @@
+/* `.toast-region` und `.toast` stehen in `styles.css`, woertlich aus der
+ * Referenz. Hier nur der Wirtskasten: Er darf keinen Platz einnehmen und
+ * keine Ereignisse abfangen -- die Meldungen selbst liegen fest positioniert.
+ */
+:host {
+  display: contents;
+}

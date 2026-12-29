@@ -1,0 +1,280 @@
+<main class="page">
+  <div class="page__head">
+    <div>
+      <h1 class="page__title">Meine Notizbücher</h1>
+      <p class="page__lead">Öffne ein Notizbuch oder lege ein neues für deine PDFs an.</p>
+    </div>
+    <button
+      class="btn btn--primary"
+      type="button"
+      data-testid="neu-oeffnen"
+      (click)="anlegenOeffnen()"
+    >
+      <svg
+        width="16"
+        height="16"
+        viewBox="0 0 16 16"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="2.2"
+      >
+        <path d="M8 3v10M3 8h10" />
+      </svg>
+      Neues Notizbuch
+    </button>
+  </div>
+
+  @if (fehler()) {
+    <div class="banner banner--error" role="alert" data-testid="listenfehler">
+      <svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2">
+        <circle cx="8" cy="8" r="6.5" />
+        <path d="M8 4.5v4M8 11v.5" />
+      </svg>
+      <div class="banner__text">{{ fehler() }}</div>
+      <div class="banner__actions">
+        <button
+          class="btn btn--sm"
+          type="button"
+          data-testid="erneut-laden"
+          (click)="erneutLaden()"
+        >
+          Erneut versuchen
+        </button>
+      </div>
+    </div>
+  }
+
+  <div class="toolbar">
+    <label class="search">
+      <span class="sr-only">Notizbücher durchsuchen</span>
+      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2">
+        <circle cx="7" cy="7" r="5" />
+        <path d="m11 11 3 3" />
+      </svg>
+      <input
+        class="input"
+        placeholder="Notizbücher durchsuchen …"
+        data-testid="suche"
+        [value]="suche()"
+        (input)="suche.set($any($event.target).value)"
+      />
+    </label>
+    <select
+      class="select"
+      aria-label="Sortierung"
+      data-testid="sortierung"
+      [value]="sortierung()"
+      (change)="sortierung.set($any($event.target).value)"
+    >
+      <option value="bearbeitet">Zuletzt bearbeitet</option>
+      <option value="name">Name</option>
+      <option value="anzahl">Anzahl PDFs</option>
+    </select>
+  </div>
+
+  @if (laedt()) {
+    <p role="status">Wird geladen …</p>
+  } @else if (notebooks().length === 0) {
+    <div class="card">
+      <app-leer
+        pruefname="keine-notizbuecher"
+        titel="Noch kein Notizbuch"
+        text="Ein Notizbuch sammelt PDFs zu einem Thema. Danach kannst du Fragen dazu stellen und siehst zu jeder Antwort die Fundstelle."
+        [seite]="true"
+      >
+        <button class="btn btn--primary" type="button" (click)="anlegenOeffnen()">
+          <svg
+            width="16"
+            height="16"
+            viewBox="0 0 16 16"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2.2"
+          >
+            <path d="M8 3v10M3 8h10" />
+          </svg>
+          Neues Notizbuch
+        </button>
+      </app-leer>
+    </div>
+  } @else if (gefiltert().length === 0) {
+    <app-leer
+      pruefname="keine-treffer"
+      [titel]="'Kein Notizbuch zu „' + suche().trim() + '“'"
+      text="Prüfe die Schreibweise oder suche nach einem anderen Begriff."
+      [balken]="3"
+      [grau]="true"
+    >
+      <button
+        class="btn btn--ghost"
+        type="button"
+        data-testid="suche-zuruecksetzen"
+        (click)="suche.set('')"
+      >
+        Suche zurücksetzen
+      </button>
+    </app-leer>
+  } @else {
+    <div class="grid" data-testid="notizbuecher">
+      @for (nb of gefiltert(); track nb.id) {
+        <app-notizbuch-karte
+          [notizbuch]="nb"
+          (umbenennen)="umbenennenOeffnen(nb)"
+          (loeschen)="loeschenOeffnen(nb)"
+        />
+      }
+      <button
+        class="card nb-card nb-card--new"
+        type="button"
+        data-testid="neu-kachel"
+        (click)="anlegenOeffnen()"
+      >
+        <strong>+ Neues Notizbuch</strong>
+        <p>PDFs hochladen und Fragen stellen</p>
+      </button>
+    </div>
+  }
+</main>
+
+@if (anlegenOffen()) {
+  <app-dialog titelId="neu-titel" pruefname="dialog-anlegen" (schliessen)="anlegenSchliessen()">
+    <form (submit)="$event.preventDefault(); anlegen()">
+      <div class="dialog__body">
+        <h3 class="dialog__title" id="neu-titel">Neues Notizbuch</h3>
+        <label class="field">
+          <span class="field__label">Name</span>
+          <input
+            class="input"
+            name="titel"
+            data-testid="neuer-titel"
+            [class.is-invalid]="neuLeer()"
+            [attr.aria-invalid]="neuLeer()"
+            [attr.aria-describedby]="neuLeer() ? 'neu-fehler' : null"
+            [value]="neuerTitel()"
+            (input)="neuerTitel.set($any($event.target).value); neuLeer.set(false)"
+          />
+          @if (neuLeer()) {
+            <span class="field__error" id="neu-fehler" data-testid="neu-fehler">
+              <svg
+                class="icon"
+                viewBox="0 0 16 16"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                style="width: 14px; height: 14px"
+              >
+                <circle cx="8" cy="8" r="6.5" />
+                <path d="M8 4.5v4M8 11v.5" />
+              </svg>
+              Bitte gib einen Namen ein.
+            </span>
+          }
+        </label>
+      </div>
+      <div class="dialog__foot">
+        <button class="btn btn--ghost" type="button" (click)="anlegenSchliessen()">
+          Abbrechen
+        </button>
+        <button class="btn btn--primary" type="submit" data-testid="anlegen">Anlegen</button>
+      </div>
+    </form>
+  </app-dialog>
+}
+
+@if (umbenennt(); as ziel) {
+  <app-dialog
+    titelId="um-titel"
+    pruefname="dialog-umbenennen"
+    (schliessen)="umbenennenSchliessen()"
+  >
+    <form (submit)="$event.preventDefault(); umbenennenBestaetigen(ziel)">
+      <div class="dialog__body">
+        <h3 class="dialog__title" id="um-titel">Notizbuch umbenennen</h3>
+        <label class="field">
+          <span class="field__label">Name</span>
+          <input
+            class="input"
+            name="titel"
+            data-testid="titel-eingabe"
+            [class.is-invalid]="umLeer()"
+            [attr.aria-invalid]="umLeer()"
+            [attr.aria-describedby]="umLeer() ? 'um-fehler' : null"
+            [value]="bearbeiteterTitel()"
+            (input)="bearbeiteterTitel.set($any($event.target).value); umLeer.set(false)"
+          />
+          @if (umLeer()) {
+            <span class="field__error" id="um-fehler" data-testid="um-fehler">
+              <svg
+                class="icon"
+                viewBox="0 0 16 16"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                style="width: 14px; height: 14px"
+              >
+                <circle cx="8" cy="8" r="6.5" />
+                <path d="M8 4.5v4M8 11v.5" />
+              </svg>
+              Bitte gib einen Namen ein.
+            </span>
+          }
+        </label>
+      </div>
+      <div class="dialog__foot">
+        <button class="btn btn--ghost" type="button" (click)="umbenennenSchliessen()">
+          Abbrechen
+        </button>
+        <button class="btn btn--primary" type="submit" data-testid="umbenennen-speichern">
+          Speichern
+        </button>
+      </div>
+    </form>
+  </app-dialog>
+}
+
+@if (loescht(); as ziel) {
+  <app-dialog
+    titelId="del-titel"
+    textId="del-text"
+    [warnung]="true"
+    pruefname="dialog-loeschen"
+    (schliessen)="loeschenSchliessen()"
+  >
+    <div class="dialog__body">
+      <div class="dialog__icon dialog__icon--danger">
+        <svg
+          width="20"
+          height="20"
+          viewBox="0 0 16 16"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.8"
+        >
+          <path d="M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.6 8.5h5.8l.6-8.5" />
+        </svg>
+      </div>
+      <h3 class="dialog__title" id="del-titel">„{{ ziel.title }}“ löschen?</h3>
+      <p class="dialog__text" id="del-text">
+        @if (ziel.source_count === 0) {
+          Der gesamte Chat wird gelöscht.
+        } @else if (ziel.source_count === 1) {
+          Das <strong>eine PDF</strong> und der gesamte Chat werden gelöscht.
+        } @else {
+          Die <strong>{{ ziel.source_count }} PDFs</strong> und der gesamte Chat werden gelöscht.
+        }
+        Das lässt sich nicht rückgängig machen.
+      </p>
+    </div>
+    <div class="dialog__foot">
+      <button class="btn btn--ghost" type="button" (click)="loeschenSchliessen()">Abbrechen</button>
+      <button
+        class="btn btn--danger"
+        type="button"
+        data-testid="loeschen-bestaetigen"
+        (click)="loeschenBestaetigen(ziel)"
+      >
+        Endgültig löschen
+      </button>
+    </div>
+  </app-dialog>
+}

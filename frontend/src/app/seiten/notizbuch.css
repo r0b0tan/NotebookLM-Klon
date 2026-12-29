@@ -8,6 +8,18 @@
  */
 
 :host {
+  /* UEBERGANG, faellt mit Paket 2 (Notizbuch-Ansicht) weg.
+     Der Rahmen (`app.css`) war frueher ein Flex-Behaelter mit fester Hoehe
+     und gab dieser Seite Hoehe, Innenabstand und Breite. Seit die Kopfleiste
+     `position: sticky` ist, darf er das nicht mehr -- siehe app.css. Bis
+     diese Seite auf `.workspace` der Referenz umgestellt ist, nimmt sie sich
+     dieselbe Hoehe selbst, und zwar genau so, wie die Referenz es tut.
+     `flex: 1 1 auto` bleibt stehen, damit die mobile Fassung weiter unten
+     unveraendert greift. */
+  height: calc(100dvh - var(--header-h, 56px));
+  padding: 1.25rem;
+  max-width: 1500px;
+  margin: 0 auto;
   /* Fuellt die Hoehe, die `main` uebrig laesst. Ohne min-height: 0 schrumpft
      das Element nie unter die Hoehe seines Inhalts, und die inneren
      Scrollbereiche haetten keine Grenze, an der sie scrollen koennten. */
@@ -478,8 +490,10 @@ section {
 
 @media (max-width: 1100px) {
   :host {
-    /* Die Seite scrollt hier wieder als Ganzes in `main`; feste Hoehen fuer
-       zwei untereinanderliegende Bereiche ergaeben zwei winzige Fenster. */
+    /* Die Seite scrollt hier wieder als Ganzes; feste Hoehen fuer zwei
+       untereinanderliegende Bereiche ergaeben zwei winzige Fenster. Die
+       Hoehe von oben wird dafuer ausdruecklich zurueckgenommen. */
+    height: auto;
     flex: 0 0 auto;
   }
 

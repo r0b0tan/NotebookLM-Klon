@@ -2400,3 +2400,72 @@ leerem Canvas nicht wieder bei der Komponente gesucht wird.
    ein grüner Test aus dem falschen Grund grün, und hinter dem zweiten Mal lag
    ein echter Leistungsfehler — jeder Klick auf einen Beleg lud das ganze PDF
    neu.
+## F-40 — `routerLink` sieht sich `defaultPrevented` nicht an
+
+**Status: behoben am 2026-12-29, mit Regressionstest.** Gefunden beim Bau der
+Uebersichtskarten (E-35, Paket 1) -- nicht durch Hinsehen, sondern weil im
+Testlauf sechs unbehandelte Zusagen auftauchten.
+
+**Symptom:** `ng test` war gruen, meldete nebenbei aber sechsmal
+
+```
+NG04002: Cannot match any routes. URL Segment: 'notizbuecher/a'
+```
+
+**Ursache:** Die Notizbuch-Karte ist ein `<a routerLink>`. In ihr sitzt das
+⋯-Menue. Ein Klick auf „Umbenennen" rief den Handler, der den Dialog oeffnet --
+und blubberte danach weiter bis zum Anker. `RouterLink` prueft beim
+Klick **nicht**, ob das Ereignis schon verarbeitet wurde: Ein
+`preventDefault()` im Menuepunkt haelt den Browser davon ab, dem `href` zu
+folgen, aber nicht Angular davon, zu navigieren. Die Anwendung tat also beides
+zugleich -- Dialog auf *und* ins Notizbuch gesprungen.
+
+**Warum es fast durchgerutscht waere:** Kaputt war nichts. Der Dialog oeffnete
+sich wie erwartet; die Navigation lief daneben her und scheiterte in den Tests
+nur deshalb sichtbar, weil die Testroute `notizbuecher/a` nicht existiert. In
+der echten Anwendung existiert sie -- dort waere es keine Fehlermeldung
+gewesen, sondern ein Dialog ueber der falschen Seite.
+
+**Lehre:** `stopPropagation()` ist bei einem Bedienelement **innerhalb** eines
+`routerLink` nicht optional, und `preventDefault()` ersetzt es nicht. Die
+beiden halten verschiedene Dinge auf. Geprueft wird es jetzt daran, dass die
+Route nach einem Menueklick unveraendert bleibt; die Gegenprobe ohne
+`stopPropagation()` meldet `expected '/notizbuecher/a' to be '/'`.
+
+**Und die allgemeinere Lehre:** Die Meldungen standen in einem gruenen Lauf.
+Wer „gruen" liest und die Ausgabe nicht, uebersieht genau diese Sorte Fehler.
+
+## F-41 — Zwei Pruefungen, die nichts mehr pruefen konnten
+
+**Status: beide behoben am 2026-12-29.** Ebenfalls aus Paket 1 (E-35). Zwei
+verschiedene Stellen, dieselbe Form von Fehler -- und beide waren gruen.
+
+**Erstens: eine Fokusfalle, die nie zuschnappte.** Der Dialog sammelt seine
+fokussierbaren Elemente ein, um Tab im Dialog zu halten. Gefiltert wurde dabei
+auf `el.offsetParent !== null`, um Unsichtbares auszusortieren. Ausserhalb
+eines echten Browsers macht jsdom aber kein Layout: `offsetParent` ist dort
+immer `null`. Die Liste war also **immer leer**, die Falle wirkungslos -- und
+weil eine leere Liste keinen Fehler wirft, fiel nichts auf. Sichtbar wurde es
+erst, als zwei Tests die Falle tatsaechlich auf die Probe stellten.
+Zusaetzlich gilt: Auch im Browser hat ein `position: fixed`-Element kein
+`offsetParent`, der Filter war also selbst dort falsch. Er ist ersatzlos weg.
+
+**Zweitens: eine Ueberbreiten-Pruefung, die auf null zurueckfiel.** Der
+Browsertest mass, ob auf schmalen Geraeten etwas seitlich hinausragt:
+
+```js
+const haupt = document.querySelector('main');
+return haupt ? haupt.scrollWidth - haupt.clientWidth : 0;
+```
+
+Seit die Notizbuch-Seite kein `<main>` mehr hat, griff der `: 0`-Zweig. Die
+Pruefung meldete „keine Ueberbreite", weil sie nichts mehr gefunden hatte.
+Jetzt liefert sie `null`, und der Test sichert ausdruecklich zu, dass das
+Element gefunden wurde.
+
+**Lehre:** Ein Vorgabewert an der Stelle, an der etwas fehlen koennte, macht
+aus einem Fehler eine bestandene Pruefung. Wenn ein Selektor ins Leere greift,
+muss der Test **rot** werden, nicht gleichgueltig gruen -- dasselbe Muster wie
+bei pytest und `ng test`, wo ein Lauf ohne Tests Exit 0 meldet (F-28, und der
+`testMatch`-Hinweis in `CLAUDE.md`). Die Frage lautet nicht „besteht die
+Pruefung?", sondern „kann sie ueberhaupt fehlschlagen?".

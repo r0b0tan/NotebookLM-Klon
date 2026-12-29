@@ -19,6 +19,31 @@ export interface Notebook {
   readonly updated_at: string;
 }
 
+/** Eine Quelle, soweit die Uebersichtskarte sie braucht. */
+export interface SourcePreview {
+  readonly filename: string;
+  readonly status: SourceStatus;
+}
+
+/**
+ * Ein Notizbuch in der Liste -- mit den Angaben, die nur die Uebersicht
+ * braucht.
+ *
+ * Eigener Typ statt zusaetzlicher Felder an `Notebook`: `GET /notebooks/{id}`
+ * liefert sie nicht, und ein Feld, das mal da ist und mal nicht, wird
+ * irgendwann an der falschen Stelle gelesen.
+ *
+ * `source_preview` ist **gekuerzt** -- hoechstens so viele Eintraege, wie die
+ * Karte Farben kennt. Fuer die Zahl der PDFs gilt `source_count`, nie
+ * `source_preview.length`.
+ */
+export interface NotebookListItem extends Notebook {
+  readonly source_count: number;
+  readonly source_preview: readonly SourcePreview[];
+  /** Wann zuletzt gefragt wurde; `null`, solange niemand gefragt hat. */
+  readonly last_question_at: string | null;
+}
+
 export interface Source {
   readonly id: string;
   readonly notebook_id: string;

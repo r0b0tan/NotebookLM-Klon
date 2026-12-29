@@ -1,0 +1,16 @@
+/* Die Kopfleiste selbst steht in `styles.css`, woertlich aus der Referenz.
+ * Globale Regeln enden nicht an Komponentengrenzen und greifen auch hier.
+ *
+ * Hier steht nur, was die Referenz nicht wissen konnte: dass dieses Markup in
+ * Angular in einem eigenen Element liegt.
+ *
+ * `display: contents` und nicht `block`: Die Kopfleiste ist
+ * `position: sticky`. Ein klebendes Element bewegt sich innerhalb seines
+ * umgebenden Blocks -- das waere hier `<app-topbar>` und genau so hoch wie
+ * die Leiste selbst. Sie haette keinen Millimeter Spielraum und bliebe beim
+ * Scrollen stehen, ohne zu kleben. Ohne Kasten wird der umgebende Block
+ * wieder der Seitenrahmen, wie in der Referenz.
+ */
+:host {
+  display: contents;
+}

@@ -38,7 +38,7 @@ async function anmelden(page: Page, konto = KONTEN.eins): Promise<void> {
   await page.getByTestId('email').fill(konto.email);
   await page.getByTestId('passwort').fill(konto.passwort);
   await page.getByTestId('anmelden').click();
-  await expect(page.getByTestId('neuer-titel')).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByTestId('neu-oeffnen')).toBeVisible({ timeout: 20_000 });
 }
 
 /** Haengt die Fehlermeldung der Seite an einen Fehlschlag an.
@@ -66,6 +66,7 @@ async function mitSeitenfehler<T>(page: Page, was: () => Promise<T>): Promise<T>
 /** Legt ein Notizbuch mit eindeutigem Titel an und oeffnet es. */
 async function notizbuchAnlegen(page: Page, zweck: string): Promise<string> {
   const titel = `${zweck} ${Date.now()}`;
+  await page.getByTestId('neu-oeffnen').click();
   await page.getByTestId('neuer-titel').fill(titel);
   await page.getByTestId('anlegen').click();
   await page.getByRole('link', { name: titel }).click();
@@ -87,12 +88,16 @@ async function hochladen(page: Page, datei: string): Promise<void> {
 }
 
 async function aufraeumen(page: Page, titel: string): Promise<void> {
-  page.once('dialog', (dialog) => void dialog.accept());
+  // Kein `page.once('dialog', ...)` mehr: Geloescht wird seit der Uebernahme
+  // der Design-Referenz ueber einen eigenen Dialog, nicht ueber das
+  // `confirm()` des Browsers.
   await page.goto('/notizbuecher');
-  const zeile = page.locator('li').filter({ hasText: titel });
-  if (await zeile.count()) {
-    await zeile.getByTestId('loeschen').click();
-    await expect(zeile).toHaveCount(0);
+  const karte = page.locator('a.nb-card').filter({ hasText: titel });
+  if (await karte.count()) {
+    await karte.getByRole('button', { name: /^Optionen für/ }).click();
+    await karte.getByRole('menuitem', { name: 'Notizbuch löschen' }).click();
+    await page.getByTestId('loeschen-bestaetigen').click();
+    await expect(karte).toHaveCount(0);
   }
 }
 
@@ -265,7 +270,12 @@ test.describe('Ein Notizbuch benutzen', () => {
     try {
       await abmelden(page);
       await anmelden(page, KONTEN.zwei);
-      await expect(page.getByTestId('notizbuecher').getByText(titel)).toHaveCount(0);
+      // Seitenweit und nicht nur im Raster: Hat das zweite Konto gar kein
+      // Notizbuch, rendert die Uebersicht statt des Rasters einen
+      // Leerzustand. Eine Suche *innerhalb* des Rasters faende dann nichts,
+      // weil es das Raster nicht gibt -- und waere gruen, ohne etwas geprueft
+      // zu haben.
+      await expect(page.getByText(titel)).toHaveCount(0);
 
       // Auch der direkte Aufruf der Adresse hilft nicht.
       await page.goto(adresse);
@@ -442,17 +452,30 @@ test.describe('Ein Notizbuch benutzen', () => {
       // Telefon nur mit horizontalem Scrollen bedienbar.
       //
       // Geprueft werden beide Scrollbereiche. Das Dokument allein genuegt
-      // nicht mehr: Seit die Anwendung die Fensterhoehe fuellt, scrollt der
-      // Inhalt in <main>, und eine zu breite Spalte zeigte sich dort als
+      // nicht: Die Seite fuellt die Fensterhoehe, der Inhalt scrollt in einem
+      // inneren Behaelter, und eine zu breite Spalte zeigte sich dort als
       // waagerechter Balken, waehrend documentElement unauffaellig blieb.
+      //
+      // Hier stand `document.querySelector('main')` mit einem stillen
+      // Ersatzwert `: 0`. Das Notizbuch bringt aber gar kein `<main>` mit --
+      // sein Scrollbereich ist der Wirtskasten der Komponente. Die Pruefung
+      // fiel damit unbemerkt auf die Haelfte zurueck und haette eine zu breite
+      // Spalte im inneren Behaelter nicht mehr gesehen. Statt eines
+      // Ersatzwertes gibt es deshalb `null`, und `null` ist ein Fehlschlag --
+      // dieselbe Lehre wie in F-20 und F-29: Eine Pruefung, die nichts findet,
+      // darf nicht aussehen wie eine bestandene.
       const ueberbreite = await page.evaluate(() => {
         const dok = document.documentElement;
-        const haupt = document.querySelector('main');
-        return Math.max(
-          dok.scrollWidth - dok.clientWidth,
-          haupt ? haupt.scrollWidth - haupt.clientWidth : 0,
-        );
+        const haupt = document.querySelector('main, app-notizbuch');
+        if (!haupt) {
+          return null;
+        }
+        return Math.max(dok.scrollWidth - dok.clientWidth, haupt.scrollWidth - haupt.clientWidth);
       });
+      expect(
+        ueberbreite,
+        'Der Scrollbereich der Seite wurde nicht gefunden - die Pruefung haette nichts geprueft',
+      ).not.toBeNull();
       expect(ueberbreite, 'Die Seite ist breiter als das Gerät').toBeLessThanOrEqual(1);
     } finally {
       await aufraeumen(page, titel);

@@ -1,0 +1,9 @@
+# Woertliche Uebernahme aus `design-reference/styles.css`.
+#
+# Prettier wuerde die einzeiligen Regeln der Vorlage auseinanderziehen
+# (`.brand { display: flex; align-items: center; }` wird zu sechs Zeilen).
+# Danach waere die Datei nicht mehr Zeichen fuer Zeichen die Referenz, und
+# jede spaetere Uebernahme eines geaenderten Entwurfs ergaebe einen Diff aus
+# Formatierung statt aus Gestaltung. Die Datei wird nicht von Hand
+# geschrieben, sondern uebernommen -- sie braucht keinen Formatierer.
+src/styles.css

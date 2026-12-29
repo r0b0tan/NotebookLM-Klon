@@ -1,3 +1,11 @@
+/* Der Rahmen (`app.css`) ist kein Flex-Behaelter mehr, seit die Kopfleiste
+ * `position: sticky` ist. Vorher bekam diese Seite ihren Blockkasten davon,
+ * dass sie Flex-Kind war. Ohne diese Zeile waere ihr Wirtselement inline.
+ */
+:host {
+  display: block;
+}
+
 .anmeldung {
   display: flex;
   flex-direction: column;

@@ -1,0 +1,10 @@
+/* `.backdrop` und `.dialog` stehen in `styles.css`, woertlich aus der
+ * Referenz -- einschliesslich der mobilen Fassung als Bottom-Sheet.
+ *
+ * `display: contents`: Der Schleier liegt `position: fixed` ueber der ganzen
+ * Seite. Ein Wirtskasten dazwischen wuerde im Fluss der Seite Platz belegen,
+ * obwohl sein Inhalt gar nicht dort liegt.
+ */
+:host {
+  display: contents;
+}
