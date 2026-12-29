@@ -2050,6 +2050,179 @@ sind:
 | `getDocument(url)` | Nimmt in Version 6 nur noch ein Objekt: `getDocument({ url })`. |
 | Angular-Version | Die Discovery nannte Angular 21. `npx @angular/cli@latest` legt **Angular 22** an. Das war keine Abwägung, sondern das Ergebnis von `@latest` — die Versionswahl wurde faktisch an das Werkzeug delegiert. Ergebnis hier unkritisch (Vitest als Standard-Runner, zoneless als Default, Signal-APIs), aber als Vorgehen zu bequem: Bei einem Breaking Change wäre das teuer geworden. |
 
+## F-39 — Zwei Zeitpunkte sind kein Zustand
+
+**Status: Test behoben am 2026-12-29, Ursache festgehalten und offen.** Gefunden
+auf Christophs Auftrag, den wackligen Renderzustand zu beheben — der Rest von
+F-37: Dort fiel der Test wegen der Antwortreihenfolge um, hier aus einem
+zweiten, davon unabhaengigen Grund.
+
+**Symptom:** Der CI-Lauf 52484341792 auf `master` fiel im Browser-Job um,
+17 passed / 1 failed, und zwar im Test „die Markierung sitzt auf dem belegten
+Text":
+
+```
+Error: Die Komponente meldet keine gerenderte Seite
+    at canvasState (e2e/zitat-navigation.spec.ts:138)
+    at waitUntilPainted (e2e/zitat-navigation.spec.ts:168)
+    at openDocument (e2e/zitat-navigation.spec.ts:185)
+```
+
+**Die naheliegende Deutung, die falsch gewesen waere:** „Die Komponente meldet
+keine gerenderte Seite" liest sich wie ein Fehler der Komponente — sie setze
+`data-painted` auf `true`, bevor `data-rendered-page` steht. Dann waere der
+Test im Recht und die Anwendung muesste repariert werden.
+
+**Nachgesehen, nicht geraten:** `paint()` setzt in dieser Reihenfolge:
+
+```ts
+this.renderedZoom.set(layout.zoom);
+this.renderedPage.set(layout.page.number);
+this.painted.set(true);
+```
+
+Erst die Seite, dann das Fertig-Signal, in einem Zug. Und genullt wird
+`renderedPage` an genau einer Stelle, in `load()`. Die Komponente ist also zu
+keinem Zeitpunkt in dem Zustand, den der Test gemeldet hat. **Der Test hat
+etwas gesehen, was es nie gleichzeitig gab.**
+
+**Die tatsaechliche Ursache:** `waitUntilPainted` fragte dreimal nacheinander:
+
+1. `await expect(viewer).toHaveAttribute('data-painted', 'true')` — wiederholt,
+   bis es passt.
+2. `data-rendered-page` lesen — **einmalig**, und wirft sofort.
+3. Die Pixel messen — wieder ein eigener Aufruf.
+
+Zwischen 1 und 2 liegt eine Runde ueber das Playwright-Protokoll. In dieser
+Zeit darf sich der Zustand aendern, und er tut es:
+
+Die Pruefseite waehlt beim Laden von sich aus das erste Dokument vor
+(`pruefseite.ts`: `this.selectedId.set(data.documents[0]?.id ?? null)`, also
+`simple`). Der Betrachter zeichnet es: `data-painted="true"`,
+`data-rendered-page="1"`. Danach klickt `openDocument` auf ein **anderes**
+Dokument — `pipeline` ist das achte von acht, `duplicate` das siebte, jeder
+Testfall wechselt also weg von `simple`. Dann:
+
+| Zeitpunkt | Was passiert | Was der Test sieht |
+|---|---|---|
+| t0 | `simple` ist fertig gezeichnet | — |
+| t1 | Klick auf `pipeline`, `src` aendert sich | — |
+| t2 | Test prueft `data-painted` | `true` — **noch von `simple`** |
+| t3 | Effekt 1 laeuft, `load()` nullt beides | — |
+| t4 | Test liest `data-rendered-page` | leer → Wurf |
+
+Gewinnt der Effekt das Rennen (der Normalfall), sieht der Test in t2 schon
+`false` und wartet richtig. Gewinnt der Test (CI unter Last), vergleicht er den
+alten Zustand mit dem neuen und nennt das Ergebnis einen Fehler der Anwendung.
+Deshalb war es ein Wackler und kein Fehlschlag: Es haengt daran, wer schneller
+ist.
+
+**Das Projekt wusste es schon.** Zwanzig Zeilen weiter unten stand im selben
+File seit Tagen:
+
+```ts
+// Auf die tatsaechlich gezeichnete Zoomstufe warten, nicht nur auf
+// "fertig": letzteres steht direkt nach dem Klick noch vom vorherigen
+// Rendern auf true.
+```
+
+Genau dieselbe Einsicht — aber nur fuer den Zoom aufgeschrieben und nur dort
+behoben. Dass `data-painted` nach einem Klick noch vom vorigen Rendern steht,
+gilt fuer den Dokumentwechsel genauso. Eine Erkenntnis, die als Kommentar an
+einer Stelle klebt, statt die Mechanik zu aendern, haelt den naechsten Fall
+nicht auf.
+
+**Die Korrektur:** Der Zustand wird in **einem** `page.waitForFunction` im
+Browser erhoben — `data-painted`, `data-rendered-page`, `data-rendered-zoom`
+und die Pixel des zugehoerigen Canvas. Passt etwas nicht zusammen, liefert die
+Funktion `null` und Playwright fragt erneut. Es gibt damit keinen Zwischenraum
+mehr, in dem sich der Zustand aendern koennte, denn alle Angaben stammen aus
+demselben Durchlauf derselben Funktion.
+
+Was dabei ausdruecklich **nicht** passiert ist:
+
+- **Keine pauschale Wartezeit.** Gewartet wird auf eine Bedingung, nicht auf
+  eine Zahl.
+- **Kein groesseres Zeitfenster.** Die Frist ist 5000 ms — dieselbe, die
+  Playwright einer `expect`-Zusicherung gibt und die vorher fuer `data-painted`
+  allein galt.
+- **Keine weichere Zusicherung.** Die Standardmasse 300x150 und die Schwelle
+  von 0,95 deckender Pixel stehen unveraendert. Die Zoomstufe wird sogar
+  strenger geprueft: Sie war vorher eine eigene Zusicherung zu einem eigenen
+  Zeitpunkt und ist jetzt Teil desselben Schnappschusses wie die Pixel.
+- **Nichts wird verschluckt.** Der `catch` unterdrueckt den Fehlschlag nicht,
+  er reicht ihn als `cause` weiter und haengt den Befund an, den die blosse
+  Zeitueberschreitung nicht nennt: welche Attribute dastanden und ob es zur
+  gemeldeten Seite ueberhaupt ein Canvas gab.
+
+**Die Mutationsprobe hat eine zweite Fundstelle aufgedeckt — und meine erste
+Mutation war zu grob.** Nachgestellt habe ich das Rennen zuerst so, dass
+`load()` das Fertig-Signal erst 150 ms spaeter auf `false` setzt. Damit fiel
+auch die **neue** Fassung um, acht von zwoelf Faellen. Das war kein Fehler des
+Tests: Zeichnet die Komponente schneller als 150 ms, loescht der verspaetete
+Aufruf das Fertig-Signal *nach* dem Zeichnen, und `data-painted` bleibt fuer
+immer `false`. Meine Mutation hatte keinen Messfehler erzeugt, sondern einen
+echten Defekt — der Test meldete ihn zu Recht.
+
+Gelernt habe ich dabei mehr als geplant, denn die Fehlermeldung zeigte auf eine
+Zeile, die ich gar nicht angefasst hatte:
+
+```
+Error: expect(locator).toHaveAttribute(expected) failed
+Locator: getByTestId('pdf-viewer')
+Expected: "true"   Received: "false"
+```
+
+Sie stammte aus `selectCitation`, und dort stand dasselbe Muster in Reinform —
+drei Zeitpunkte statt zwei:
+
+```ts
+const seite = await markierung.getAttribute('data-page');          // 1
+await expect(viewer).toHaveAttribute('data-rendered-page', seite); // 2
+await expect(viewer).toHaveAttribute('data-painted', 'true');      // 3
+```
+
+Danach misst der Aufrufer die Tinte unter der Markierung — ein vierter
+Zeitpunkt. Haette ich nur `waitUntilPainted` umgebaut, waere die Haelfte des
+Fehlers stehen geblieben, und zwar die Haelfte, die direkt vor einer
+Pixelmessung sitzt. `selectCitation` verlangt jetzt denselben Schnappschuss,
+nur mit der Seite der Markierung als Erwartung.
+
+**Die tragfaehige Mutation und ihr Ergebnis:** Am Ende von `paint()` ein
+150-ms-Fenster, in dem `data-painted` auf `true` steht und die Seite genullt
+ist — der Endzustand bleibt richtig, es gibt nur den inkonsistenten Moment:
+
+| Fassung | Ergebnis unter derselben Mutation |
+|---|---|
+| vorher | **12 von 12 rot**, jedes Mal `Die Komponente meldet keine gerenderte Seite` |
+| nachher | **12 von 12 gruen** |
+
+Dieselbe Meldung wie im roten CI-Lauf, erzeugt durch nichts weiter als ein
+Fenster von 150 ms. Damit ist belegt, dass der inkonsistente Moment als
+Erklaerung ausreicht und dass der Umbau genau dagegen wirkt.
+
+**Stabilitaetsnachweis ohne Mutation:** 120 Durchlaeufe der Datei
+(`--repeat-each=10`) gruen, danach die volle Browsersuite mit 18 Faellen gruen.
+
+**Was daraus folgt, allgemein:** Wer einen Zustand pruefen will, muss ihn in
+einem Zug erheben. Ein Attribut abwarten und danach ein zweites lesen prueft
+nicht, dass beide zusammen gelten — es prueft, dass das erste einmal galt und
+das zweite spaeter. Bei einer Oberflaeche, die sich nebenher weiterbewegt, ist
+das kein Zustand, sondern eine Wette auf die Reihenfolge. Der Test war dabei
+nicht zu streng — er war **an der falschen Stelle nachgiebig**: Er wiederholte
+die Pruefung, auf die es nicht ankam, und las die, auf die es ankam, genau
+einmal.
+
+**Was offen bleibt:** `paint()` setzt `canvas.width`, bevor es zeichnet, und
+das leert die Flaeche. Laeuft `paint()` erneut, ohne dass `messen()` vorher
+`painted` auf `false` gesetzt hat, ist der Canvas kurz leer, waehrend
+`data-painted` noch `true` meldet — der Schnappschuss waere dann in sich
+stimmig und trotzdem leer. Der Weg dorthin (Effekt 4 feuert ueber `canvases()`
+bei unveraendertem `layout`) ist nach Lage des Codes nicht erreichbar, weil
+`load()` das Layout vorher auf `null` setzt und das Canvas damit aus dem DOM
+nimmt. Beobachtet wurde es nie. Es steht hier, damit der naechste rote Lauf mit
+leerem Canvas nicht wieder bei der Komponente gesucht wird.
+
 ---
 
 ## Die drei, die ich im Video erzählen würde
