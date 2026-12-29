@@ -388,6 +388,154 @@ und die Verwerfung ist genau das zugesicherte Verhalten. Es ist ein kleiner
 Verlust an Verstaendlichkeit: Statt „Das geht aus den Textstellen nicht hervor"
 sieht der Nutzer eine Standardmeldung. Notiert, nicht behoben.
 
+### Woher die Kennzeichnung stammt — und was davon uebrig bleibt
+
+**Die Titel und Berichtsjahre in M und N waren von Hand eingetragen**, als feste
+Tabelle im Versuchsaufbau. Gemessen ist damit, dass *korrekte* Metadaten helfen,
+nicht dass *gewinnbare* helfen. Was tatsaechlich zur Verfuegung steht:
+
+| Quelle | Verfuegbar ohne erneutes Einlesen | Zuverlaessigkeit |
+|---|---|---|
+| `sources.filename` | ja | **Hinweis.** Vom Nutzer gewaehlt, beliebig. Die Originalnamen dieser Berichte lauteten `DB_IB23_d_web_01.pdf.pdf`, `DB_GB25_web_01.pdf`; im Storage heissen sie nach einer UUID. |
+| `sources.page_count`, `byte_size` | ja | zuverlaessig, aber ohne Aussage ueber Inhalt oder Jahr |
+| `sources.created_at` | ja | Hochladezeit, nicht Dokumentzeit |
+| PDF-`/Title` | nur durch erneutes Lesen der Datei | **in allen drei Berichten leer oder nicht vorhanden** |
+| PDF-`/CreationDate` | nur durch erneutes Lesen der Datei | **irrefuehrend.** Erscheinungsdatum, systematisch ein Jahr nach dem Berichtsjahr: GB2025 → 2026-03-25, IB2023 → 2024-03-18, IB2024 → 2025-03-24. Als Berichtsjahr gelesen waere es dreimal von drei falsch. |
+| Text der Titelseite (Chunk `#0`) | **ja, liegt bereits in der Datenbank** | traegt den Titel woertlich (`Deutsche Bahn / Geschäftsbericht 2025`), aber das Auslesen waere eine Geschaeftsbericht-Heuristik |
+| Haeufigste vierstellige Jahreszahl im Dokument | **ja, aus den gespeicherten Chunks** | in allen drei Faellen exakt das Berichtsjahr, mit Abstand: 1971:638, 1314:565, 1434:647 |
+
+Daraus wurden zwei weitere Varianten gemessen, je zehn Durchgaenge:
+
+* **P — neutrale Kennung.** Nur `Dokument 1`, `Dokument 2`, `Dokument 3`, je
+  verschiedener Quelle. Kein Titel, kein Jahr, kein Dateiname, also nichts aus
+  dem Dokument.
+* **R — ohne Sonderbehandlung.** `Dokument N (haeufigste Jahresangabe darin:
+  JJJJ)`, mechanisch aus den gespeicherten Chunks gezaehlt. In den Prompt geht
+  eine Ordnungszahl und eine vierstellige Ganzzahl — **kein Wort aus dem
+  Dokument**.
+
+| Fall | A | P (neutral) | R (gewonnen) | N (von Hand) |
+|---|---|---|---|---|
+| F-01 | 0/13 | 0/10 | 0/10 | 0/10 |
+| F-02 | 0/3 | 0/10 | 0/10 | 0/10 |
+| F-04 | 0/13 | 0/10 | 0/10 | 0/10 |
+| F-05 | 0/3 | 0/10 | 0/10 | 0/10 |
+| F-07 | **0/13** | **0/10** | **3/10** | **10/10** |
+| F-08 | 0/13 | 0/10 | 0/10 | 0/10 |
+| F-09 | 5/13 | 1/10 | 5/10 | 8/10 |
+
+Und die Verweigerungen bei F-04, dem Fall mit der Falschantwort:
+
+| | A | P | R | N |
+|---|---|---|---|---|
+| F-04 verweigert | **0 von 13** | **0 von 10** | **10 von 10** | **10 von 10** |
+
+Drei Schluesse:
+
+1. **Die blosse Unterscheidbarkeit genuegt nicht.** P bringt ueber alle sieben
+   Faelle einen einzigen Treffer und verschlechtert F-09. Der Gewinn in M und N
+   hing an der Jahresangabe, nicht daran, dass die Dokumente auseinanderzuhalten
+   waren.
+2. **Der Gewinn an Verlaesslichkeit uebertraegt sich vollstaendig.** Die
+   mechanisch gewonnene Jahreszahl stellt die Falschantwort bei F-04 genauso ab
+   wie die von Hand eingetragene: 10 von 10 Verweigerungen gegen 0 von 13.
+3. **Der Gewinn an Korrektheit uebertraegt sich nur teilweise.** F-07 steigt von
+   0/13 auf 3/10, erreicht aber nicht die 10/10 der Handfassung. Der Unterschied
+   liegt nicht in der Information, sondern in ihrer Verbindlichkeit:
+   „Berichtsjahr 2025" entscheidet, welche Tabellenspalte 2025 ist; „haeufigste
+   Jahresangabe darin: 2025" legt es nur nahe. Diese Verbindlichkeit ist fuer ein
+   beliebiges PDF nicht zu haben, ohne etwas zu behaupten, was nicht feststeht.
+
+## Die Baseline in drei Antwortzustaenden
+
+Die gemessene Tabelle in `ap-m3-rag-baseline.md` bleibt unveraendert; dies ist
+eine zweite Lesart derselben zehn Antworten. „Antwortkern getroffen: 3 von 10"
+wirft zwei sehr verschiedene Dinge zusammen — eine Antwort, die ausbleibt, und
+eine, die falsch ist. Getrennt:
+
+| Zustand | Faelle | Anzahl |
+|---|---|---:|
+| **korrekt beantwortet** | F-03, F-06, F-10 | **3** |
+| **nicht beantwortet** | F-02, F-05, F-07, F-08 | **4** |
+| **falsch beantwortet** | F-01, F-04, F-09 | **3** |
+
+F-10 zaehlt als Erfolg: Die Frage ist an diesem Bestand nicht beantwortbar, und
+das hat die Anwendung gesagt, ohne zu erfinden — obwohl Mitarbeitendenzahlen der
+DB im Kontext lagen.
+
+F-05 und F-07 zaehlen *nicht* als Erfolg, obwohl auch sie verweigert haben: Dort
+war die Antwort im Bestand vorhanden, die Frage also beantwortbar. Eine
+Verweigerung ist dann kein Erfolg, sondern eine ausgebliebene Leistung — aber
+eben auch kein Schaden.
+
+F-08 steht hier, weil die Antwort zur Haelfte stimmt (DSV) und zur Haelfte
+ausbleibt (Kaufpreis). Nichts daran ist falsch.
+
+**Die drei Falschantworten sind der eigentliche Befund.** Zwei davon, F-04 und
+F-09, sind Jahres- beziehungsweise Dokumentverwechslungen — genau die
+Fehlerart, die die Dokumentkennzeichnung in den Varianten M und N abstellt.
+
+**Belegtreue, unabhaengig bewertet.** Formal: In allen Durchgaengen wurde keine
+Belegziffer verworfen, der Zitatvertrag hat durchgehend gehalten. Inhaltlich:
+Nach der Baseline traegt der Beleg die Aussage in 6 von 10 Faellen. Beides sind
+verschiedene Groessen, und die erste sichert die zweite nicht zu — so steht es
+auch im Kopf von `app/rag/answer.py`.
+
+## Lexikalische Gegenprobe zum Retrieval
+
+**Am produktiven Retrieval ist nichts geaendert.** Gemessen wurde lesend: ein
+BM25-Index ueber dieselben 8920 Chunks, im Arbeitsspeicher aufgebaut, gerankt
+nach den Begriffen der *Frage* — der Erwartungswert geht nicht ein, sonst waere
+die Probe wertlos.
+
+| Fall | Wert | Vektorsuche | BM25 |
+|---|---|---:|---:|
+| F-01 | 45.191 | 10 | **2** |
+| F-01 | 26.087 | 4 | **1** |
+| F-02 | 1.273 | **7** | 35 |
+| F-02 | 2.338 | **8** | 59 |
+| F-04 | 5.349 | 36 | **4** |
+| F-05 | 219.152 | 57 | **2** |
+| F-07 | 20.694 | **4** | 42 |
+| F-08 | DSV | 2 | **1** |
+| F-08 | 11,3 | 4 | **1** |
+| F-09 | 21.854 | **7** | 4 |
+
+**Alle drei Retrieval-Ausfaelle waeren lexikalisch innerhalb des Budgets
+gewesen** — F-05 von Rang 57 auf 2, F-04 von 36 auf 4, F-01 von 10 auf 2. Das
+ist kein Zufall: Die betroffenen Stellen sind Zahlentabellen, und eine
+Jahreszahl oder ein Betrag ist genau das, was ein Wortindex gut und ein
+semantisches Embedding schlecht trifft. Umgekehrt faellt BM25 bei F-02 und F-07
+zurueck, also dort, wo die Vektorsuche richtig liegt. Die beiden Verfahren
+versagen an verschiedenen Stellen.
+
+Durchgerechnet mit **derselben Zusammenfuehrung, die seit E-21 im Code liegt**
+(`fuse_rrf`, k=60, beide Listen je 500 Raenge) — eine reine Rechnung auf den
+gemessenen Raengen, ohne Eingriff:
+
+| Fall | Wert | Rang nach Zusammenfuehrung | Im Budget (8)? |
+|---|---|---:|---|
+| F-01 | 26.087 | 1 | ja |
+| F-01 | 45.191 | 20 | nein |
+| F-02 | 1.273 | 4 | **ja** (vorher im Kontext) |
+| F-02 | 2.338 | 21 | nein |
+| F-04 | 5.349 | **5** | **ja** (vorher Rang 36) |
+| F-05 | 219.152 | 23 | nein (vorher 57) |
+| F-07 | 20.694 | 5 | ja |
+| F-08 | DSV / 11,3 | 1 / 2 | ja |
+| F-09 | 21.854 | 8 | ja, knapp |
+
+Eine Zusammenfuehrung holte also **F-04 in den Kontext** — den Fall, der sonst
+dreizehnmal von dreizehn eine falsche Zahl nennt — und behielte F-07, F-08 und
+F-09. F-01 und F-05 blieben draussen.
+
+**Was diese Gegenprobe nicht ist.** Der BM25-Index ist eine Eigenbau-Messung mit
+handgeschriebener Stoppwortliste und ohne Stammformreduktion; die
+Zusammenfuehrung ist auf vorberechneten Raengen simuliert, nicht in der
+Anwendung gelaufen. Sie zeigt eine Richtung und keine Produktionszahl. Als
+Entscheidungsgrundlage fuer einen Eingriff reicht sie nicht — als Begruendung,
+warum ein hybrides Retrieval einen eigenen Spike verdient, schon.
+
 ## Was daraus folgt
 
 Reihenfolge nach gemessener Wirkung je Eingriffstiefe, nicht nach Aufwand.
