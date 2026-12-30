@@ -23,7 +23,7 @@ Detailanalyse zu allem hier: [discovery.md](discovery.md)
 |---|---|---|
 | E-01 | Supabase als Plattform statt Eigenbau | **entschieden** |
 | E-02 | Separater Python-Service statt reiner Supabase-Lösung | **entschieden** |
-| E-03 | LangChain nur teilweise einsetzen | **entschieden** |
+| E-03 | LangChain nur teilweise einsetzen | **entschieden** · *revidiert* |
 | E-04 | Zitate über serverseitige Indizes statt LLM-Angaben | **entschieden** |
 | E-05 | Koordinaten normalisiert speichern | **entschieden** |
 | E-06 | Seitentext aus der Wortliste erzeugen | **entschieden** |
@@ -50,6 +50,7 @@ Detailanalyse zu allem hier: [discovery.md](discovery.md)
 | E-32 | Dieselbe Datei nicht zweimal im selben Notizbuch | **entschieden** |
 | E-33 | Lokal darf uebersprungen werden, im CI-Schritt nicht | **entschieden** |
 | E-34 | Chatmodell gpt-6-luna mit Denkaufwand `low` | **entschieden** |
+| E-37 | Dokumente werden nacheinander eingelesen | **offen** |
 
 ---
 
@@ -111,6 +112,39 @@ Die Suche läuft direkt über pgvector.
 **Verworfene Alternativen:** LangChain komplett (Vektorstore-Konflikt mit RLS) und LangChain gar nicht (hieße Textsplitter und Provider-Abstraktion selbst bauen, ohne Gewinn).
 
 **Warum das wichtig ist:** Die Aufgabenstellung fragt ausdrücklich, *wo* ich auf Bibliotheken setze und *wo* ich selbst baue. Eine gemischte Antwort mit Begründung pro Baustein ist die bessere Antwort als „nutze ich" oder „nutze ich nicht".
+
+**Revidiert, nachgetragen am 2026-12-30: Textsplitter und Test-Doubles sind
+selbst gebaut.** Der Wortlaut oben gibt den Plan vom 2026-12-22 wieder.
+Umgesetzt wurde er an diesen beiden Stellen nie.
+
+**Textsplitter:** `langchain-text-splitters` war zu keinem Zeitpunkt eine
+Abhaengigkeit, zerlegt wird seit dem ersten Stand in
+`backend/app/pdf/chunking.py`.
+
+*Der Grund ist derselbe, der oben fuer den Splitter sprach: die Offsets. Die
+Markierung im PDF sitzt nur richtig, wenn ausnahmslos
+`content == page.text[char_start:char_end]` gilt. Der eigene Code rechnet
+deshalb durchgehend mit Index-Paaren und schneidet den Text erst am Ende heraus.
+Die Offsets sind damit der Ausgangspunkt und keine Zusatzangabe. Geprueft wird
+die Gleichung in `backend/tests/test_chunking.py`.*
+
+**Test-Doubles:** `HashingEmbeddings` und `LexicalChatModel` in
+`backend/app/rag/fakes.py` sind eigene Klassen. Aus LangChain kommen nur die
+Schnittstellen, die sie erfuellen (`Embeddings`, `BaseChatModel`).
+
+*Der Grund: Mit Zufallsvektoren waere jeder Treffer der Suche gleich
+wahrscheinlich, und ein Chatmodell mit festen Antworten wuerde die Zitatpruefung
+nie auf die Probe stellen. Die eigenen Doubles rechnen mit den Woertern der
+Texte. Der Preis: Sie koennen selbst Fehler haben (F-09), und fuer Aussagen
+ueber die Suchqualitaet taugen sie nicht (F-32).*
+
+**Was dabei unveraendert gilt:** Chat- und Embedding-Modell laufen ueber die
+LangChain-Schnittstellen, die Suche laeuft direkt ueber pgvector, Chains gibt es
+keine. Die Antwort bleibt also gemischt, nur stehen Splitter und Doubles jetzt
+auf der Seite „selbst gebaut".
+
+**Was ich nicht behaupten darf:** dass der LangChain-Splitter hier gescheitert
+waere. Ein Vergleich der beiden ist nirgends festgehalten.
 
 **Im Video in einem Satz:** _(von mir)_
 
@@ -1877,3 +1911,30 @@ macht es genauso, `inert` aendert kein Pixel -- und raeumt es fuer Tastatur
 und Vorlesehilfe zugleich. Geprueft wird es im Browser, weil jsdom `inert`
 nicht umsetzt und dort nur das Attribut stuende.
 
+---
+
+## E-37 — Dokumente werden nacheinander eingelesen
+
+**Status:** offen · *Umgesetzt am 2026-12-30 auf Christophs Auftrag, den
+Upload-Fehler zu beheben. Die Wahl des Weges ist noch nicht bestaetigt.*
+
+**Lage:** Drei grosse PDFs zugleich sprengten das Token-Kontingent des
+Einbettungsmodells, zwei gingen verloren (F-51). In E-30 stand die
+Gleichzeitigkeit noch als offener Punkt.
+
+**Vorschlag:** *Hoechstens ein Dokument zugleich, einstellbar ueber
+`INGESTION_CONCURRENCY`. Die uebrigen stehen auf „In Warteschlange". Dazu mehr
+Wiederholungen beim Einbetten.*
+
+**Verworfen:**
+
+- *Nur mehr Wiederholungen.* Behebt den Verlust, laesst aber Speicher und
+  Rechenzeit sich weiter stapeln. Auf dem CPX22 mit 1500 MB Grenze ist das der
+  naechste Fehler.
+- *Ein eigener Arbeitsprozess mit Warteschlange.* Kippt die Festlegung aus E-28
+  und ist fuer diesen Umfang zu gross.
+
+**Preis:** Wer drei Berichte hochlaedt, wartet auf den letzten rund vier
+Minuten. Der erste ist dafuer nach knapp anderthalb Minuten benutzbar.
+
+**Im Video in einem Satz:** _(von mir)_

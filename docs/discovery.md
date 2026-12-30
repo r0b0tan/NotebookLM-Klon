@@ -11,6 +11,15 @@ Stand: 2026-12-22 · Status: **Entwurf, wartet auf Freigabe** · Noch keine Impl
 >   zoneless ist Default.
 > - **Vektorsuche:** zunächst exakte Suche statt HNSW, siehe E-16 im
 >   [Entscheidungs-Logbuch](entscheidungen-christoph.md).
+> - **Textsplitter:** nicht `langchain-text-splitters`, sondern eigener Code in
+>   `backend/app/pdf/chunking.py`. Siehe die Revision bei E-03 im
+>   [Entscheidungs-Logbuch](entscheidungen-christoph.md).
+> - **Test-Doubles:** nicht die Fake-Modelle von LangChain, sondern eigene
+>   Klassen in `backend/app/rag/fakes.py`. Siehe E-03 und E-20 ebenda.
+> - **Modellanbieter:** weder `init_chat_model` noch `langchain-anthropic`.
+>   `backend/app/rag/llm.py` erzeugt `ChatOpenAI` und `OpenAIEmbeddings` direkt.
+>   Per Konfiguration umschaltbar ist nur zwischen OpenAI und den Test-Doubles;
+>   ein weiterer Anbieter braucht eine Codeänderung.
 > - **Service-Role-Regel:** Die Fassung in Abschnitt 7 („nur im Ingestion-Pfad,
 >   niemals in einem Request-Handler, der Nutzerdaten liest") war zu eng
 >   formuliert und trifft den Punkt nicht. Massgeblich ist die Regel in
