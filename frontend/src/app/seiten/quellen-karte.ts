@@ -1,6 +1,15 @@
-import { ChangeDetectionStrategy, Component, computed, input, output, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  inject,
+  input,
+  output,
+  signal,
+} from '@angular/core';
 
 import { Banner } from '../core/banner';
+import { Fenster } from '../core/fenster';
 import type { Source } from '../core/api-model';
 import { Leer } from '../core/leer';
 import { quellenfarbe } from '../core/quellenfarbe';
@@ -39,6 +48,16 @@ export class QuellenKarte {
   readonly eingeklappt = input(false);
   readonly vollbild = input(false);
 
+  /** Zeigt die Karte gerade eine Fundstelle als Blase? Nur auf schmalen
+   * Geräten, und nur solange eine offen ist. */
+  readonly alsSheet = input(false);
+  /** Die Blase füllt das Fenster. */
+  readonly voll = input(false);
+  /** Die wievielte Fundstelle der Antwort steht gerade da, und wie viele gibt
+   * es? Nur für die Leiste am Fuß der Blase. */
+  readonly fundstelleNummer = input<number | null>(null);
+  readonly fundstelleGesamt = input(0);
+
   readonly quelleGewaehlt = output<string>();
   /** Dateien, die auf die Karte gezogen wurden. */
   readonly dateien = output<File[]>();
@@ -48,9 +67,24 @@ export class QuellenKarte {
   readonly erneut = output<string>();
   readonly einklappen = output<void>();
   readonly vollbildUmschalten = output<void>();
+  readonly sheetSchliessen = output<void>();
+  readonly sheetVollUmschalten = output<void>();
+  /** -1 oder 1: eine Fundstelle zurück oder vor. */
+  readonly fundstelleSchritt = output<number>();
+
+  private readonly fenster = inject(Fenster);
+  protected readonly schmal = this.fenster.schmal;
 
   /** Hängt gerade eine Datei über der Karte? */
   protected readonly ueber = signal(false);
+
+  /** Der Dateiname der Quelle, die gerade im Betrachter steht. */
+  protected readonly aktiveDatei = computed(
+    () => this.quellen().find((q) => q.id === this.aktiveQuelle())?.filename ?? '',
+  );
+
+  /** Anfang eines Wischers am Griff oder am Kopf der Blase. */
+  private wischVon: number | null = null;
 
   /** Die angezeigte Seite. Der Betrachter schreibt hier ebenfalls hinein. */
   protected readonly seite = signal(1);
@@ -145,6 +179,42 @@ export class QuellenKarte {
     const ziel = this.seite() + schritt;
     if (ziel >= 1 && ziel <= this.seitenzahl()) {
       this.seite.set(ziel);
+    }
+  }
+
+  /** Wischen an Griff und Kopf: hoch macht die Blase voll, runter verkleinert
+   * sie und schließt sie aus der kleinen Höhe. Wörtlich das Verhalten der
+   * Referenz, einschließlich der 40 Pixel, ab denen ein Wischer zählt.
+   *
+   * Nur Griff und Kopf, nicht die ganze Blase: Im Dokument darunter ist eine
+   * senkrechte Bewegung ein Blättern und kein Befehl an die Blase.
+   */
+  protected wischStart(ereignis: TouchEvent): void {
+    if (!this.alsSheet()) {
+      return;
+    }
+    const ziel = ereignis.target as HTMLElement | null;
+    this.wischVon = ziel?.closest('.sheet__grip, .sheet__head')
+      ? ereignis.touches[0].clientY
+      : null;
+  }
+
+  protected wischEnde(ereignis: TouchEvent): void {
+    if (this.wischVon === null) {
+      return;
+    }
+    const weg = ereignis.changedTouches[0].clientY - this.wischVon;
+    this.wischVon = null;
+    if (weg < -40) {
+      if (!this.voll()) {
+        this.sheetVollUmschalten.emit();
+      }
+    } else if (weg > 40) {
+      if (this.voll()) {
+        this.sheetVollUmschalten.emit();
+      } else {
+        this.sheetSchliessen.emit();
+      }
     }
   }
 }

@@ -10,7 +10,8 @@ import {
 
 import { Api } from '../core/api';
 import { Banner } from '../core/banner';
-import { Dialog } from '../core/dialog';
+import { Dialog, dialogOffen } from '../core/dialog';
+import { Fenster } from '../core/fenster';
 import { Hinweise } from '../core/hinweise';
 import { Krume } from '../core/krume';
 import { Toasts } from '../core/toasts';
@@ -83,10 +84,11 @@ const POLL_MAX = 900;
   // Notizbuecher teilen sich keine Uploads.
   providers: [Uploads],
   changeDetection: ChangeDetectionStrategy.OnPush,
-  // Esc schliesst das Vollbild. Am Host und nicht an `document`, damit der
+  // Esc raeumt eine Schicht ab. Am Host und nicht an `document`, damit der
   // Horcher mit der Komponente verschwindet -- ein vergessener Horcher auf
-  // `document` wuerde nach dem Verlassen der Seite weiterlaufen.
-  host: { '(document:keydown.escape)': 'vollbild.set(null)' },
+  // `document` wuerde nach dem Verlassen der Seite weiterlaufen. Welche
+  // Schicht gemeint ist, entscheidet `beiEscape()`.
+  host: { '(document:keydown.escape)': 'beiEscape()' },
   templateUrl: './notizbuch.html',
   styleUrl: './notizbuch.css',
 })
@@ -117,7 +119,60 @@ export class Notizbuch {
   protected readonly nameLeer = signal(false);
 
   protected readonly pdfUrl = signal<string | null>(null);
+  private readonly fenster = inject(Fenster);
+  protected readonly schmal = this.fenster.schmal;
+
   protected readonly citation = signal<Citation | null>(null);
+
+  /* --- Mobil ------------------------------------------------------------
+   * Auf schmalen Geräten steht ein Bereich zur Zeit da, und die Fundstelle
+   * kommt als Blase über den Chat. */
+
+  /** Welcher Bereich gerade gewählt ist. Steuert `data-view` am Arbeitsbereich
+   * und die Auswahl im Umschalter. */
+  protected readonly ansicht = signal<'chat' | 'sources'>('chat');
+  /** Hat der Nutzer eine Fundstelle aufgeschlagen? */
+  private readonly sheetGewuenscht = signal(false);
+
+  /** Liegt die Fundstelle gerade als Blase über dem Chat?
+   *
+   * Die Breite steht hier **und** im Aufruf, und das sind zwei verschiedene
+   * Fragen. Hier: Wird das Fenster breit, während die Blase steht, muss sie
+   * verschwinden — die Klasse `sheet` in einem breiten Fenster setzt
+   * `styles.css` auf `display: none`, die Quellenkarte wäre schlicht weg.
+   * Dort: Ein Beleg, der am breiten Fenster angeklickt wurde, darf keine
+   * Blase vormerken, die beim Verkleinern von selbst aufspringt und den
+   * Umschalter verdeckt.
+   *
+   * In der Vorlage steht die Frage dagegen **nicht** mehr: Dort war sie
+   * überzählig und machte die Gegenprobe hohl — F-45.
+   */
+  protected readonly sheetOffen = computed(() => this.schmal() && this.sheetGewuenscht());
+  protected readonly sheetVoll = signal(false);
+  /** Zu welcher Wortmeldung gehört die Fundstelle in der Blase? */
+  private readonly sheetWortmeldung = signal<string | null>(null);
+
+  /** Die Blase zeigt die Karte — also darf der Arbeitsbereich sie nicht
+   * ausblenden. `data-view` fällt dafür weg, statt eine eigene Regel
+   * danebenzustellen: Ohne das Attribut greift keine der beiden
+   * Ausblendregeln der Referenz, der Chat füllt die Spalte und die Blase
+   * liegt fest darüber. */
+  protected readonly datenAnsicht = computed(() => (this.sheetOffen() ? null : this.ansicht()));
+
+  /** Die Belege der Antwort, zu der die Blase gehört. */
+  private readonly sheetBelege = computed<readonly ApiCitation[]>(
+    () => this.verlauf().find((w) => w.id === this.sheetWortmeldung())?.belege ?? [],
+  );
+
+  protected readonly fundstelleGesamt = computed(() => this.sheetBelege().length);
+
+  protected readonly fundstelleNummer = computed(() => {
+    const marke = this.aktiverBeleg();
+    const treffer = this.sheetBelege().findIndex(
+      (b) => `${this.sheetWortmeldung()}-${b.marker}` === marke,
+    );
+    return treffer < 0 ? null : treffer + 1;
+  });
   protected readonly aktiverBeleg = signal<string | null>(null);
   /** Quelle, deren Datei im Betrachter steht. */
   protected readonly aktiveQuelle = signal<string | null>(null);
@@ -572,6 +627,16 @@ export class Notizbuch {
     const notizbuch = this.id();
     this.aktiverBeleg.set(id);
     this.aktiveQuelle.set(beleg.source_id);
+
+    // Auf schmalen Geraeten kommt die Fundstelle als Blase ueber den Chat,
+    // auf breiten scrollt die Markierung in den Blick -- so die Referenz.
+    // Die Blase oeffnet sich hier und nicht erst, wenn das PDF da ist: Sonst
+    // sieht der Nutzer nach dem Tippen eine Weile gar nichts.
+    this.sheetWortmeldung.set(wortmeldungId);
+    if (this.schmal()) {
+      this.sheetVoll.set(false);
+      this.sheetGewuenscht.set(true);
+    }
     try {
       const url = await this.dateiUrl(beleg.source_id);
       if (this.id() !== notizbuch) {
@@ -615,5 +680,49 @@ export class Notizbuch {
 
   private text(fehler: unknown): string {
     return fehler instanceof Error ? fehler.message : 'Unerwarteter Fehler.';
+  }
+
+  /* --- Mobil ------------------------------------------------------------ */
+
+  protected ansichtWaehlen(bereich: Bereich): void {
+    this.ansicht.set(bereich);
+  }
+
+  protected sheetSchliessen(): void {
+    this.sheetGewuenscht.set(false);
+    this.sheetVoll.set(false);
+  }
+
+  /** Eine Fundstelle vor oder zurueck, rundherum -- wie in der Referenz. */
+  protected async fundstelleSchritt(richtung: number): Promise<void> {
+    const belege = this.sheetBelege();
+    const wortmeldung = this.sheetWortmeldung();
+    const jetzt = this.fundstelleNummer();
+    if (!wortmeldung || belege.length < 2 || jetzt === null) {
+      return;
+    }
+    const naechste = (jetzt - 1 + richtung + belege.length) % belege.length;
+    await this.belegOeffnen(belege[naechste], wortmeldung);
+  }
+
+  /** Escape raeumt genau eine Schicht ab, und zwar die oberste.
+   *
+   * Von oben nach unten: ein Dialog meldet sich selbst (`core/dialog.ts`),
+   * darunter die Blase der Fundstelle, darunter das Vollbild einer Karte.
+   *
+   * Dass der Dialog hier ueberhaupt vorkommt, ist der Kern von F-44: Vorher
+   * schloss dieselbe Taste das Kartenvollbild **zusaetzlich** zum Dialog --
+   * der Nutzer macht einen Dialog zu und findet die Karte verkleinert vor,
+   * ohne je danach gefragt zu haben.
+   */
+  protected beiEscape(): void {
+    if (dialogOffen()) {
+      return;
+    }
+    if (this.sheetOffen()) {
+      this.sheetSchliessen();
+      return;
+    }
+    this.vollbild.set(null);
   }
 }

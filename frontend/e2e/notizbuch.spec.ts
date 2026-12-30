@@ -77,6 +77,17 @@ async function notizbuchAnlegen(page: Page, zweck: string): Promise<string> {
 }
 
 async function hochladen(page: Page, datei: string): Promise<void> {
+  // Seit Paket 4 steht auf schmalen Geraeten ein Bereich zur Zeit da, und beim
+  // Oeffnen ist das der Chat. Beide Wege zum Upload-Dialog liegen aber in der
+  // Quellenkarte -- also erst umschalten. Kein Nachgeben der Pruefung: Auf dem
+  // Telefon macht der Nutzer genau diesen Schritt auch.
+  const umschalter = page.getByTestId('ansicht-quellen');
+  const umgeschaltet = await umschalter.isVisible();
+  if (umgeschaltet) {
+    await umschalter.click();
+    await expect(page.locator('.workspace')).toHaveAttribute('data-view', 'sources');
+  }
+
   // Seit Paket 3 fuehrt der Weg ueber den Upload-Dialog: In einem leeren
   // Notizbuch ueber die Ablageflaeche, sonst ueber "+ PDF" im Kartenkopf.
   const ablage = page.getByTestId('pdfs-waehlen');
@@ -96,6 +107,14 @@ async function hochladen(page: Page, datei: string): Promise<void> {
   // Ansicht, und ein Klick darunter ginge ins Leere.
   await page.getByTestId('upload-fertig').click();
   await expect(page.getByTestId('dialog-upload')).toHaveCount(0);
+
+  // Zurueck in den Chat, wenn der Helfer selbst umgeschaltet hat: Was danach
+  // kommt -- fragen, Belege anklicken -- spielt dort. Ein Helfer, der die
+  // Ansicht verstellt zurueckgibt, verschoebe jeden folgenden Test.
+  if (umgeschaltet) {
+    await page.getByTestId('ansicht-chat').click();
+    await expect(page.locator('.workspace')).toHaveAttribute('data-view', 'chat');
+  }
 }
 
 async function aufraeumen(page: Page, titel: string): Promise<void> {
@@ -434,6 +453,73 @@ test.describe('Ein Notizbuch benutzen', () => {
         'data-page',
         String(ZWEITE_SEITE),
       );
+    } finally {
+      await aufraeumen(page, titel);
+    }
+  });
+
+  test('Aussehen und Verhalten schalten bei derselben Breite um', async ({ page }) => {
+    // Die Grenze steht an zwei Orten: in der Medienabfrage von `styles.css`
+    // und in `core/fenster.ts`. Gehen sie auseinander, gibt es einen Streifen,
+    // in dem die Seite mobil aussieht und sich breit verhaelt -- der
+    // Umschalter steht da, aber ein Beleg oeffnet keine Blase, oder umgekehrt.
+    //
+    // Geprueft wird deshalb nicht die Zahl, sondern die Wirkung, und zwar
+    // beiderseits der Grenze. Ein Vergleich der Zahlen waere auch dann gruen,
+    // wenn die Medienabfrage gar nicht mehr griffe.
+    await anmelden(page);
+    const titel = await notizbuchAnlegen(page, 'Grenze');
+    try {
+      await hochladen(page, FIXTURE);
+      await page.getByTestId('frage').fill(FRAGE);
+      await page.getByTestId('absenden').click();
+      await expect(page.locator('[data-rolle="assistant"]')).toHaveCount(1, { timeout: 30_000 });
+
+      const umschalter = page.locator('.segmented');
+      const karte = page.locator('#sources');
+      const beleg = page.locator('[data-rolle="assistant"]').first().getByTestId('beleg-1');
+
+      for (const [breite, mobil] of [
+        [767, true],
+        [768, false],
+      ] as const) {
+        await page.setViewportSize({ width: breite, height: 800 });
+        await page.waitForTimeout(200);
+
+        // Erst warten, bis der Klick angekommen ist -- die Belegziffer traegt
+        // dann `is-active` --, und danach beides in **einem** Zug erheben.
+        // Ohne das Warten misst der Test, wie schnell Angular ist; ohne den
+        // einen Zug misst er zwei Zeitpunkte. Dieselbe Lehre wie F-39.
+        await beleg.click();
+        await expect(beleg).toHaveClass(/is-active/);
+        const stand = await page.evaluate(() => {
+          const leiste = document.querySelector('.segmented');
+          const quellen = document.querySelector('#sources');
+          if (!leiste || !quellen) {
+            return null;
+          }
+          return {
+            umschalterSichtbar: getComputedStyle(leiste).display !== 'none',
+            blase: quellen.classList.contains('sheet') && quellen.classList.contains('is-open'),
+          };
+        });
+
+        expect(stand, `Bei ${breite} Pixeln fehlt Umschalter oder Quellenkarte`).not.toBeNull();
+        expect(stand, `Bei ${breite} Pixeln`).toEqual({
+          umschalterSichtbar: mobil,
+          blase: mobil,
+        });
+
+        if (mobil) {
+          await page.getByTestId('sheet-schliessen').click();
+        }
+      }
+
+      // Der Umschalter ist nicht nur sichtbar, er schaltet auch.
+      await page.setViewportSize({ width: 393, height: 764 });
+      await umschalter.getByTestId('ansicht-quellen').click();
+      await expect(page.locator('.workspace')).toHaveAttribute('data-view', 'sources');
+      await expect(karte).toBeVisible();
     } finally {
       await aufraeumen(page, titel);
     }

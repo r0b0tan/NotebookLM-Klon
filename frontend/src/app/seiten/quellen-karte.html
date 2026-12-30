@@ -7,40 +7,97 @@
 <section
   class="card"
   id="sources"
-  aria-label="Quellen"
+  [attr.aria-label]="alsSheet() ? 'Fundstelle' : 'Quellen'"
   [class.is-collapsed]="eingeklappt()"
   [class.is-fullscreen]="vollbild()"
   [class.is-over]="ueber()"
+  [class.sheet]="alsSheet()"
+  [class.is-open]="alsSheet()"
+  [class.is-full]="alsSheet() && voll()"
   (dragover)="ziehen($event)"
   (dragleave)="ueber.set(false)"
   (drop)="fallengelassen($event)"
+  (touchstart)="wischStart($event)"
+  (touchend)="wischEnde($event)"
 >
+  <!--
+    Die Fundstelle als Blase: dieselbe Karte, dieselbe Betrachter-Instanz.
+    Die Referenz klont dafür die Seite in ein eigenes `<aside class="sheet">` —
+    ein geklontes Canvas wäre bei uns leer. Stattdessen trägt die Karte unter
+    768 Pixeln die Klasse `sheet` und tauscht ringsherum ihr Zubehör: Griff
+    und Kopf statt Kartenkopf, Fundstellenleiste statt Seitenwechsler. Der
+    Betrachter steht nur **einmal** in dieser Vorlage, damit der Wechsel ihn
+    nicht zerstört und das PDF nicht neu lädt.
+  -->
+  @if (alsSheet()) {
+    <button
+      class="sheet__grip"
+      type="button"
+      aria-label="Größe ändern"
+      data-testid="sheet-griff"
+      (click)="sheetVollUmschalten.emit()"
+    ></button>
+
+    <div class="sheet__head">
+      <div class="sheet__file">
+        <i class="dot" [style.--c]="aktiveFarbe()"></i>
+        <span data-testid="sheet-datei">{{ aktiveDatei() }}</span>
+      </div>
+      <span class="sheet__page" data-testid="sheet-seite">
+        S. {{ seite() }} / {{ seitenzahl() }}
+      </span>
+      <button
+        class="icon-btn"
+        type="button"
+        data-testid="sheet-vollbild"
+        [attr.aria-label]="voll() ? 'Vollbild beenden' : 'Vollbild'"
+        [attr.aria-pressed]="voll()"
+        (click)="sheetVollUmschalten.emit()"
+      >
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4" />
+        </svg>
+      </button>
+      <button
+        class="icon-btn"
+        type="button"
+        aria-label="Schließen"
+        data-testid="sheet-schliessen"
+        (click)="sheetSchliessen.emit()"
+      >
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M3 3l10 10M13 3 3 13" />
+        </svg>
+      </button>
+    </div>
+  }
   <div class="spectrum" [style.--spectrum]="spektrum()"></div>
 
-  <div class="card__head">
-    <div
-      class="sources__tabs"
-      role="tablist"
-      aria-label="Quellen"
-      [attr.data-testid]="quellen().length ? 'quellenliste' : null"
-    >
-      <h2 class="card__title" style="margin-right: 6px">Quellen</h2>
+  @if (!alsSheet()) {
+    <div class="card__head">
+      <div
+        class="sources__tabs"
+        role="tablist"
+        aria-label="Quellen"
+        [attr.data-testid]="quellen().length ? 'quellenliste' : null"
+      >
+        <h2 class="card__title" style="margin-right: 6px">Quellen</h2>
 
-      @for (quelle of quellen(); track quelle.id) {
-        <button
-          class="src-tab card__extra"
-          type="button"
-          role="tab"
-          [style.--c]="farbe($index, quelle)"
-          [attr.aria-selected]="aktiveQuelle() === quelle.id"
-          [attr.data-status]="quelle.status"
-          [attr.data-testid]="'quelle-' + quelle.id"
-          [disabled]="quelle.status !== 'ready'"
-          [attr.title]="quelle.filename + ' – ' + statusText(quelle)"
-          (click)="quelleGewaehlt.emit(quelle.id)"
-        >
-          {{ quelle.filename }}
-          <!--
+        @for (quelle of quellen(); track quelle.id) {
+          <button
+            class="src-tab card__extra"
+            type="button"
+            role="tab"
+            [style.--c]="farbe($index, quelle)"
+            [attr.aria-selected]="aktiveQuelle() === quelle.id"
+            [attr.data-status]="quelle.status"
+            [attr.data-testid]="'quelle-' + quelle.id"
+            [disabled]="quelle.status !== 'ready'"
+            [attr.title]="quelle.filename + ' – ' + statusText(quelle)"
+            (click)="quelleGewaehlt.emit(quelle.id)"
+          >
+            {{ quelle.filename }}
+            <!--
             Der Status steht als Text in der Schaltflaeche, aber nur fuer
             Vorlesehilfen. Die Referenz zeigt im Reiter den Dateinamen und
             sonst nichts; sichtbar sagen den Stand die Statuszeile im Kopf der
@@ -48,72 +105,100 @@
             Wer nicht sieht, bekommt ihn hier - an der Quelle selbst, statt
             ihn sich aus drei Stellen zusammenzusuchen.
           -->
-          <span class="sr-only">{{ statusText(quelle) }}</span>
-        </button>
-      }
+            <span class="sr-only">{{ statusText(quelle) }}</span>
+          </button>
+        }
 
-      <!--
+        <!--
         Erst wenn es Quellen gibt. Bei leerer Karte zeigt die Referenz im Kopf
         nur den Titel; hinzugefuegt wird dort ueber die Ablageflaeche.
       -->
-      @if (quellen().length) {
-        <button
-          class="src-tab src-tab--add card__extra"
-          type="button"
-          data-testid="pdf-hinzufuegen"
-          (click)="hinzufuegen.emit()"
-        >
-          + PDF
-        </button>
-      }
-    </div>
+        @if (quellen().length) {
+          <button
+            class="src-tab src-tab--add card__extra"
+            type="button"
+            data-testid="pdf-hinzufuegen"
+            (click)="hinzufuegen.emit()"
+          >
+            + PDF
+          </button>
+        }
 
-    <div class="card__tools">
-      @if (quellen().length) {
+        <!--
+        Auf schmalen Geräten steht „Quellen verwalten“ hier statt in
+        `.card__tools`: Diese Leiste blendet `styles.css` unter 768 Pixeln aus,
+        und mit ihr wären Umbenennen, Herunterladen und Entfernen auf dem
+        Telefon nicht mehr erreichbar. So von Christoph entschieden.
+
+        `flex: none` und außerhalb des scrollenden Teils gibt es nicht: Die
+        Leiste selbst scrollt waagerecht. Der Knopf bekommt deshalb
+        `position: sticky`, damit er bei vielen Quellen am rechten Rand stehen
+        bleibt, statt aus dem Bild zu wandern.
+      -->
+        @if (schmal() && quellen().length) {
+          <button
+            class="icon-btn card__extra quellen-verwalten--mobil"
+            type="button"
+            aria-label="Quellen verwalten"
+            data-testid="quellen-verwalten"
+            (click)="verwalten.emit()"
+          >
+            <svg viewBox="0 0 16 16" fill="currentColor">
+              <circle cx="3" cy="8" r="1.5" />
+              <circle cx="8" cy="8" r="1.5" />
+              <circle cx="13" cy="8" r="1.5" />
+            </svg>
+          </button>
+        }
+      </div>
+
+      <div class="card__tools">
+        @if (!schmal() && quellen().length) {
+          <button
+            class="icon-btn card__extra"
+            type="button"
+            aria-label="Quellen verwalten"
+            data-testid="quellen-verwalten"
+            (click)="verwalten.emit()"
+          >
+            <svg viewBox="0 0 16 16" fill="currentColor">
+              <circle cx="3" cy="8" r="1.5" />
+              <circle cx="8" cy="8" r="1.5" />
+              <circle cx="13" cy="8" r="1.5" />
+            </svg>
+          </button>
+        }
         <button
-          class="icon-btn card__extra"
+          class="icon-btn"
           type="button"
-          aria-label="Quellen verwalten"
-          data-testid="quellen-verwalten"
-          (click)="verwalten.emit()"
+          data-action="collapse"
+          data-testid="quellen-einklappen"
+          [attr.aria-label]="eingeklappt() ? 'Quellen ausklappen' : 'Quellen einklappen'"
+          [attr.aria-expanded]="!eingeklappt()"
+          (click)="einklappen.emit()"
         >
-          <svg viewBox="0 0 16 16" fill="currentColor">
-            <circle cx="3" cy="8" r="1.5" />
-            <circle cx="8" cy="8" r="1.5" />
-            <circle cx="13" cy="8" r="1.5" />
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M6 3l5 5-5 5" />
           </svg>
         </button>
-      }
-      <button
-        class="icon-btn"
-        type="button"
-        data-action="collapse"
-        data-testid="quellen-einklappen"
-        [attr.aria-label]="eingeklappt() ? 'Quellen ausklappen' : 'Quellen einklappen'"
-        [attr.aria-expanded]="!eingeklappt()"
-        (click)="einklappen.emit()"
-      >
-        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2">
-          <path d="M6 3l5 5-5 5" />
-        </svg>
-      </button>
-      <button
-        class="icon-btn"
-        type="button"
-        data-action="fullscreen"
-        data-testid="quellen-vollbild"
-        [attr.aria-label]="vollbild() ? 'Quellen-Vollbild beenden' : 'Quellen im Vollbild'"
-        [attr.aria-pressed]="vollbild()"
-        (click)="vollbildUmschalten.emit()"
-      >
-        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2">
-          <path d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4" />
-        </svg>
-      </button>
+        <button
+          class="icon-btn"
+          type="button"
+          data-action="fullscreen"
+          data-testid="quellen-vollbild"
+          [attr.aria-label]="vollbild() ? 'Quellen-Vollbild beenden' : 'Quellen im Vollbild'"
+          [attr.aria-pressed]="vollbild()"
+          (click)="vollbildUmschalten.emit()"
+        >
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4" />
+          </svg>
+        </button>
+      </div>
     </div>
-  </div>
+  }
 
-  @if (gescheitert().length) {
+  @if (!alsSheet() && gescheitert().length) {
     <app-banner
       art="warning"
       pruefname="quellen-warnung"
@@ -123,31 +208,33 @@
   }
 
   @if (pdfUrl(); as url) {
-    <div class="card__body pager" data-testid="seitenwechsler">
-      <button
-        class="icon-btn"
-        type="button"
-        aria-label="Vorherige Seite"
-        data-testid="seite-zurueck"
-        [disabled]="seite() <= 1"
-        (click)="blaettern(-1)"
-      >
-        ‹
-      </button>
-      <span data-testid="seitenanzeige" aria-live="polite">
-        Seite <b>{{ seite() }}</b> / {{ seitenzahl() }}
-      </span>
-      <button
-        class="icon-btn"
-        type="button"
-        aria-label="Nächste Seite"
-        data-testid="seite-vor"
-        [disabled]="seite() >= seitenzahl()"
-        (click)="blaettern(1)"
-      >
-        ›
-      </button>
-    </div>
+    @if (!alsSheet()) {
+      <div class="card__body pager" data-testid="seitenwechsler">
+        <button
+          class="icon-btn"
+          type="button"
+          aria-label="Vorherige Seite"
+          data-testid="seite-zurueck"
+          [disabled]="seite() <= 1"
+          (click)="blaettern(-1)"
+        >
+          ‹
+        </button>
+        <span data-testid="seitenanzeige" aria-live="polite">
+          Seite <b>{{ seite() }}</b> / {{ seitenzahl() }}
+        </span>
+        <button
+          class="icon-btn"
+          type="button"
+          aria-label="Nächste Seite"
+          data-testid="seite-vor"
+          [disabled]="seite() >= seitenzahl()"
+          (click)="blaettern(1)"
+        >
+          ›
+        </button>
+      </div>
+    }
 
     <app-pdf-viewer
       [src]="url"
@@ -156,6 +243,34 @@
       [(seite)]="seite"
       (seitenzahl)="seitenzahl.set($event)"
     />
+
+    @if (alsSheet()) {
+      <div class="sheet__foot">
+        <button
+          class="icon-btn"
+          type="button"
+          aria-label="Vorherige Fundstelle"
+          data-testid="fundstelle-zurueck"
+          [disabled]="fundstelleGesamt() < 2"
+          (click)="fundstelleSchritt.emit(-1)"
+        >
+          ‹
+        </button>
+        <span data-testid="fundstelle-anzeige">
+          Fundstelle {{ fundstelleNummer() }} von {{ fundstelleGesamt() }}
+        </span>
+        <button
+          class="icon-btn"
+          type="button"
+          aria-label="Nächste Fundstelle"
+          data-testid="fundstelle-vor"
+          [disabled]="fundstelleGesamt() < 2"
+          (click)="fundstelleSchritt.emit(1)"
+        >
+          ›
+        </button>
+      </div>
+    }
   } @else if (quellen().length === 0) {
     <!-- Noch gar keine Quelle: die Ablageflaeche aus der Referenz. -->
     <div class="card__body viewer" style="align-items: stretch">
@@ -283,3 +398,22 @@
     </div>
   }
 </section>
+
+<!--
+  Direkt hinter der Blase und nicht in der Notizbuch-Vorlage: Die Referenz
+  blendet den Knopf mit `.sheet.is-full ~ .back-to-answer` ein, einem
+  Geschwisterselektor. Stünde er eine Ebene höher, träfe die Regel nicht mehr,
+  und die Sichtbarkeit müsste von Hand gebunden werden — eine Abweichung ohne
+  Not. Geklickt schließt er die Blase, genau wie das Kreuz im Kopf.
+-->
+@if (alsSheet()) {
+  <button
+    class="back-to-answer"
+    type="button"
+    data-testid="zurueck-zur-antwort"
+    (click)="sheetSchliessen.emit()"
+  >
+    <span class="fn is-active" style="margin: 0">{{ fundstelleNummer() }}</span>
+    Zurück zur Antwort
+  </button>
+}

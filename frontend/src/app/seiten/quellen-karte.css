@@ -36,3 +36,41 @@
   border-color: var(--accent);
   background: color-mix(in srgb, var(--accent) 6%, #fff);
 }
+
+/* „Quellen verwalten“ auf schmalen Geraeten.
+
+   Es steht dort in `.sources__tabs`, weil `styles.css` `.card__tools` unter
+   768 Pixeln ausblendet -- so von Christoph entschieden. Die Leiste scrollt
+   aber waagerecht (`overflow-x: auto`), und ein mitscrollender Knopf waere bei
+   vielen Quellen aus dem Bild. `position: sticky` haelt ihn am rechten Rand;
+   `flex: none` verhindert, dass er sich zwischen den Reitern zusammendruecken
+   laesst. Der Farbverlauf ist der Kartenhintergrund und verdeckt den Reiter,
+   der sonst unter dem Knopf durchscheint. */
+.quellen-verwalten--mobil {
+  position: sticky;
+  right: 0;
+  flex: none;
+  background: linear-gradient(90deg, transparent, var(--surface) 8px);
+  padding-left: 8px;
+  box-sizing: content-box;
+}
+
+/* Die Blase ist bei uns die Quellenkarte selbst -- dieselbe Betrachter-
+   Instanz, kein zweiter Canvas (so entschieden, siehe F-39). Drei Angaben der
+   Karte gewinnen dabei gegen die der Blase, weil `.workspace .card` in
+   `styles.css` zwei Klassen weit ist und `.sheet` nur eine: die abgerundete
+   Oberkante, der Schatten und `overflow`. In der Referenz liegt die Blase
+   ausserhalb von `.workspace`, dort stellt sich die Frage nicht. Hier mit den
+   Werten der Referenz zurueckgeholt -- gemessen, nicht geraten: der Abgleich
+   hat genau diese drei gemeldet. */
+@media (max-width: 767px) {
+  .card.sheet {
+    border-radius: 20px 20px 0 0;
+    box-shadow: var(--shadow-sheet);
+    overflow: visible;
+  }
+
+  .card.sheet.is-full {
+    border-radius: 0;
+  }
+}

@@ -5,7 +5,33 @@
     <app-banner art="error" [titel]="meldung" pruefname="seitenfehler" />
   }
 
-  <main class="workspace" [attr.data-collapsed]="eingeklappt()">
+  <main class="workspace" [attr.data-collapsed]="eingeklappt()" [attr.data-view]="datenAnsicht()">
+    <!--
+      Der Umschalter. `styles.css` blendet ihn über 767 Pixeln aus, deshalb
+      steht er ohne Bedingung da — genau wie in der Referenz, die ihn ebenfalls
+      immer baut und nur per Medienabfrage zeigt.
+    -->
+    <div class="segmented" role="tablist" aria-label="Bereich">
+      <button
+        type="button"
+        role="tab"
+        data-testid="ansicht-chat"
+        [attr.aria-selected]="ansicht() === 'chat'"
+        (click)="ansichtWaehlen('chat')"
+      >
+        Chat
+      </button>
+      <button
+        type="button"
+        role="tab"
+        data-testid="ansicht-quellen"
+        [attr.aria-selected]="ansicht() === 'sources'"
+        (click)="ansichtWaehlen('sources')"
+      >
+        Quellen {{ sources().length }}
+      </button>
+    </div>
+
     <app-chat-karte
       [verlauf]="verlauf()"
       [quellen]="sources()"
@@ -36,8 +62,27 @@
       (erneut)="erneutVerarbeiten($event)"
       (einklappen)="einklappenUmschalten('sources')"
       (vollbildUmschalten)="vollbildUmschalten('sources')"
+      [alsSheet]="sheetOffen()"
+      [voll]="sheetVoll()"
+      [fundstelleNummer]="fundstelleNummer()"
+      [fundstelleGesamt]="fundstelleGesamt()"
+      (sheetSchliessen)="sheetSchliessen()"
+      (sheetVollUmschalten)="sheetVoll.set(!sheetVoll())"
+      (fundstelleSchritt)="fundstelleSchritt($event)"
     />
   </main>
+
+  <!--
+    Der Schleier unter der Blase. Außerhalb des Arbeitsbereichs wie in der
+    Referenz; er liegt ohnehin fest (`position: fixed`), die Stelle im Baum
+    entscheidet also nichts über die Lage.
+  -->
+  <div
+    class="scrim"
+    data-testid="schleier"
+    [class.is-on]="sheetOffen()"
+    (click)="sheetSchliessen()"
+  ></div>
 
   @if (uploadOffen()) {
     <app-upload-dialog

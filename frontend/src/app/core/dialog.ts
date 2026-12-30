@@ -36,6 +36,17 @@ import {
  */
 const STAPEL: Dialog[] = [];
 
+/** Steht gerade ein Dialog offen?
+ *
+ * Fuer alles andere, das auf Escape hoert: Die Blase der Fundstelle etwa darf
+ * sich nicht mitschliessen, wenn die Taste dem Dialog darueber gilt. Ohne
+ * diese Auskunft muesste jeder Zuhoerer im Baum nachsehen, und genau das ging
+ * in F-44 schon einmal schief.
+ */
+export function dialogOffen(): boolean {
+  return STAPEL.length > 0;
+}
+
 @Component({
   selector: 'app-dialog',
   changeDetection: ChangeDetectionStrategy.OnPush,
