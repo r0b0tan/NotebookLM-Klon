@@ -255,10 +255,12 @@ describe('Quellen verwalten', () => {
       // Am Dienst und nicht am DOM: Die Bestaetigungen zeichnet `app.ts`
       // ausserhalb dieser Seite, damit sie beim Seitenwechsel nicht
       // verschwinden.
-      const texte = TestBed.inject(Toasts)
-        .alle()
-        .map((t) => t.titel);
-      expect(texte).toEqual(['„Geschäftsbericht 2024.pdf“ gespeichert']);
+      // Erfolg: Der Titel sagt, was passiert ist, der Zusatz nennt die Datei.
+      expect(
+        TestBed.inject(Toasts)
+          .alle()
+          .map((t) => [t.art, t.titel, t.text]),
+      ).toEqual([['erfolg', 'Quelle gespeichert', '„Geschäftsbericht 2024.pdf“']]);
     });
 
     it('weist einen Namen aus lauter Leerzeichen ab, ohne den Server zu fragen', async () => {
@@ -345,11 +347,13 @@ describe('Quellen verwalten', () => {
 
       expect(api.entfernt).toEqual(['q-1']);
       expect(el(fixture, 'zeile-q-1')).toBeNull();
+      // Neutral, nicht Erfolg: Loeschen ist kein Gewinn, den man feiert --
+      // so haelt es auch die Referenz ("Notizbuch geloescht").
       expect(
         TestBed.inject(Toasts)
           .alle()
-          .map((t) => t.titel),
-      ).toEqual(['bericht.pdf entfernt']);
+          .map((t) => [t.art, t.titel, t.text]),
+      ).toEqual([['neutral', 'Quelle entfernt', 'bericht.pdf']]);
     });
 
     it('raeumt den Betrachter, wenn die entfernte Quelle darin stand', async () => {

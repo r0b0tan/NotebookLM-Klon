@@ -38,6 +38,15 @@ export class Notizbuecher {
 
   protected readonly notebooks = signal<readonly NotebookListItem[]>([]);
   protected readonly laedt = signal(true);
+  /**
+   * Nur Zustaende, keine Ereignisse.
+   *
+   * Hier steht, was **weiterhin gilt** -- die Liste liess sich nicht laden,
+   * die Verarbeitung steht. Was einmal passiert ist, meldet ein Toast und
+   * nicht dieses Banner: Beides in einem Signal hiess, dass ein geglueckter
+   * Umbenennen-Versuch die Meldung ueber eine nicht geladene Liste
+   * mitloeschte.
+   */
   protected readonly fehler = signal<string | null>(null);
 
   protected readonly suche = signal('');
@@ -141,10 +150,17 @@ export class Notizbuecher {
       this.notebooks.set([alsListeneintrag(angelegt), ...this.notebooks()]);
       this.neuerTitel.set('');
       this.anlegenOffen.set(false);
-      this.fehler.set(null);
-      this.toasts.zeigen(`„${angelegt.title}“ angelegt`);
+      this.toasts.schliessenNach('anlegen');
+      this.toasts.zeigen('Notizbuch angelegt', {
+        art: 'erfolg',
+        text: `„${angelegt.title}“`,
+      });
     } catch (fehler) {
-      this.fehler.set(this.text(fehler));
+      this.toasts.zeigen('Anlegen fehlgeschlagen', {
+        art: 'fehler',
+        text: this.text(fehler),
+        herkunft: 'anlegen',
+      });
     }
   }
 
@@ -174,10 +190,17 @@ export class Notizbuecher {
         this.notebooks().map((x) => (x.id === nb.id ? { ...x, title: geaendert.title } : x)),
       );
       this.umbenennt.set(null);
-      this.fehler.set(null);
-      this.toasts.zeigen(`„${geaendert.title}“ gespeichert`);
+      this.toasts.schliessenNach('umbenennen');
+      this.toasts.zeigen('Notizbuch gespeichert', {
+        art: 'erfolg',
+        text: `„${geaendert.title}“`,
+      });
     } catch (fehler) {
-      this.fehler.set(this.text(fehler));
+      this.toasts.zeigen('Umbenennen fehlgeschlagen', {
+        art: 'fehler',
+        text: this.text(fehler),
+        herkunft: 'umbenennen',
+      });
     }
   }
 
@@ -196,10 +219,14 @@ export class Notizbuecher {
       await this.api.notebookLoeschen(nb.id);
       this.notebooks.set(this.notebooks().filter((x) => x.id !== nb.id));
       this.loescht.set(null);
-      this.fehler.set(null);
-      this.toasts.zeigen('Notizbuch gelöscht');
+      this.toasts.schliessenNach('loeschen');
+      this.toasts.zeigen('Notizbuch gelöscht', { art: 'neutral', text: `„${nb.title}“` });
     } catch (fehler) {
-      this.fehler.set(this.text(fehler));
+      this.toasts.zeigen('Löschen fehlgeschlagen', {
+        art: 'fehler',
+        text: this.text(fehler),
+        herkunft: 'loeschen',
+      });
     }
   }
 

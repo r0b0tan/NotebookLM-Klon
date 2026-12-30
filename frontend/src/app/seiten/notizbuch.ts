@@ -104,6 +104,15 @@ export class Notizbuch {
   protected readonly sources = signal<readonly Source[]>([]);
   protected readonly verlauf = signal<readonly Wortmeldung[]>([]);
   protected readonly laedt = signal(true);
+  /**
+   * Nur Zustaende, keine Ereignisse.
+   *
+   * Hier steht, was **weiterhin gilt** -- die Liste liess sich nicht laden,
+   * die Verarbeitung steht. Was einmal passiert ist, meldet ein Toast und
+   * nicht dieses Banner: Beides in einem Signal hiess, dass ein geglueckter
+   * Umbenennen-Versuch die Meldung ueber eine nicht geladene Liste
+   * mitloeschte.
+   */
   protected readonly fehler = signal<string | null>(null);
   protected readonly fragt = signal(false);
 
@@ -339,13 +348,17 @@ export class Notizbuch {
    * einer erneuten Dateiauswahl zu geben.
    */
   protected async erneutVerarbeiten(sourceId: string): Promise<void> {
-    this.fehler.set(null);
     try {
       const quelle = await this.api.quelleErneutVerarbeiten(sourceId);
       this.sources.set(this.sources().map((q) => (q.id === sourceId ? quelle : q)));
+      this.toasts.schliessenNach(`erneut-${sourceId}`);
       await this.verarbeitungAbwarten(sourceId);
     } catch (fehler) {
-      this.fehler.set(this.text(fehler));
+      this.toasts.zeigen('Erneutes Verarbeiten fehlgeschlagen', {
+        art: 'fehler',
+        text: this.text(fehler),
+        herkunft: `erneut-${sourceId}`,
+      });
     }
   }
 
@@ -415,9 +428,14 @@ export class Notizbuch {
     try {
       const neu = await this.api.quelleUmbenennen(ziel.id, name);
       this.sources.set(this.sources().map((q) => (q.id === neu.id ? neu : q)));
-      this.toasts.zeigen(`„${neu.filename}“ gespeichert`);
+      this.toasts.schliessenNach('quelle-umbenennen');
+      this.toasts.zeigen('Quelle gespeichert', { art: 'erfolg', text: `„${neu.filename}“` });
     } catch (fehler) {
-      this.fehler.set(this.text(fehler));
+      this.toasts.zeigen('Umbenennen fehlgeschlagen', {
+        art: 'fehler',
+        text: this.text(fehler),
+        herkunft: 'quelle-umbenennen',
+      });
     }
   }
 
@@ -439,10 +457,15 @@ export class Notizbuch {
         this.aktiverBeleg.set(null);
       }
       this.dateiUrls.delete(ziel.id);
-      this.toasts.zeigen(`${ziel.filename} entfernt`);
+      this.toasts.schliessenNach('quelle-entfernen');
+      this.toasts.zeigen('Quelle entfernt', { art: 'neutral', text: ziel.filename });
       this.automatischWaehlen();
     } catch (fehler) {
-      this.fehler.set(this.text(fehler));
+      this.toasts.zeigen('Entfernen fehlgeschlagen', {
+        art: 'fehler',
+        text: this.text(fehler),
+        herkunft: 'quelle-entfernen',
+      });
     }
   }
 
@@ -463,7 +486,11 @@ export class Notizbuch {
       anker.rel = 'noopener';
       anker.click();
     } catch (fehler) {
-      this.fehler.set(this.text(fehler));
+      this.toasts.zeigen('Herunterladen fehlgeschlagen', {
+        art: 'fehler',
+        text: this.text(fehler),
+        herkunft: `herunterladen-${quelle.id}`,
+      });
     }
   }
 
@@ -572,7 +599,6 @@ export class Notizbuch {
       return;
     }
     this.fragt.set(true);
-    this.fehler.set(null);
 
     // Die eigene Frage sofort anzeigen, damit die Oberflaeche nicht fuer die
     // Dauer des Modellaufrufs stumm wirkt. Die endgueltige Fassung kommt
@@ -593,10 +619,17 @@ export class Notizbuch {
       // gepflegter Verlauf koennte davon abweichen, ohne dass es auffaellt.
       const messages = await this.api.messages(this.id());
       this.verlauf.set(messages.map((m) => this.zuWortmeldung(m)));
+      // Der zweite Versuch hat geklappt -- die Meldung ueber den ersten darf
+      // nicht stehen bleiben.
+      this.toasts.schliessenNach('frage');
     } catch (fehler) {
       this.verlauf.set(this.verlauf().filter((w) => w.id !== vorlaeufig.id));
       this.frage.set(inhalt);
-      this.fehler.set(this.text(fehler));
+      this.toasts.zeigen('Frage fehlgeschlagen', {
+        art: 'fehler',
+        text: this.text(fehler),
+        herkunft: 'frage',
+      });
     } finally {
       this.fragt.set(false);
     }
@@ -655,7 +688,11 @@ export class Notizbuch {
         rects: beleg.rects,
       });
     } catch (fehler) {
-      this.fehler.set(this.text(fehler));
+      this.toasts.zeigen('Fundstelle lässt sich nicht öffnen', {
+        art: 'fehler',
+        text: this.text(fehler),
+        herkunft: 'beleg',
+      });
     }
   }
 
@@ -679,7 +716,11 @@ export class Notizbuch {
         this.pdfUrl.set(url);
       }
     } catch (fehler) {
-      this.fehler.set(this.text(fehler));
+      this.toasts.zeigen('Quelle lässt sich nicht öffnen', {
+        art: 'fehler',
+        text: this.text(fehler),
+        herkunft: `quelle-oeffnen-${sourceId}`,
+      });
     }
   }
 

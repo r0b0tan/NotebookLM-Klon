@@ -140,6 +140,20 @@ export class Toasts {
     this.offen.set(this.offen().map((t) => (t.id === id ? { ...t, verlaesst: true } : t)));
   }
 
+  /**
+   * Blendet alles aus, was aus dieser Herkunft kam.
+   *
+   * Fuer den gelungenen zweiten Versuch: Ein Fehler-Toast bleibt stehen, bis
+   * jemand ihn wegklickt -- aber nicht, wenn dieselbe Handlung inzwischen
+   * geklappt hat. Eine Fehlermeldung ueber etwas, das gerade funktioniert
+   * hat, ist schlimmer als gar keine.
+   */
+  schliessenNach(herkunft: string): void {
+    this.offen.set(
+      this.offen().map((t) => (t.herkunft === herkunft ? { ...t, verlaesst: true } : t)),
+    );
+  }
+
   /** Nimmt den Toast aus dem DOM -- nach dem Ende der Ausblendbewegung. */
   entfernen(id: number): void {
     this.offen.set(this.offen().filter((t) => t.id !== id));

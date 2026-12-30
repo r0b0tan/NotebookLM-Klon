@@ -183,6 +183,30 @@ describe('Toasts', () => {
       expect(toasts.alle()).toHaveLength(0);
     });
 
+    it('schliessenNach raeumt alles einer Herkunft weg', () => {
+      // Fuer den gelungenen zweiten Versuch: Ein Fehler-Toast bleibt sonst
+      // stehen, obwohl dieselbe Handlung inzwischen geklappt hat.
+      const toasts = dienst();
+      toasts.zeigen('erster Fehlschlag', { art: 'fehler', herkunft: 'frage' });
+      toasts.zeigen('etwas anderes', { herkunft: 'upload' });
+
+      toasts.schliessenNach('frage');
+
+      expect(toasts.alle().map((x) => [x.herkunft, x.verlaesst])).toEqual([
+        ['frage', true],
+        ['upload', false],
+      ]);
+    });
+
+    it('schliessenNach ohne Treffer tut nichts', () => {
+      const toasts = dienst();
+      toasts.zeigen('eins', { herkunft: 'frage' });
+
+      toasts.schliessenNach('etwas-anderes');
+
+      expect(toasts.alle()[0].verlaesst).toBe(false);
+    });
+
     it('eine unbekannte Kennung entfernt nichts', () => {
       const toasts = dienst();
       toasts.zeigen('eins');

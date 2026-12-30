@@ -76,7 +76,11 @@ describe('Wenn die Sitzung von aussen endet', () => {
     await wirken();
 
     expect(router.url).toBe('/anmelden?weiter=%2Fnotizbuecher%2Fnb-1');
-    expect(toasts.alle().map((t) => t.titel)).toEqual([SITZUNG_ABGELAUFEN]);
+    // Die Meldung steht im Zusatz, die Art ist eine Warnung: Nichts ist
+    // kaputt, es ist nur etwas von selbst passiert.
+    expect(toasts.alle().map((t) => [t.art, t.titel, t.text])).toEqual([
+      ['warnung', 'Sitzung abgelaufen', SITZUNG_ABGELAUFEN],
+    ]);
   });
 
   it('bleibt beim Laden still, solange die Sitzung noch unbekannt ist', async () => {
@@ -174,6 +178,6 @@ describe('Wenn die Sitzung von aussen endet', () => {
     await wirken();
 
     expect(router.url).toBe('/anmelden?weiter=%2Fnotizbuecher%2Fnb-2');
-    expect(toasts.alle().map((t) => t.titel)).toEqual([SITZUNG_ABGELAUFEN, SITZUNG_ABGELAUFEN]);
+    expect(toasts.alle().map((t) => t.text)).toEqual([SITZUNG_ABGELAUFEN, SITZUNG_ABGELAUFEN]);
   });
 });

@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 
 import { Api } from '../core/api';
 import type { Notebook, NotebookListItem, SourcePreview } from '../core/api-model';
+import { Toasts } from '../core/toasts';
 import { Notizbuecher } from './notizbuecher';
 
 /**
@@ -36,9 +37,13 @@ class ApiDouble {
   liste: NotebookListItem[] = [];
   geloescht: string[] = [];
   umbenannt: { id: string; titel: string }[] = [];
+  /** Setzt man das, scheitert das naechste Umbenennen. */
+  umbenennfehler: Error | null = null;
+  /** Setzt man das, scheitert das Laden der Liste. */
+  listenfehler: Error | null = null;
 
   notebooks(): Promise<NotebookListItem[]> {
-    return Promise.resolve(this.liste);
+    return this.listenfehler ? Promise.reject(this.listenfehler) : Promise.resolve(this.liste);
   }
 
   notebookLoeschen(id: string): Promise<void> {
@@ -47,6 +52,9 @@ class ApiDouble {
   }
 
   notebookUmbenennen(id: string, titel: string): Promise<Notebook> {
+    if (this.umbenennfehler) {
+      return Promise.reject(this.umbenennfehler);
+    }
     this.umbenannt.push({ id, titel });
     const vorhanden = this.liste.find((x) => x.id === id)!;
     return Promise.resolve({ ...vorhanden, title: titel });
@@ -235,9 +243,50 @@ describe('Uebersicht: suchen, sortieren, leere Flaechen', () => {
     await beruhigen(fixture);
 
     // Die Meldung selbst rendert `app-toasts` im Rahmen; hier wird
-    // zugesichert, dass die Seite sie ueberhaupt ausloest.
-    const toasts = TestBed.inject((await import('../core/toasts')).Toasts);
-    expect(toasts.alle().map((t) => t.titel)).toContain('Notizbuch gelöscht');
+    // zugesichert, dass die Seite sie ueberhaupt ausloest -- mitsamt Art:
+    // neutral, nicht Erfolg. Ein geloeschtes Notizbuch ist kein Gewinn, den
+    // man gruen feiert.
+    expect(
+      TestBed.inject(Toasts)
+        .alle()
+        .map((x) => [x.art, x.titel, x.text]),
+    ).toEqual([['neutral', 'Notizbuch gelöscht', '„Deutsche Bahn“']]);
+  });
+
+  it('ein Fehlschlag kommt als Toast, nicht ins Banner', async () => {
+    // Ein gescheitertes Umbenennen ist ein **Ereignis**. Das Banner traegt
+    // nur, was weiterhin gilt.
+    const fixture = await aufbauen([nb('a', 'Deutsche Bahn')]);
+    api.umbenennfehler = new Error('Netz weg.');
+    (el(fixture, 'karte-menue-a') as HTMLButtonElement).click();
+    await beruhigen(fixture);
+    (el(fixture, 'umbenennen-a') as HTMLButtonElement).click();
+    await beruhigen(fixture);
+    await tippen(fixture, 'titel-eingabe', 'Neuer Name');
+    (el(fixture, 'umbenennen-speichern') as HTMLButtonElement).click();
+    await beruhigen(fixture);
+
+    const toasts = TestBed.inject(Toasts);
+    expect(toasts.alle().map((x) => [x.art, x.titel, x.text])).toEqual([
+      ['fehler', 'Umbenennen fehlgeschlagen', 'Netz weg.'],
+    ]);
+    expect(el(fixture, 'listenfehler')).toBeNull();
+  });
+
+  it('ein gescheitertes Umbenennen loescht die Ladefehlermeldung nicht', async () => {
+    // Das war der Grund fuer die Trennung: Beides lag in einem Signal, und
+    // der naechste Handgriff -- auch ein misslungener -- raeumte die Meldung
+    // ueber die nicht geladene Liste weg. Danach stand eine leere Seite da,
+    // die nicht mehr sagte, warum sie leer ist.
+    api.listenfehler = new Error('Liste nicht erreichbar.');
+    const fixture = await aufbauen([]);
+    expect(el(fixture, 'listenfehler')?.textContent).toContain('Liste nicht erreichbar.');
+
+    api.umbenennfehler = new Error('Netz weg.');
+    TestBed.inject(Toasts).zeigen('egal');
+    await beruhigen(fixture);
+
+    expect(el(fixture, 'listenfehler')?.textContent).toContain('Liste nicht erreichbar.');
   });
 
   it('ein Klick im Menue oeffnet nicht nebenbei das Notizbuch', async () => {

@@ -5,6 +5,7 @@ import { provideRouter } from '@angular/router';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import { Api } from '../core/api';
+import { Toasts } from '../core/toasts';
 import type { Answer, Message, Notebook, Source } from '../core/api-model';
 import { ApiError } from '../core/fehler';
 import { Fenster } from '../core/fenster';
@@ -132,7 +133,15 @@ async function fragen(fixture: Fixture, text: string): Promise<void> {
   await beruhigen(fixture);
 }
 
-/** Erhebt den Zustand des Chats **in einem Zug** (F-39). */
+/**
+ * Erhebt den Zustand des Chats **in einem Zug** (F-39).
+ *
+ * `fehler` kommt seit der Umstellung auf Toasts aus dem Dienst und nicht mehr
+ * aus dem Seitenbanner: Eine gescheiterte Frage ist ein **Ereignis**. Das
+ * Banner traegt nur noch, was weiterhin gilt -- etwa ein Notizbuch, das sich
+ * nicht laden liess. Gelesen wird am Dienst und nicht am DOM, weil die
+ * Toasts `app.ts` ausserhalb dieser Seite zeichnet.
+ */
 function chat(fixture: Fixture): {
   fehler: string | null;
   fragen: number;
@@ -143,7 +152,10 @@ function chat(fixture: Fixture): {
 } {
   const feld = pruef(fixture, 'frage') as HTMLInputElement | null;
   return {
-    fehler: pruef(fixture, 'seitenfehler')?.textContent?.trim() ?? null,
+    fehler:
+      TestBed.inject(Toasts)
+        .alle()
+        .find((x) => x.herkunft === 'frage' && !x.verlaesst)?.text ?? null,
     fragen: fixture.nativeElement.querySelectorAll('[data-testid="wortmeldung-user"]').length,
     antworten: fixture.nativeElement.querySelectorAll('[data-testid="wortmeldung-assistant"]')
       .length,

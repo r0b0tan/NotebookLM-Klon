@@ -59,7 +59,10 @@ export class Sitzungsende {
       if (weg.startsWith('/anmelden')) {
         return;
       }
-      this.toasts.zeigen(SITZUNG_ABGELAUFEN);
+      // Warnung, nicht Fehler: Es ist nichts kaputt, und der Weg hinaus ist
+      // schon eingeschlagen -- die Anmeldeseite steht gleich da. Die Meldung
+      // sagt nur, warum.
+      this.toasts.zeigen('Sitzung abgelaufen', { art: 'warnung', text: SITZUNG_ABGELAUFEN });
       void this.router.navigate(['/anmelden'], { queryParams: { weiter: weg } });
     });
   }
