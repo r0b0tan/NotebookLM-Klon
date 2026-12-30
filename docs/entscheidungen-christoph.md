@@ -42,13 +42,13 @@ Detailanalyse zu allem hier: [discovery.md](discovery.md)
 | E-19 | Chunk-Groesse 600 statt 1200 Zeichen (gemessen) | **entschieden** |
 | E-20 | Modell-Doubles liegen im Anwendungspaket, nicht unter tests/ | **entschieden** |
 | E-21 | Folgefragen: zwei Suchen, zusammengefuehrt ueber RRF | **entschieden** |
-| E-27 | Zwei Bereiche statt drei; Dokument zeigt sich ungefragt | **offen** |
-| E-28 | Deployment-Artefakte: ein Image, ein Worker, Anbieter abfragbar | **offen** |
-| E-29 | Testmechanik laeuft im Unit-Lauf mit, getrennt durch die Dateiendung | **offen** |
-| E-30 | Die Seitengrenze steigt von 200 auf 400 | **offen** |
-| E-31 | Einlesen beschleunigen: eine Idee gebaut, eine verworfen, zwei vertagt | **offen** |
-| E-32 | Dieselbe Datei nicht zweimal im selben Notizbuch | **offen** |
-| E-33 | Lokal darf uebersprungen werden, im CI-Schritt nicht | **offen** |
+| E-27 | Zwei Bereiche statt drei; Dokument zeigt sich ungefragt | **entschieden** |
+| E-28 | Deployment-Artefakte: ein Image, ein Worker, Anbieter abfragbar | **entschieden** |
+| E-29 | Testmechanik laeuft im Unit-Lauf mit, getrennt durch die Dateiendung | **entschieden** |
+| E-30 | Die Seitengrenze steigt von 200 auf 400 | **entschieden** |
+| E-31 | Einlesen beschleunigen: eine Idee gebaut, eine verworfen, zwei vertagt | **entschieden** |
+| E-32 | Dieselbe Datei nicht zweimal im selben Notizbuch | **entschieden** |
+| E-33 | Lokal darf uebersprungen werden, im CI-Schritt nicht | **entschieden** |
 | E-34 | Chatmodell gpt-6-luna mit Denkaufwand `low` | **entschieden** |
 
 ---
@@ -1034,7 +1034,8 @@ genau an dieser einen Stelle bleibt.
 
 ## E-27 — Zwei Bereiche statt drei, und das Dokument zeigt sich ungefragt
 
-**Status:** offen · *Vorschlag umgesetzt am 2026-12-27, Bestaetigung steht aus*
+**Status:** entschieden · *Vorschlag umgesetzt am 2026-12-27, von Christoph
+am 2026-12-30 bestaetigt*
 
 **Lage:** Die Notizbuchseite hatte drei Spalten — Quellen, Unterhaltung,
 Fundstelle. Die Quellenliste ist aber nur eine Handvoll Zeilen Metadaten und
@@ -1074,7 +1075,8 @@ Zustand, den es heute nicht gibt.
 
 ## E-28 — Deployment-Artefakte: ein Image, ein Worker, und der Anbieter wird abgefragt
 
-**Status:** offen · *Vorschlag umgesetzt am 2026-12-27, Bestaetigung steht aus*
+**Status:** entschieden · *Vorschlag umgesetzt am 2026-12-27, von Christoph
+am 2026-12-30 bestaetigt*
 
 **Lage:** E-09 hatte den Weg festgelegt -- ein Container, FastAPI liefert das
 Angular-Bundle, Caddy davor. Gebaut war davon noch nichts: `main.py` kannte nur
@@ -1133,13 +1135,22 @@ Pruefkonten darauf -- siehe E-12.
 Stueck des Kerns noch ohne Tests war. Wie die Trennung der beiden Testlaeufer
 dafuer aussieht, steht in E-29.
 
+**Nachtrag (2026-12-30): Caddy kommt in diesem Eintrag noch vor, im Projekt
+nicht mehr.** Die Lage oben gibt den Stand von E-09 wieder -- ein Container,
+Caddy davor --, und das Arbeitspaket legte entsprechend einen `Caddyfile` an.
+Noch am selben Tag wurde E-09 revidiert: Es ist der nginx des Hosts, und der
+`Caddyfile` samt Caddy-Dienst ist dabei wieder entfallen. Die Revision steht
+bei E-09; hier bleibt der urspruengliche Wortlaut stehen, weil ein Logbuch den
+Stand seines Tages festhaelt und nicht rueckwirkend aufgeraeumt wird.
+
 **Im Video in einem Satz:** _(von mir)_
 
 ---
 
 ## E-29 — Testmechanik laeuft im Unit-Lauf mit, getrennt durch die Dateiendung
 
-**Status:** offen · *Vorschlag umgesetzt am 2026-12-28, Bestaetigung steht aus*
+**Status:** entschieden · *Vorschlag umgesetzt am 2026-12-28, von Christoph
+am 2026-12-30 bestaetigt*
 
 **Lage:** `modellanbieterPruefen` ist die Sperre, die verhindert, dass ein
 Browserlauf gegen eine fremde Instanz das kostenpflichtige Modell befragt. Sie
@@ -1228,8 +1239,8 @@ mit Symptom, Ursache und Lehre. Hier nur, was dort nicht hineinpasst.
 
 ## E-30 — Die Seitengrenze steigt von 200 auf 400
 
-**Status:** offen · *von Christoph am 2026-12-28 angewiesen, Bestaetigung des
-Eintrags steht aus*
+**Status:** entschieden · *Von Christoph am 2026-12-28 angewiesen, der
+Eintrag am 2026-12-30 bestaetigt*
 
 **Lage:** 200 Seiten standen seit der Discovery als Startwert (Frage 7). Sie
 waren faktisch die Absicherung gegen einen Speicherengpass: Ohne
@@ -1283,7 +1294,8 @@ Meldungstabelle durchgereicht werden. Nicht umgesetzt.
 
 ## E-31 — Einlesen beschleunigen: eine Idee gebaut, eine verworfen, zwei vertagt
 
-**Status:** offen · *Vorschlag umgesetzt am 2026-12-28, Bestaetigung steht aus*
+**Status:** entschieden · *Vorschlag umgesetzt am 2026-12-28, von Christoph
+am 2026-12-30 bestaetigt*
 
 **Lage:** Nach E-30 darf ein Dokument 400 Seiten haben. Gemessen am laufenden
 System dauert so ein Einlesen 75,9 Sekunden. Die Frage war, ob sich daran
@@ -1409,8 +1421,8 @@ Container minutenlang weiterrechnet statt aufzugeben.
 
 ## E-32 — Dieselbe Datei nicht zweimal im selben Notizbuch
 
-**Status:** offen · *Auf Christophs Zuruf am 2026-12-29 gebaut, Bestaetigung
-steht aus*
+**Status:** entschieden · *Auf Christophs Zuruf am 2026-12-29 gebaut, von
+ihm am 2026-12-30 bestaetigt*
 
 **Anlass:** Christophs Beobachtung, dass es gegen ein versehentlich zweimal
 hochgeladenes Dokument keinen Schutz gibt. Das traf zu, und zwar aus einem
@@ -1475,12 +1487,23 @@ einem `db reset` waere das verschwendete Arbeit.
 - Der Hash liegt jetzt vor und waere auch fuer eine Integritaetspruefung der
   Datei im Storage zu gebrauchen. Das ist nicht gebaut und nicht verlangt.
 
+**Nachtrag (2026-12-30): der erste Punkt ist erledigt.** Paket 3 von E-35 hat
+`PATCH` und `DELETE /api/sources/{id}` gebracht; eine Dublette laesst sich
+jetzt einzeln entfernen. Damit faellt eines der Argumente oben weg -- dass
+eine versehentliche Dublette "nicht mehr zu entfernen" sei.
+
+**Die Sperre bleibt trotzdem richtig,** und zwar aus dem Grund, der sie von
+Anfang an getragen hat: Zwei Kopien erzeugen zwei Saetze Chunks mit
+identischem Text, und ein Teil der acht abgerufenen Textstellen ist dann mit
+Dubletten belegt statt mit anderem Inhalt. Das repariert kein Loeschknopf,
+denn es faellt erst auf, wenn die Antwort schon schlechter ist.
+
 ---
 
 ## E-33 — Lokal darf uebersprungen werden, im CI-Schritt nicht
 
-**Status:** offen · *Von Christoph am 2026-12-29 vorgegeben und noch am selben
-Tag umgesetzt; Bestaetigung der Formulierung steht aus*
+**Status:** entschieden · *Von Christoph am 2026-12-29 vorgegeben und noch am
+selben Tag umgesetzt; die Formulierung am 2026-12-30 bestaetigt*
 
 **Anlass:** Beim Nachsehen, ob die Tests der Dublettensperre in der CI
 tatsaechlich liefen, stand im Protokoll des `backend`-Jobs

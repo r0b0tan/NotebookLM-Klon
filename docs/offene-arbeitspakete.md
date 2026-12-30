@@ -1,6 +1,6 @@
 # Offene Arbeitspakete
 
-Stand **2026-12-29**. Was bekannt, aber nicht erledigt ist — mit dem Grund, aus
+Stand **2026-12-30**. Was bekannt, aber nicht erledigt ist — mit dem Grund, aus
 dem es liegen bleibt. Erledigte Punkte werden hier gestrichen, nicht
 umgeschrieben.
 
@@ -81,8 +81,5 @@ Löschen der Zeile sind die `storage_path`-Werte nicht mehr zu ermitteln.
   anschlägt. Mit `gpt-6-luna` und `langchain-openai` 1.8.11 **gemessen: kommt
   als `str`** — widerlegt ist der Fall damit nicht, nur heute nicht eingetreten.
   Siehe `docs/messungen/ap-m1-gpt-6-luna.md`.
-- **E-27 bis E-33 stehen auf `offen`.** Sieben Entscheidungen sind umgesetzt und
-  gemergt, aber noch nicht bestätigt. Vor der Abgabe sollte das nicht so stehen
-  bleiben. (E-34 ist am 2026-12-29 bestätigt worden.)
 - **Elf bereits gemergte Branches liegen noch auf `origin`.** Kosmetisch.
   `git ls-remote --heads origin`.
