@@ -1,10 +1,19 @@
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  effect,
+  inject,
+  signal,
+  untracked,
+} from '@angular/core';
 
 import { Api } from '../core/api';
 import type { Notebook, NotebookListItem } from '../core/api-model';
 import { Dialog } from '../core/dialog';
 import { Leer } from '../core/leer';
 import { istVerbindungsfehler } from '../core/fehler';
+import { Verbindung } from '../core/verbindung';
 import { Toasts } from '../core/toasts';
 import { NotizbuchKarte } from './notizbuch-karte';
 
@@ -73,6 +82,21 @@ export class Notizbuecher {
 
   constructor() {
     this.ersterAbruf = this.laden();
+
+    // Eine gescheiterte Liste holt sich nach, sobald der Server wieder da ist.
+    // Sonst raeumte „Erneut versuchen" oben nur das Banner weg, und darunter
+    // stuende derselbe Knopf noch einmal.
+    const rueckkehr = inject(Verbindung).rueckkehr;
+    const bisher = rueckkehr();
+    effect(() => {
+      if (rueckkehr() !== bisher) {
+        untracked(() => {
+          if (this.fehler() && !this.laedt()) {
+            this.erneutLaden();
+          }
+        });
+      }
+    });
   }
 
   /**

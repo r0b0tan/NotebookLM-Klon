@@ -2,8 +2,11 @@ import {
   ChangeDetectionStrategy,
   Component,
   ElementRef,
+  Injector,
+  afterNextRender,
   computed,
   effect,
+  inject,
   input,
   model,
   output,
@@ -11,6 +14,7 @@ import {
 } from '@angular/core';
 
 import type { ApiCitation, Source } from '../core/api-model';
+import { Fenster } from '../core/fenster';
 import { Leer } from '../core/leer';
 import { quellenfarbe } from '../core/quellenfarbe';
 import { UNTERKANTE_RANG, Unterkante } from '../core/toastabstand';
@@ -81,8 +85,25 @@ export class ChatKarte {
   readonly frage = model('');
 
   private readonly verlaufsbereich = viewChild<ElementRef<HTMLElement>>('verlaufsbereich');
+  private readonly eingabe = viewChild<ElementRef<HTMLInputElement>>('eingabe');
+  private readonly fenster = inject(Fenster);
+  private readonly injector = inject(Injector);
+
+  /** Lief beim letzten Hinsehen eine Antwort? */
+  private liefEben = false;
 
   constructor() {
+    // Ist die Antwort da (oder gescheitert), geht der Cursor zurueck ins Feld.
+    // Erst nach dem Zeichnen: Vorher ist das Feld noch gesperrt, und ein
+    // gesperrtes Feld nimmt keinen Fokus an.
+    effect(() => {
+      const laeuft = this.fragt();
+      if (this.liefEben && !laeuft) {
+        afterNextRender(() => this.fokusZurueckgeben(), { injector: this.injector });
+      }
+      this.liefEben = laeuft;
+    });
+
     // Neue Wortmeldungen ans untere Ende scrollen. Ohne das steht nach einer
     // langen Antwort der Anfang des Verlaufs im Bild und die Antwort darunter
     // ausserhalb - in einem Bereich mit eigener Hoehe faellt das sofort auf.
@@ -94,6 +115,20 @@ export class ChatKarte {
         queueMicrotask(() => bereich.scrollTo({ top: bereich.scrollHeight }));
       }
     });
+  }
+
+  /** Gibt dem Fragefeld den Fokus zurueck, den ihm die Sperre genommen hat.
+   *
+   * Nicht, wenn der Nutzer inzwischen woanders ist, etwa auf einer
+   * Belegziffer. Und nicht auf schmalen Geraeten: Dort oeffnet ein Fokus die
+   * Bildschirmtastatur, und die verdeckt die Antwort.
+   */
+  private fokusZurueckgeben(): void {
+    const aktiv = document.activeElement;
+    if (this.fenster.schmal() || (aktiv && aktiv !== document.body)) {
+      return;
+    }
+    this.eingabe()?.nativeElement.focus({ preventScroll: true });
   }
 
   protected readonly bereite = computed(

@@ -97,8 +97,8 @@ Eine Datei, die **kein** PDF ist, braucht es auch — etwa ein Bildschirmfoto.
 | ID | Fall | Schritte | Erwartet | Automatisch? |
 |---|---|---|---|---|
 | QA-01 | Anlegen | Titel eingeben, „Anlegen" | Das Notizbuch steht **genau einmal** in der Liste, **oben**. Das Eingabefeld ist leer. | ja |
-| QA-02 | Anlegen ohne Titel | Feld leer lassen | Die Schaltflaeche ist nicht bedienbar. | nein |
-| QA-58 | Titel aus Leerzeichen | Ins Titelfeld nur Leerzeichen tippen, „Anlegen" versuchen | Die Schaltflaeche bleibt gesperrt. (Die API lehnt denselben Fall mit „Bitte einen Titel eingeben" ab statt mit einem Serverfehler — das deckt der Testlauf, nicht die Hand.) | ja |
+| QA-02 | Anlegen ohne Titel | Feld leer lassen, „Anlegen" | „Bitte gib einen Namen ein." Der Dialog bleibt offen, es entsteht nichts. | nein |
+| QA-58 | Titel aus Leerzeichen | Ins Titelfeld nur Leerzeichen tippen, „Anlegen" | Wie QA-02: „Bitte gib einen Namen ein." Der Dialog bleibt offen, es entsteht nichts. (Die API lehnt denselben Fall mit „Bitte einen Titel eingeben" ab statt mit einem Serverfehler — das deckt der Testlauf, nicht die Hand.) | ja |
 | QA-03 | Anlegen im Wettlauf | Seite neu laden und **sofort** Titel tippen und abschicken, bevor die Liste erscheint | Das Notizbuch steht genau einmal da und verschwindet nicht wieder. Siehe F-33. | ja |
 | QA-04 | Umbenennen | „Umbenennen", neuen Titel, „Speichern" | Die Zeile zeigt den neuen Titel, die Liste springt nicht. | nein |
 | QA-05 | Umbenennen abbrechen | „Umbenennen", Titel aendern, „Abbrechen" | Der alte Titel steht wieder da. | nein |
@@ -113,12 +113,12 @@ Eine Datei, die **kein** PDF ist, braucht es auch — etwa ein Bildschirmfoto.
 |---|---|---|---|---|
 | QA-10 | Normaler Upload | `rag.pdf` waehlen | Die Quelle erscheint, zeigt einen Zwischenstand und wird **fertig**. Ohne Neuladen. | ja |
 | QA-11 | Zweite Quelle | `multipage.pdf` dazu | Beide stehen in der Liste, beide fertig. | nein |
-| QA-12 | Kein PDF | Bildschirmfoto waehlen | „Nur PDF-Dateien werden unterstuetzt." Kein Eintrag bleibt haengen. | nein |
+| QA-12 | Kein PDF | Bildschirmfoto waehlen | „Keine PDF-Datei. Bitte eine PDF-Datei hochladen." Kein Eintrag bleibt haengen. | nein |
 | QA-13 | Ohne Textschicht | `no_text.pdf` | „Gescannte Dokumente werden nicht unterstuetzt." — die Meldung sagt, **woran** es lag. | ja |
-| QA-14 | Beschaedigt | `broken.pdf` | „Die Datei konnte nicht gelesen werden." | nein |
-| QA-15 | Zu viele Seiten | `zu_viele_seiten.pdf` | „Das Dokument hat zu viele Seiten." Die Fixture liegt per Bauart ueber `MAX_PAGES_PER_PDF`; eine Zahl steht hier bewusst nicht, weil genau das Auseinanderlaufen den Fall einmal unbrauchbar gemacht hat (F-38). | nein |
-| QA-16 | Zu gross | Datei oberhalb von `MAX_UPLOAD_BYTES` (Standard 25 MiB) | „Die Datei ist zu gross." | nein |
-| QA-17 | Waehrend der Verarbeitung fragen | Direkt nach dem Upload eine Frage stellen | „Die Quellen werden noch verarbeitet." — keine halbe Antwort. | nein |
+| QA-14 | Beschaedigt | `broken.pdf` | „Datei konnte nicht gelesen werden. Bitte eine unbeschaedigte Fassung hochladen." Kein „Erneut verarbeiten". | nein |
+| QA-15 | Zu viele Seiten | `zu_viele_seiten.pdf` | „Zu viele Seiten. Bitte ein kuerzeres Dokument hochladen." Die Fixture liegt per Bauart ueber `MAX_PAGES_PER_PDF`; eine Zahl steht hier bewusst nicht, weil genau das Auseinanderlaufen den Fall einmal unbrauchbar gemacht hat (F-38). | nein |
+| QA-16 | Zu gross | Datei oberhalb von `MAX_UPLOAD_BYTES` (Standard 25 MiB) | „Datei zu gross" mit der Grenze, und zwar ohne dass die Datei erst hochgeladen wird. | nein |
+| QA-17 | Waehrend der Verarbeitung fragen | Direkt nach dem Upload eine Frage stellen | „Fragen" ist gesperrt, und die Zeile darueber sagt, welche Datei noch verarbeitet wird. Keine halbe Antwort. | nein |
 | QA-54 | **Dieselbe Datei zweimal** | `rag.pdf` hochladen, warten, dann **dieselbe Datei** noch einmal waehlen | Die Meldung nennt die vorhandene Quelle beim Namen. Die Liste zeigt sie weiterhin **genau einmal**, auch nach dem Neuladen. | ja |
 | QA-55 | Dieselbe Datei umbenannt | `rag.pdf` zu `rag-kopie.pdf` kopieren und hochladen | Ebenfalls abgewiesen — erkannt werden die Bytes, nicht der Dateiname. | ja |
 | QA-56 | Doppelklick auf „Hochladen" | Dieselbe Datei zweimal **unmittelbar** hintereinander abschicken, ohne das Ende abzuwarten | Genau eine Quelle entsteht. Keine halbe Zeile, kein zweiter Balken. Dieselbe Falle wie QA-03. | teilweise |
@@ -130,7 +130,7 @@ Eine Datei, die **kein** PDF ist, braucht es auch — etwa ein Bildschirmfoto.
 |---|---|---|---|---|
 | QA-18 | Frage mit Treffer | Frage zum Inhalt von `rag.pdf` | Antwort erscheint, mit mindestens einem anklickbaren Beleg. Jeder Beleg nennt Datei und Seite. | ja |
 | QA-19 | Keine passende Stelle | Frage zu einem voellig fremden Thema | „Zu dieser Frage findet sich keine passende Stelle in den Quellen." **Kein** erfundener Text. | nein |
-| QA-20 | Leere Frage | Absenden ohne Eingabe | „Bitte eine Frage eingeben." | nein |
+| QA-20 | Leere Frage | Absenden ohne Eingabe, auch nur mit Leerzeichen | „Fragen" ist gesperrt, es geht nichts an den Server. | nein |
 | QA-21 | Ohne Quelle | Neues Notizbuch, sofort fragen | „Bitte zuerst ein PDF hochladen." | ja |
 | QA-22 | Waehrend die Antwort laeuft | Absenden und zusehen | Es ist sichtbar, dass etwas laeuft; kein doppeltes Absenden moeglich. | nein |
 | QA-23 | **[echt]** Antwortqualitaet | Drei inhaltliche Fragen | Die Antworten stimmen inhaltlich und stuetzen sich auf die Belege. | nein |
@@ -184,7 +184,7 @@ Hier geht es nicht darum, **dass** eine Meldung kommt — das pruefen die Tests
 | ID | Fall | Schritte | Erwartet | Automatisch? |
 |---|---|---|---|---|
 | QA-45 | Backend weg | Uvicorn beenden, Frage stellen | Verstaendliche Meldung, kein Haenger, kein englischer Stacktrace. | nein |
-| QA-46 | Backend kommt zurueck | Uvicorn wieder starten, erneut fragen | Es geht weiter, ohne Neuladen. | nein |
+| QA-46 | Backend kommt zurueck | Uvicorn wieder starten, „Erneut versuchen" im Banner, dann erneut fragen | Das Banner verschwindet, und es geht weiter, ohne Neuladen. | nein |
 | QA-47 | Modell nicht konfiguriert | `LLM_PROVIDER=openai` ohne `OPENAI_API_KEY` starten, Frage stellen | Meldung „spaeter erneut versuchen" — und der Nutzer wird **nicht abgemeldet**. Siehe F-11. | ja |
 | QA-48 | Jede Meldung lesen | Alle in diesem Katalog ausgeloesten Meldungen durchgehen | Deutsch, ohne Fachjargon, mit einem naechsten Schritt. Keine Codes, keine IDs. | nein |
 | QA-52 | **Absturz mitten im Einlesen** | Grosses PDF hochladen, waehrend des Balkens `kill -9` auf uvicorn, neu starten, Notizbuch neu laden — Rezept unten | Die Quelle haengt **nicht** dauerhaft auf „wird verarbeitet": Sie steht auf fehlgeschlagen, zeigt **keinen** Balkenrest und bietet „Erneut verarbeiten" an. | teilweise |

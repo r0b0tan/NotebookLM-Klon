@@ -59,6 +59,7 @@ DAUERHAFTE_FEHLER: frozenset[ErrorCode] = frozenset(
         ErrorCode.FILE_TOO_LARGE,
         ErrorCode.EMPTY_FILE,
         ErrorCode.TOO_MANY_PAGES,
+        ErrorCode.PDF_UNREADABLE,
         ErrorCode.PDF_ENCRYPTED,
         ErrorCode.NO_EXTRACTABLE_TEXT,
     }

@@ -71,6 +71,7 @@ const DAUERHAFT = new Set([
   'file_too_large',
   'empty_file',
   'too_many_pages',
+  'pdf_unreadable',
   'pdf_encrypted',
   'no_extractable_text',
 ]);
@@ -81,6 +82,7 @@ const AUSWEG: Record<string, string> = {
   file_too_large: 'Bitte eine kleinere Datei hochladen.',
   empty_file: 'Bitte eine Datei mit Inhalt hochladen.',
   too_many_pages: 'Bitte ein kürzeres Dokument hochladen.',
+  pdf_unreadable: 'Bitte eine unbeschädigte Fassung hochladen.',
   pdf_encrypted: 'Bitte ein PDF ohne Passwortschutz hochladen.',
   no_extractable_text: 'Bitte ein PDF mit auslesbarem Text hochladen.',
 };
