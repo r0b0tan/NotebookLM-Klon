@@ -41,19 +41,21 @@ Seit dem Stand vom 2026-12-29 sind drei Pull Requests dazugekommen:
 * **Der Zitatvertrag haelt.** In 400 gemessenen Durchgaengen (AP-M5) wurde keine
   Fremdziffer durchgelassen; bei jeder korrekt beantworteten Frage trug der
   Beleg den genannten Wert.
-* **Die Antwortqualitaet auf schweren Tabellenfragen ist maessig.** Die Baseline
-  zu AP-M3 traf bei zehn absichtlich schweren Fragen an drei Geschaeftsberichten
-  den Antwortkern in 3 von 10 Faellen. Ursachen sind untersucht und
-  dokumentiert; eine Behebung ist **nicht** erfolgt.
+* **Schwere Tabellenfragen gelingen zum Teil.** Von zehn absichtlich schweren
+  Fragen an drei Geschaeftsberichte beantwortet die Anwendung seit der
+  Spaltentrennung (F-52) sechs richtig, in der Baseline zu AP-M3 waren es drei.
+  Bei drei Fragen sagt sie, die Angabe fehle, obwohl sie im Dokument steht. Eine
+  beantwortet sie meist falsch und mit Beleg. Siehe
+  `docs/messungen/ap-m3-nach-spaltentrennung.md`.
 * **Mehrere grosse PDFs zugleich kommen an.** Drei Geschaeftsberichte mit
   zusammen 985 Seiten, gleichzeitig hochgeladen: alle drei bereit nach
   236 Sekunden. Vor #29 gingen zwei von dreien verloren (F-51).
 
-Die Messungen zur Antwortqualitaet stammen vom 2026-12-29. Suche, Prompt,
-Zitatpruefung und Zerlegung sind seitdem unveraendert, **die Extraktion nicht**:
-Seit F-52 werden Spalten nacheinander gelesen. Fuer die zweispaltigen
-Geschaeftsberichte beschreiben die Messungen damit den Stand davor; wiederholt
-sind sie nicht. Die Gegenprobe gilt fuer den Stand bis #29:
+Suche, Prompt, Zitatpruefung und Zerlegung sind seit dem 2026-12-29
+unveraendert, **die Extraktion nicht**: Seit F-52 werden Spalten nacheinander
+gelesen. AP-M3 ist danach am 2026-12-31 wiederholt. AP-M5 und QA-23 sind es nicht
+und beschreiben fuer die Geschaeftsberichte den Stand davor. Die Gegenprobe gilt
+fuer den Stand bis #29:
 
 ```bash
 git diff --stat 0d6fb13 cea95f1 -- backend/app/rag backend/app/pdf backend/app/api/chat.py
@@ -131,7 +133,7 @@ Untersucht und bewusst **nicht** umgesetzt:
 | # | Punkt | Entscheidung |
 |---|---|---|
 | **C-1** | **Hybrides Retrieval** (AP-M5). Auf Antwortebene 66 gegen 38 korrekte Durchgaenge zugunsten der Fusion. | Vor der Abgabe nicht uebernehmen, am 2026-12-29 entschieden. Der Mechanismus ist nicht verstanden, der Index gehoert nicht in den Arbeitsspeicher, die Gleichstandsregel von `fuse_rrf` ist ungeklaert, und die naheliegende Umsetzung ueber `tsvector` ist algorithmisch **nicht** BM25 und braeuchte eine erneute Evaluation. |
-| **C-2** | **Dokumentkennzeichnung im Prompt** (AP-M4). | Zurueckgestellt: Die haeufigste Jahreszahl eines Dokuments ist als allgemeine Heuristik fuer beliebige PDFs zu unsicher, und drei Berichte eines Konzerns tragen die Produktentscheidung nicht. |
+| **C-2** | **Dokumentkennzeichnung im Prompt** (AP-M4). | Zurueckgestellt: Die haeufigste Jahreszahl eines Dokuments ist als allgemeine Heuristik fuer beliebige PDFs zu unsicher, und drei Berichte eines Konzerns tragen die Produktentscheidung nicht. Seit F-52 fehlt ausserdem ein Teil der Begruendung: F-04 nennt auch ohne Kennzeichnung keine falsche Zahl mehr. |
 | **C-3** | **Strukturerhaltende Extraktion** (Spike). | Zurueckgestellt, nicht begonnen. |
 | **C-4** | Passwort-Reset, Antwort-Streaming, Content-Blockliste als Abwehr. | Steht nicht in den neun Anforderungen. |
 
