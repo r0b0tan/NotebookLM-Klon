@@ -56,7 +56,22 @@ def embedding_kennung(settings: Settings) -> str:
 def _cached_openai_embeddings(model: str, dimensions: int, api_key: str) -> Embeddings:
     from langchain_openai import OpenAIEmbeddings
 
-    return OpenAIEmbeddings(model=model, dimensions=dimensions, api_key=api_key)
+    return OpenAIEmbeddings(
+        model=model,
+        dimensions=dimensions,
+        api_key=api_key,
+        # Ohne Angabe reicht LangChain `None` durch, und das heisst beim SDK:
+        # gar kein Zeitlimit. Ein haengender Aufruf hielte dann alle wartenden
+        # Dokumente auf. Ein Stapel braucht ueblicherweise unter einer Sekunde.
+        timeout=30,
+        # Statt der ueblichen zwei. Bei einem 429 nennt der Anbieter die
+        # Wartezeit selbst, meist unter einer Sekunde, und das SDK haelt sich
+        # daran. An zwei Wiederholungen ging ein ganzes Dokument samt
+        # minutenlanger Extraktion verloren (F-51). Ohne Angabe des Anbieters
+        # verdoppelt das SDK die Pause bis acht Sekunden, sechs Versuche sind
+        # dann gut zwanzig Sekunden.
+        max_retries=6,
+    )
 
 
 def get_embeddings(settings: Settings) -> Embeddings:

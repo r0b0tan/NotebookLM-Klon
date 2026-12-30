@@ -50,7 +50,7 @@ Detailanalyse zu allem hier: [discovery.md](discovery.md)
 | E-32 | Dieselbe Datei nicht zweimal im selben Notizbuch | **entschieden** |
 | E-33 | Lokal darf uebersprungen werden, im CI-Schritt nicht | **entschieden** |
 | E-34 | Chatmodell gpt-6-luna mit Denkaufwand `low` | **entschieden** |
-| E-37 | Dokumente werden nacheinander eingelesen | **offen** |
+| E-37 | Dokumente werden nacheinander eingelesen | **entschieden** |
 
 ---
 
@@ -1915,14 +1915,14 @@ nicht umsetzt und dort nur das Attribut stuende.
 
 ## E-37 — Dokumente werden nacheinander eingelesen
 
-**Status:** offen · *Umgesetzt am 2026-12-30 auf Christophs Auftrag, den
-Upload-Fehler zu beheben. Die Wahl des Weges ist noch nicht bestaetigt.*
+**Status:** entschieden · *Vorschlag umgesetzt am 2026-12-30, von Christoph am
+selben Tag bestaetigt*
 
 **Lage:** Drei grosse PDFs zugleich sprengten das Token-Kontingent des
 Einbettungsmodells, zwei gingen verloren (F-51). In E-30 stand die
 Gleichzeitigkeit noch als offener Punkt.
 
-**Vorschlag:** *Hoechstens ein Dokument zugleich, einstellbar ueber
+**Entscheidung:** *Hoechstens ein Dokument zugleich, einstellbar ueber
 `INGESTION_CONCURRENCY`. Die uebrigen stehen auf „In Warteschlange". Dazu mehr
 Wiederholungen beim Einbetten.*
 
@@ -1935,6 +1935,8 @@ Wiederholungen beim Einbetten.*
   und ist fuer diesen Umfang zu gross.
 
 **Preis:** Wer drei Berichte hochlaedt, wartet auf den letzten rund vier
-Minuten. Der erste ist dafuer nach knapp anderthalb Minuten benutzbar.
+Minuten. Der erste ist dafuer nach knapp anderthalb Minuten benutzbar. Die
+Warteschlange gilt fuer alle Nutzer zusammen und geht der Reihe nach: Auch ein
+einseitiges PDF wartet, bis die grossen davor fertig sind.
 
 **Im Video in einem Satz:** _(von mir)_

@@ -151,4 +151,37 @@ describe('Geduld beim Abwarten der Verarbeitung', () => {
 
     expect(seitenfehler(fixture)).toBeNull();
   });
+
+  describe('in der Warteschlange', () => {
+    // Das Backend liest ein Dokument nach dem anderen ein (F-51). Wer hinter
+    // grossen Berichten wartet, bewegt sich minutenlang nicht -- und das ist
+    // kein Stillstand, sondern die Reihenfolge.
+    const wartend = () => quelle({ status: 'pending', phase: null, phase_fertig: null });
+
+    it('haelt Warten nicht fuer Stillstand', async () => {
+      const [fixture, api] = await aufbauen(wartend);
+
+      // Zwanzig Minuten: ueber dem Stillstand *und* ueber der harten Grenze.
+      await vi.advanceTimersByTimeAsync(1_200_000);
+      fixture.detectChanges();
+
+      expect(seitenfehler(fixture)).toBeNull();
+      // Nicht nur geschwiegen, sondern wirklich weiter gefragt.
+      expect(api.abrufe).toBeGreaterThan(1_100);
+    });
+
+    it('gibt danach trotzdem auf, wenn das Einlesen selbst steht', async () => {
+      // Abgrenzung nach oben: Das Warten verlaengert die Geduld, es schaltet
+      // sie nicht ab.
+      const [fixture] = await aufbauen((n) => (n < 200 ? wartend() : quelle({ phase_fertig: 7 })));
+
+      await vi.advanceTimersByTimeAsync(250_000);
+      fixture.detectChanges();
+      expect(seitenfehler(fixture)).toBeNull();
+
+      await vi.advanceTimersByTimeAsync(100_000);
+      fixture.detectChanges();
+      expect(seitenfehler(fixture)).toContain('scheint zu stehen');
+    });
+  });
 });
