@@ -1,0 +1,142 @@
+<!--
+  Woertlich aus `design-reference/anmelden.html`.
+
+  Eine Abweichung, von Christoph am 2026-12-30 entschieden: Der Link
+  „Passwort vergessen?" entfaellt. Das Backend kennt keinen Weg zum
+  Zuruecksetzen, und ein Link, der ins Leere fuehrt, ist schlechter als
+  keiner. Die Zeile darueber bleibt sonst, wie die Referenz sie baut.
+-->
+<main class="auth">
+  <section class="card auth__card" aria-labelledby="auth-titel">
+    <div
+      class="spectrum"
+      style="
+        --spectrum: linear-gradient(
+          90deg,
+          var(--src-1) 0 20%,
+          var(--src-2) 20% 40%,
+          var(--src-3) 40% 60%,
+          var(--src-4) 60% 80%,
+          var(--src-5) 80% 100%
+        );
+      "
+    ></div>
+
+    <div class="auth__body">
+      <div class="auth__brand"><span class="brand__mark" aria-hidden="true"></span>Notizbücher</div>
+      <h1 class="auth__title" id="auth-titel">Anmelden</h1>
+      <p class="auth__lead">Frag deine PDFs und sieh zu jeder Antwort die Fundstelle.</p>
+
+      <form class="auth__form" data-testid="anmeldeformular" (ngSubmit)="absenden()">
+        @if (fehler(); as meldung) {
+          <app-banner
+            art="error"
+            titel="Anmeldung fehlgeschlagen."
+            [text]="meldung"
+            pruefname="anmeldefehler"
+          />
+        }
+
+        <label class="field">
+          <span class="field__label">E-Mail</span>
+          <input
+            class="input"
+            name="email"
+            type="email"
+            autocomplete="username"
+            placeholder="name@firma.de"
+            aria-describedby="email-fehler"
+            data-testid="email"
+            #emailFeld
+            [attr.aria-invalid]="emailLeer() ? 'true' : null"
+            [(ngModel)]="email"
+            (input)="emailLeer.set(false)"
+          />
+          <!--
+            Das Feld bleibt im Baum und wird nur versteckt, so wie in der
+            Referenz: `aria-describedby` zeigt sonst auf eine Kennung, die es
+            gar nicht gibt.
+          -->
+          <span class="field__error" id="email-fehler" [hidden]="!emailLeer()">
+            <svg
+              class="icon"
+              viewBox="0 0 16 16"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              style="width: 14px; height: 14px"
+            >
+              <circle cx="8" cy="8" r="6.5" />
+              <path d="M8 4.5v4M8 11v.5" />
+            </svg>
+            Bitte gib deine E-Mail-Adresse ein.
+          </span>
+        </label>
+
+        <div class="field">
+          <div class="field__row">
+            <label class="field__label" for="passwort">Passwort</label>
+          </div>
+          <div class="pw">
+            <input
+              class="input"
+              id="passwort"
+              name="passwort"
+              autocomplete="current-password"
+              aria-describedby="passwort-fehler"
+              data-testid="passwort"
+              #passwortFeld
+              [type]="sichtbar() ? 'text' : 'password'"
+              [attr.aria-invalid]="passwortLeer() ? 'true' : null"
+              [(ngModel)]="passwort"
+              (input)="passwortLeer.set(false)"
+            />
+            <button
+              class="icon-btn"
+              type="button"
+              data-testid="passwort-zeigen"
+              [attr.aria-label]="sichtbar() ? 'Passwort verbergen' : 'Passwort anzeigen'"
+              [attr.aria-pressed]="sichtbar()"
+              (click)="sichtbar.set(!sichtbar())"
+            >
+              <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8">
+                <path d="M1.5 8S4 3.5 8 3.5 14.5 8 14.5 8 12 12.5 8 12.5 1.5 8 1.5 8Z" />
+                <circle cx="8" cy="8" r="2" />
+              </svg>
+            </button>
+          </div>
+          <span class="field__error" id="passwort-fehler" [hidden]="!passwortLeer()">
+            <svg
+              class="icon"
+              viewBox="0 0 16 16"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              style="width: 14px; height: 14px"
+            >
+              <circle cx="8" cy="8" r="6.5" />
+              <path d="M8 4.5v4M8 11v.5" />
+            </svg>
+            Bitte gib dein Passwort ein.
+          </span>
+        </div>
+
+        <button
+          class="btn btn--primary auth__submit"
+          type="submit"
+          data-testid="anmelden"
+          [disabled]="laeuft()"
+        >
+          @if (laeuft()) {
+            <span class="spinner"></span>
+            Wird angemeldet …
+          } @else {
+            Anmelden
+          }
+        </button>
+      </form>
+
+      <p class="auth__foot">Noch kein Zugang? Wende dich an deinen Administrator.</p>
+    </div>
+  </section>
+</main>

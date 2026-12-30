@@ -17,6 +17,12 @@ dort nicht hingehoert.
   noch Supabase noch eine `.env`. **Ein Lauf, in dem alles uebersprungen wird,
   meldet Exit-Code 0** -- dieselbe Falle wie bei pytest, siehe F-28. Die CI
   prueft deshalb zusaetzlich den JUnit-Bericht.
+- **`"isolate": true` im Test-Target von `angular.json` bleibt stehen.**
+  `@angular/build:unit-test` stellt die Option von Haus aus auf `false`; dann
+  teilen sich alle Testdateien eines Arbeiters eine Modulregistrierung, und
+  ein `vi.mock` wirkt nur, wenn seine Datei zufaellig zuerst laed. Gemessen:
+  etwa jeder dritte Lauf acht rote Faelle in `auth.spec.ts`, ohne jede
+  Codeaenderung. Die Isolierung kostet rund 2,5 Sekunden. Siehe F-48.
 - **Die Endung entscheidet, welcher Laeufer eine Datei nimmt.** `.spec.ts`
   gehoert Playwright, `.test.ts` dem Unit-Lauf -- festgelegt durch `testMatch`
   in `playwright.config.ts` und `include` im Test-Target von `angular.json`.

@@ -4,7 +4,7 @@ import { provideRouter } from '@angular/router';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import { Api } from '../core/api';
-import type { Notebook } from '../core/api-model';
+import type { Notebook, NotebookListItem } from '../core/api-model';
 import { Notizbuecher } from './notizbuecher';
 
 /**
@@ -31,9 +31,9 @@ import { Notizbuecher } from './notizbuecher';
 
 /** Ein Api-Double, dessen Antworten einzeln von Hand freigegeben werden. */
 class ApiDouble {
-  private listeAufloesen!: (nb: Notebook[]) => void;
+  private listeAufloesen!: (nb: NotebookListItem[]) => void;
   private listeAblehnenMit!: (fehler: unknown) => void;
-  private readonly listeVersprechen = new Promise<Notebook[]>((auf, ab) => {
+  private readonly listeVersprechen = new Promise<NotebookListItem[]>((auf, ab) => {
     this.listeAufloesen = auf;
     this.listeAblehnenMit = ab;
   });
@@ -47,7 +47,7 @@ class ApiDouble {
   anlegenGerufen = 0;
   zuletztAngelegt: string | null = null;
 
-  notebooks(): Promise<Notebook[]> {
+  notebooks(): Promise<NotebookListItem[]> {
     this.listeGerufen += 1;
     return this.listeVersprechen;
   }
@@ -59,7 +59,7 @@ class ApiDouble {
   }
 
   /** Beantwortet den GET aus dem Konstruktor. */
-  listeBeantworten(nb: Notebook[]): void {
+  listeBeantworten(nb: NotebookListItem[]): void {
     this.listeAufloesen(nb);
   }
 
@@ -74,8 +74,19 @@ class ApiDouble {
   }
 }
 
-function notizbuch(id: string, title: string): Notebook {
-  return { id, title, created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-01T00:00:00Z' };
+function notizbuch(id: string, title: string): NotebookListItem {
+  return {
+    id,
+    title,
+    created_at: '2026-01-01T00:00:00Z',
+    updated_at: '2026-01-01T00:00:00Z',
+    // Die Uebersicht liest diese Angaben jetzt von der Liste. Fuer die Frage
+    // dieser Datei -- die Reihenfolge von GET und POST -- sind sie belanglos;
+    // sie muessen nur vorhanden sein, weil die Karte sie unbedingt erwartet.
+    source_count: 0,
+    source_preview: [],
+    last_question_at: null,
+  };
 }
 
 const NEU = notizbuch('neu-1', 'Durchklicken 1798470555371');
@@ -118,8 +129,26 @@ describe('Notizbuecher: Anlegen waehrend der erste Listenabruf laeuft', () => {
     return fixture;
   }
 
+  /** Oeffnet den Dialog "Neues Notizbuch".
+   *
+   * Seit der Uebernahme der Design-Referenz steht das Eingabefeld nicht mehr
+   * dauerhaft auf der Seite, sondern in einem Dialog. Der Knopf, der ihn
+   * oeffnet, liegt weiterhin ausserhalb von `@if (laedt())` -- die Frage
+   * dieser Datei, ob das Anlegen schon vor dem Listenabruf beginnen kann,
+   * bleibt damit dieselbe.
+   */
+  async function dialogOeffnen(fixture: Fixture): Promise<void> {
+    const knopf = fixture.nativeElement.querySelector(
+      '[data-testid="neu-oeffnen"]',
+    ) as HTMLButtonElement | null;
+    expect(knopf, 'Der Knopf steht vor dem Laden der Liste zur Verfuegung').toBeTruthy();
+    knopf!.click();
+    await beruhigen(fixture);
+  }
+
   /** Tippt einen Titel und schickt das Formular ab. */
   async function anlegen(fixture: Fixture, titel: string): Promise<void> {
+    await dialogOeffnen(fixture);
     const feld = fixture.nativeElement.querySelector(
       '[data-testid="neuer-titel"]',
     ) as HTMLInputElement | null;
@@ -127,9 +156,9 @@ describe('Notizbuecher: Anlegen waehrend der erste Listenabruf laeuft', () => {
     feld!.value = titel;
     feld!.dispatchEvent(new Event('input'));
     await beruhigen(fixture);
-    (fixture.nativeElement.querySelector('form.neu') as HTMLFormElement).dispatchEvent(
-      new Event('submit'),
-    );
+    (
+      fixture.nativeElement.querySelector('[data-testid="dialog-anlegen"] form') as HTMLFormElement
+    ).dispatchEvent(new Event('submit'));
     await beruhigen(fixture);
   }
 
@@ -143,12 +172,15 @@ describe('Notizbuecher: Anlegen waehrend der erste Listenabruf laeuft', () => {
 
   /** Die Reihenfolge der gerenderten Verweise. */
   function reihenfolge(fixture: Fixture): (string | null)[] {
-    const treffer = fixture.nativeElement.querySelectorAll('ul.liste a') as NodeListOf<Element>;
+    const treffer = fixture.nativeElement.querySelectorAll(
+      '.grid a.nb-card',
+    ) as NodeListOf<Element>;
     return Array.from(treffer).map((a) => a.getAttribute('data-testid'));
   }
 
   it('das Formular ist schon benutzbar, bevor die Liste geladen ist', async () => {
     const fixture = await aufbauen();
+    await dialogOeffnen(fixture);
 
     expect(api.listeGerufen).toBe(1);
     expect(fixture.nativeElement.querySelector('[data-testid="neuer-titel"]')).toBeTruthy();
@@ -253,6 +285,10 @@ describe('Notizbuecher: Anlegen waehrend der erste Listenabruf laeuft', () => {
     api.anlegenBeantworten(NEU);
     await beruhigen(fixture);
 
+    // Der Dialog schliesst sich nach dem Anlegen. Zugesichert bleibt, was
+    // zugesichert war: Ein einmal getippter Titel darf beim naechsten Anlegen
+    // nicht wieder dastehen.
+    await dialogOeffnen(fixture);
     const feld = fixture.nativeElement.querySelector(
       '[data-testid="neuer-titel"]',
     ) as HTMLInputElement;

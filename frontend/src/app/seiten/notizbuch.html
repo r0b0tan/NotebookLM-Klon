@@ -1,192 +1,214 @@
 @if (laedt()) {
-  <p role="status">Wird geladen …</p>
+  <p class="laedt" role="status">Wird geladen …</p>
 } @else {
-  <header class="seitenkopf">
-    <h1 data-testid="notizbuch-titel">{{ notebook()?.title }}</h1>
-  </header>
-
-  @if (fehler()) {
-    <p class="fehler" role="alert" data-testid="seitenfehler">{{ fehler() }}</p>
+  @if (fehler(); as meldung) {
+    <app-banner art="error" [titel]="meldung" pruefname="seitenfehler" />
   }
 
-  <div class="raster">
-    <!-- Unterhaltung -->
-    <section class="unterhaltung" aria-labelledby="chat-titel">
-      <h2 id="chat-titel">Fragen</h2>
+  <main class="workspace" [attr.data-collapsed]="eingeklappt()" [attr.data-view]="datenAnsicht()">
+    <!--
+      Der Umschalter. `styles.css` blendet ihn über 767 Pixeln aus, deshalb
+      steht er ohne Bedingung da — genau wie in der Referenz, die ihn ebenfalls
+      immer baut und nur per Medienabfrage zeigt.
+    -->
+    <div class="segmented" role="tablist" aria-label="Bereich">
+      <button
+        type="button"
+        role="tab"
+        data-testid="ansicht-chat"
+        [attr.aria-selected]="ansicht() === 'chat'"
+        (click)="ansichtWaehlen('chat')"
+      >
+        Chat
+      </button>
+      <button
+        type="button"
+        role="tab"
+        data-testid="ansicht-quellen"
+        [attr.aria-selected]="ansicht() === 'sources'"
+        (click)="ansichtWaehlen('sources')"
+      >
+        Quellen {{ sources().length }}
+      </button>
+    </div>
 
-      <div class="verlauf" #verlaufsbereich data-testid="verlauf">
-        @for (wortmeldung of verlauf(); track wortmeldung.id) {
-          <article
-            class="wortmeldung"
-            [class.eigen]="wortmeldung.rolle === 'user'"
-            [attr.data-rolle]="wortmeldung.rolle"
-            [attr.data-testid]="'wortmeldung-' + wortmeldung.rolle"
-          >
-            <p>
-              @for (teil of wortmeldung.teile; track $index) {
-                @if (teil.beleg) {
-                  <button
-                    type="button"
-                    class="beleg"
-                    [class.aktiv]="aktiverBeleg() === wortmeldung.id + '-' + teil.beleg.marker"
-                    [attr.data-testid]="'beleg-' + teil.beleg.marker"
-                    [attr.title]="teil.beleg.filename + ', Seite ' + teil.beleg.page_number"
-                    (click)="belegOeffnen(teil.beleg, wortmeldung.id)"
-                  >
-                    {{ teil.text }}
-                  </button>
-                } @else {
-                  <span>{{ teil.text }}</span>
-                }
-              }
-            </p>
+    <!--
+      `inert`, solange die Blase offen ist.
 
-            @if (wortmeldung.belege.length) {
-              <ul class="belegliste">
-                @for (beleg of wortmeldung.belege; track beleg.marker) {
-                  <li>
-                    <button
-                      type="button"
-                      [attr.data-testid]="'belegquelle-' + beleg.marker"
-                      [attr.title]="beleg.filename + ', Seite ' + beleg.page_number"
-                      (click)="belegOeffnen(beleg, wortmeldung.id)"
-                    >
-                      <span class="ziffer">{{ beleg.marker }}</span>
-                      {{ beleg.filename }} · Seite {{ beleg.page_number }}
-                    </button>
-                  </li>
-                }
-              </ul>
-            }
-          </article>
-        } @empty {
-          <p class="leer" data-testid="kein-verlauf">Noch keine Frage gestellt.</p>
-        }
+      Der Schleier nimmt dem Chat die Maus, nicht aber die Tastatur: Ohne das
+      hier lief der Tabulator erst durch Belegziffern und Fragefeld hinter
+      dem Schleier, bevor er in die Blase kam -- gemessen, nicht vermutet.
+      Die Referenz macht es genauso falsch; `inert` ändert kein Pixel und
+      räumt es für Tastatur und Vorlesehilfe zugleich.
+    -->
+    <app-chat-karte
+      [attr.inert]="sheetOffen() ? '' : null"
+      [verlauf]="verlauf()"
+      [quellen]="sources()"
+      [fragt]="fragt()"
+      [aktiverBeleg]="aktiverBeleg()"
+      [(frage)]="frage"
+      [spektrum]="spektrum()"
+      [eingeklappt]="eingeklappt() === 'chat'"
+      [vollbild]="vollbild() === 'chat'"
+      (gefragt)="fragen($event)"
+      (belegGewaehlt)="belegOeffnen($event.beleg, $event.wortmeldungId)"
+      (einklappen)="einklappenUmschalten('chat')"
+      (vollbildUmschalten)="vollbildUmschalten('chat')"
+    />
 
-        @if (fragt()) {
-          <p class="tippt" role="status" data-testid="antwort-laeuft">
-            <span class="punkte"><i></i><i></i><i></i></span>
-            Antwort wird gesucht …
-          </p>
-        }
-      </div>
+    <app-quellen-karte
+      [quellen]="sources()"
+      [aktiveQuelle]="aktiveQuelle()"
+      [pdfUrl]="pdfUrl()"
+      [citation]="citation()"
+      [spektrum]="spektrum()"
+      [eingeklappt]="eingeklappt() === 'sources'"
+      [vollbild]="vollbild() === 'sources'"
+      (quelleGewaehlt)="quelleWaehlen($event)"
+      (dateien)="dateienAnnehmen($event)"
+      (hinzufuegen)="uploadOffen.set(true)"
+      (verwalten)="verwaltenOffen.set(true)"
+      (erneut)="erneutVerarbeiten($event)"
+      (einklappen)="einklappenUmschalten('sources')"
+      (vollbildUmschalten)="vollbildUmschalten('sources')"
+      [alsSheet]="sheetOffen()"
+      [voll]="sheetVoll()"
+      [fundstelleNummer]="fundstelleNummer()"
+      [fundstelleGesamt]="fundstelleGesamt()"
+      (sheetSchliessen)="sheetSchliessen()"
+      (sheetVollUmschalten)="sheetVoll.set(!sheetVoll())"
+      (fundstelleSchritt)="fundstelleSchritt($event)"
+    />
+  </main>
 
-      <div class="eingabe">
-        @if (bereiteQuellen() === 0) {
-          <p class="hinweis" data-testid="keine-bereite-quelle">
-            Erst ein PDF hochladen und die Verarbeitung abwarten.
-          </p>
-        }
-        <form class="frageform" (ngSubmit)="fragen()">
-          <textarea
-            name="frage"
-            rows="2"
-            aria-label="Frage an die Quellen"
-            placeholder="Frage zu den hochgeladenen PDFs"
-            data-testid="frage"
-            [(ngModel)]="frage"
-            [disabled]="fragt()"
-          ></textarea>
-          <button type="submit" data-testid="absenden" [disabled]="!kannFragen()">Fragen</button>
-        </form>
-      </div>
-    </section>
+  <!--
+    Der Schleier unter der Blase. Außerhalb des Arbeitsbereichs wie in der
+    Referenz; er liegt ohnehin fest (`position: fixed`), die Stelle im Baum
+    entscheidet also nichts über die Lage.
+  -->
+  <div
+    class="scrim"
+    data-testid="schleier"
+    [class.is-on]="sheetOffen()"
+    (click)="sheetSchliessen()"
+  ></div>
 
-    <!-- Dokument: Quellen und Fundstelle in einem Bereich -->
-    <section class="dokument" aria-labelledby="dokument-titel">
-      <div class="dokumentkopf">
-        <h2 id="dokument-titel">Dokument</h2>
+  @if (uploadOffen()) {
+    <app-upload-dialog
+      [notizbuch]="notebook()?.title ?? ''"
+      [zeilen]="uploads.zeilen()"
+      [quellen]="sources()"
+      (dateien)="dateienAnnehmen($event)"
+      (abbrechen)="uploads.abbrechen($event)"
+      (erneut)="uploads.erneut(id(), $event)"
+      (schliessen)="uploadSchliessen()"
+    />
+  }
 
-        <label class="hochladen">
-          <input
-            type="file"
-            accept="application/pdf"
-            data-testid="datei"
-            [disabled]="laedtHoch()"
-            (change)="hochladen($event)"
-          />
-          <span>{{ laedtHoch() ? 'Wird eingelesen …' : 'PDF hinzufügen' }}</span>
-        </label>
-      </div>
+  @if (verwaltenOffen()) {
+    <app-quellen-verwalten
+      [quellen]="sources()"
+      (umbenennen)="umbenennenOeffnen($event)"
+      (entfernen)="entfernenZiel.set($event)"
+      (herunterladen)="herunterladen($event)"
+      (erneut)="erneutVerarbeiten($event)"
+      (hinzufuegen)="uploadOffen.set(true)"
+      (schliessen)="verwaltenOffen.set(false)"
+    />
+  }
 
-      @if (sources().length === 0) {
-        <p class="leer" data-testid="keine-quellen">Noch kein PDF hochgeladen.</p>
-      } @else {
-        <ul class="quellen" data-testid="quellenliste">
-          @for (quelle of sources(); track quelle.id) {
-            <li [attr.data-status]="quelle.status" [attr.data-testid]="'quelle-' + quelle.id">
-              <button
-                type="button"
-                class="quelle"
-                [class.aktiv]="aktiveQuelle() === quelle.id"
-                [attr.aria-pressed]="aktiveQuelle() === quelle.id"
-                [disabled]="quelle.status !== 'ready'"
-                [attr.data-testid]="'waehlen-' + quelle.id"
-                (click)="quelleWaehlen(quelle.id)"
-              >
-                <span class="name">{{ quelle.filename }}</span>
-                <span class="status" [class.fehler]="quelle.status === 'failed'">
-                  {{ statusText(quelle) }}
-                </span>
-              </button>
-              @if (phaseText(quelle); as phase) {
-                <div class="fortschritt" [attr.data-testid]="'fortschritt-' + quelle.id">
-                  <span class="phase" [attr.data-testid]="'phase-' + quelle.id">{{ phase }}</span>
-                  @if (fortschritt(quelle); as f) {
-                    <!--
-                      Echtes <progress>: Es bringt role="progressbar" samt Wert
-                      und Maximum von sich aus mit. Ein gefaerbtes div muesste
-                      all das nachbilden.
-
-                      Bewusst keine Live-Region: Der Wert aendert sich im
-                      Sekundentakt, eine Vorlesehilfe wuerde ihn im
-                      Sekundentakt ansagen. Der Wert ist abrufbar, er draengt
-                      sich nur nicht auf.
-                    -->
-                    <progress
-                      [value]="f.fertig"
-                      [max]="f.gesamt"
-                      [attr.aria-label]="phase + ': ' + f.prozent + ' Prozent'"
-                      [attr.data-testid]="'balken-' + quelle.id"
-                    ></progress>
-                    <span class="zahlen" [attr.data-testid]="'fortschritt-zahlen-' + quelle.id">
-                      {{ f.fertig }} von {{ f.gesamt }} {{ f.einheit }} · {{ f.prozent }} %
-                    </span>
-                  }
-                </div>
-              }
-              @if (wiederholbar(quelle)) {
-                <button
-                  type="button"
-                  class="erneut"
-                  [attr.data-testid]="'erneut-' + quelle.id"
-                  (click)="erneutVerarbeiten(quelle.id)"
+  @if (umbenennenZiel(); as ziel) {
+    <app-dialog
+      titelId="quelle-umbenennen-titel"
+      pruefname="dialog-quelle-umbenennen"
+      (schliessen)="umbenennenZiel.set(null)"
+    >
+      <form (submit)="$event.preventDefault(); umbenennenSpeichern()">
+        <div class="dialog__body">
+          <h3 class="dialog__title" id="quelle-umbenennen-titel">Quelle umbenennen</h3>
+          <label class="field">
+            <span class="field__label">Name</span>
+            <input
+              class="input"
+              name="name"
+              data-testid="quelle-name"
+              [class.is-invalid]="nameLeer()"
+              [attr.aria-invalid]="nameLeer()"
+              [attr.aria-describedby]="nameLeer() ? 'quelle-name-fehler' : null"
+              [value]="neuerName()"
+              (input)="neuerName.set($any($event.target).value); nameLeer.set(false)"
+            />
+            @if (nameLeer()) {
+              <span class="field__error" id="quelle-name-fehler" data-testid="quelle-name-fehler">
+                <svg
+                  class="icon"
+                  viewBox="0 0 16 16"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  style="width: 14px; height: 14px"
                 >
-                  Erneut verarbeiten
-                </button>
-              } @else if (quelle.status === 'failed' && ausweg(quelle)) {
-                <span class="ausweg" [attr.data-testid]="'ausweg-' + quelle.id">
-                  {{ ausweg(quelle) }}
-                </span>
-              }
-            </li>
-          }
-        </ul>
-      }
-
-      <div class="betrachter">
-        @if (pdfUrl(); as url) {
-          <app-pdf-viewer [src]="url" [citation]="citation()" />
-        } @else {
-          <p class="leer" data-testid="kein-dokument">
-            @if (bereiteQuellen() === 0) {
-              Sobald ein PDF eingelesen ist, steht es hier zum Lesen bereit.
-            } @else {
-              Eine Quelle oben auswählen oder in der Antwort auf eine Belegziffer klicken.
+                  <circle cx="8" cy="8" r="6.5" />
+                  <path d="M8 4.5v4M8 11v.5" />
+                </svg>
+                Bitte gib einen Namen ein.
+              </span>
             }
-          </p>
-        }
+          </label>
+        </div>
+        <div class="dialog__foot">
+          <button class="btn btn--ghost" type="button" (click)="umbenennenZiel.set(null)">
+            Abbrechen
+          </button>
+          <button class="btn btn--primary" type="submit" data-testid="quelle-speichern">
+            Speichern
+          </button>
+        </div>
+      </form>
+    </app-dialog>
+  }
+
+  @if (entfernenZiel(); as ziel) {
+    <app-dialog
+      titelId="quelle-entfernen-titel"
+      textId="quelle-entfernen-text"
+      [warnung]="true"
+      pruefname="dialog-quelle-entfernen"
+      (schliessen)="entfernenZiel.set(null)"
+    >
+      <div class="dialog__body">
+        <div class="dialog__icon dialog__icon--danger">
+          <svg
+            width="20"
+            height="20"
+            viewBox="0 0 16 16"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.8"
+            aria-hidden="true"
+          >
+            <path d="M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.6 8.5h5.8l.6-8.5" />
+          </svg>
+        </div>
+        <h3 class="dialog__title" id="quelle-entfernen-titel">„{{ ziel.filename }}“ entfernen?</h3>
+        <p class="dialog__text" id="quelle-entfernen-text">
+          Antworten nutzen dieses PDF danach nicht mehr. Der bisherige Chat bleibt.
+        </p>
       </div>
-    </section>
-  </div>
+      <div class="dialog__foot">
+        <button class="btn btn--ghost" type="button" (click)="entfernenZiel.set(null)">
+          Abbrechen
+        </button>
+        <button
+          class="btn btn--danger"
+          type="button"
+          data-testid="quelle-entfernen-bestaetigen"
+          (click)="entfernenBestaetigen()"
+        >
+          Entfernen
+        </button>
+      </div>
+    </app-dialog>
+  }
 }

@@ -15,6 +15,7 @@ import { KONTEN } from './konten';
 const FIXTURE = '../backend/tests/fixtures/rag.pdf';
 const OHNE_TEXT = '../backend/tests/fixtures/no_text.pdf';
 const GROSS = '../backend/tests/fixtures/gross.pdf';
+const MEHRSEITIG = '../backend/tests/fixtures/multipage.pdf';
 const GROSS_FRAGE = 'Wie lautet die Notfallkennung?';
 const GROSS_SEITE = 180;
 const ZWEITE_FRAGE = 'Was regelt Anhang 42?';
@@ -38,7 +39,7 @@ async function anmelden(page: Page, konto = KONTEN.eins): Promise<void> {
   await page.getByTestId('email').fill(konto.email);
   await page.getByTestId('passwort').fill(konto.passwort);
   await page.getByTestId('anmelden').click();
-  await expect(page.getByTestId('neuer-titel')).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByTestId('neu-oeffnen')).toBeVisible({ timeout: 20_000 });
 }
 
 /** Haengt die Fehlermeldung der Seite an einen Fehlschlag an.
@@ -66,17 +67,41 @@ async function mitSeitenfehler<T>(page: Page, was: () => Promise<T>): Promise<T>
 /** Legt ein Notizbuch mit eindeutigem Titel an und oeffnet es. */
 async function notizbuchAnlegen(page: Page, zweck: string): Promise<string> {
   const titel = `${zweck} ${Date.now()}`;
+  await page.getByTestId('neu-oeffnen').click();
   await page.getByTestId('neuer-titel').fill(titel);
   await page.getByTestId('anlegen').click();
   await page.getByRole('link', { name: titel }).click();
   await mitSeitenfehler(page, () =>
-    expect(page.getByTestId('notizbuch-titel')).toHaveText(titel, { timeout: 20_000 }),
+    expect(page.getByTestId('krume')).toHaveText(titel, { timeout: 20_000 }),
   );
   return titel;
 }
 
 async function hochladen(page: Page, datei: string): Promise<void> {
-  await page.getByTestId('datei').setInputFiles(datei);
+  // Seit Paket 4 steht auf schmalen Geraeten ein Bereich zur Zeit da, und beim
+  // Oeffnen ist das der Chat. Beide Wege zum Upload-Dialog liegen aber in der
+  // Quellenkarte -- also erst umschalten. Kein Nachgeben der Pruefung: Auf dem
+  // Telefon macht der Nutzer genau diesen Schritt auch.
+  const umschalter = page.getByTestId('ansicht-quellen');
+  const umgeschaltet = await umschalter.isVisible();
+  if (umgeschaltet) {
+    await umschalter.click();
+    await expect(page.locator('.workspace')).toHaveAttribute('data-view', 'sources');
+  }
+
+  // Zwei Wege, und sie unterscheiden sich: Im leeren Notizbuch waehlt die
+  // Ablageflaeche die Datei unmittelbar aus -- dort gibt es keinen Dialog, der
+  // erst aufgehen muesste. Sonst fuehrt "+ PDF" im Kartenkopf zum Dialog und
+  // dessen Eingabe nimmt die Datei. Hier steht deshalb der Weg, den auch ein
+  // Mensch nimmt, nicht ein fuer beide passend gemachter Mittelweg.
+  const leer = page.getByTestId('dateien-leer');
+  if (await leer.count()) {
+    await leer.setInputFiles(datei);
+  } else {
+    await page.getByTestId('pdf-hinzufuegen').click();
+    await page.getByTestId('dateien').setInputFiles(datei);
+  }
+
   // Auf den Endzustand warten, nicht auf eine feste Zeit: Das Einlesen laeuft
   // im Backend als Hintergrundaufgabe.
   await expect(page.locator('[data-testid^="quelle-"]').first()).not.toHaveAttribute(
@@ -84,15 +109,33 @@ async function hochladen(page: Page, datei: string): Promise<void> {
     /pending|processing/,
     { timeout: 90_000 },
   );
+
+  // Der Dialog darf offen bleiben, waehrend verarbeitet wird -- fuer die
+  // folgenden Pruefungen muss er aber weg: Sein Schleier liegt ueber der
+  // Ansicht, und ein Klick darunter ginge ins Leere.
+  await page.getByTestId('upload-fertig').click();
+  await expect(page.getByTestId('dialog-upload')).toHaveCount(0);
+
+  // Zurueck in den Chat, wenn der Helfer selbst umgeschaltet hat: Was danach
+  // kommt -- fragen, Belege anklicken -- spielt dort. Ein Helfer, der die
+  // Ansicht verstellt zurueckgibt, verschoebe jeden folgenden Test.
+  if (umgeschaltet) {
+    await page.getByTestId('ansicht-chat').click();
+    await expect(page.locator('.workspace')).toHaveAttribute('data-view', 'chat');
+  }
 }
 
 async function aufraeumen(page: Page, titel: string): Promise<void> {
-  page.once('dialog', (dialog) => void dialog.accept());
+  // Kein `page.once('dialog', ...)` mehr: Geloescht wird seit der Uebernahme
+  // der Design-Referenz ueber einen eigenen Dialog, nicht ueber das
+  // `confirm()` des Browsers.
   await page.goto('/notizbuecher');
-  const zeile = page.locator('li').filter({ hasText: titel });
-  if (await zeile.count()) {
-    await zeile.getByTestId('loeschen').click();
-    await expect(zeile).toHaveCount(0);
+  const karte = page.locator('a.nb-card').filter({ hasText: titel });
+  if (await karte.count()) {
+    await karte.getByRole('button', { name: /^Optionen für/ }).click();
+    await karte.getByRole('menuitem', { name: 'Notizbuch löschen' }).click();
+    await page.getByTestId('loeschen-bestaetigen').click();
+    await expect(karte).toHaveCount(0);
   }
 }
 
@@ -146,7 +189,7 @@ test.describe('Ein Notizbuch benutzen', () => {
       await expect(antwort).toContainText('Kuendigungsfrist');
       // Die Belegziffer muss anklickbar sein, nicht nur dastehen.
       await expect(antwort.getByTestId('beleg-1')).toBeVisible();
-      await expect(antwort).toContainText('Seite 2');
+      await expect(antwort).toContainText('S. 2');
 
       // --- Aufs Zitat klicken ---
       await antwort.getByTestId('beleg-1').click();
@@ -164,14 +207,14 @@ test.describe('Ein Notizbuch benutzen', () => {
       await expect(page.locator('[data-rolle="assistant"]')).toHaveCount(2, {
         timeout: 30_000,
       });
-      await expect(page.locator('.wortmeldung')).toHaveCount(4);
+      await expect(page.locator('[data-rolle]')).toHaveCount(4);
 
       // --- Neu laden ---
       await page.reload();
-      await expect(page.getByTestId('notizbuch-titel')).toHaveText(titel, {
+      await expect(page.getByTestId('krume')).toHaveText(titel, {
         timeout: 20_000,
       });
-      await expect(page.locator('.wortmeldung')).toHaveCount(4);
+      await expect(page.locator('[data-rolle]')).toHaveCount(4);
 
       /*
        * Gefragt wird, ob die erste Frage den Neuladen ueberlebt hat -- nicht,
@@ -230,22 +273,33 @@ test.describe('Ein Notizbuch benutzen', () => {
       // Und die Oberflaeche laesst dann auch keine Frage zu.
       await expect(page.getByTestId('absenden')).toBeDisabled();
 
-      // Der Streifen sagt es zusaetzlich, unten mittig und bleibend.
+      // Ein Toast sagt es zusaetzlich -- der Status an der Quelle allein
+      // genuegt nicht: Dort wechselt nach langer Wartezeit nur ein Wort, und
+      // genau das wurde uebersehen.
       //
-      // Der Status an der Quelle allein genuegt nicht: Dort wechselt nach
-      // langer Wartezeit nur ein Wort, und genau das wurde uebersehen.
-      const streifen = page.locator('[data-testid="hinweise"] .streifen');
-      await expect(streifen).toHaveCount(1);
-      await expect(streifen).toContainText('Kein auslesbarer Text');
-      await expect(streifen).toContainText('Bitte ein PDF mit auslesbarem Text hochladen.');
+      // Frueher stand hier ein Streifen, der bis zum Wegklicken blieb. Seit
+      // der Umstellung auf Toasts ist eine nicht lesbare Quelle eine
+      // **Warnung** und damit ein Ereignis: Sie meldet, dass es passiert ist,
+      // und geht nach ihrer Zeit. Was weiterhin gilt, traegt die Karte -- das
+      // wird unten gegengeprueft, und zwar **nachdem** der Toast weg ist.
+      const toast = page.locator('[data-testid="toasts"] .toast');
+      await expect(toast).toHaveCount(1);
+      await expect(toast).toHaveClass(/toast--warning/);
+      await expect(toast).toContainText('Kein auslesbarer Text');
+      await expect(toast).toContainText('Bitte ein PDF mit auslesbarem Text hochladen.');
 
-      // Er verschwindet nicht von allein.
-      await page.waitForTimeout(6000);
-      await expect(streifen).toHaveCount(1);
+      // Er geht von allein, und das ist hier die eigentliche Aussage: Die
+      // Restzeit laeuft ueber eine CSS-Animation ab, die es nur im Browser
+      // gibt. Fehlte das Blatt, bliebe der Toast ewig stehen und legte sich
+      // ueber die Bedienelemente darunter -- genau so war es, bis Abschnitt 7
+      // der Referenz nachgezogen wurde. Das Wegklicken braucht kein CSS und
+      // ist in `toasts.spec.ts` zugesichert.
+      await expect(toast).toHaveCount(0, { timeout: 15_000 });
 
-      // Erst das Wegklicken raeumt ihn weg.
-      await streifen.getByRole('button').click();
-      await expect(page.locator('[data-testid="hinweise"]')).toHaveCount(0);
+      // Erst jetzt die Karte: Sie sagt es immer noch. Das ist strenger als
+      // vorher -- der alte Test hat nie geprueft, dass die Angabe den
+      // Streifen ueberlebt.
+      await expect(quelle).toContainText('Kein auslesbarer Text');
 
       // Und "Erneut verarbeiten" wird gar nicht erst angeboten: Das Dokument
       // haette beim zweiten Versuch immer noch keinen Text.
@@ -265,7 +319,12 @@ test.describe('Ein Notizbuch benutzen', () => {
     try {
       await abmelden(page);
       await anmelden(page, KONTEN.zwei);
-      await expect(page.getByTestId('notizbuecher').getByText(titel)).toHaveCount(0);
+      // Seitenweit und nicht nur im Raster: Hat das zweite Konto gar kein
+      // Notizbuch, rendert die Uebersicht statt des Rasters einen
+      // Leerzustand. Eine Suche *innerhalb* des Rasters faende dann nichts,
+      // weil es das Raster nicht gibt -- und waere gruen, ohne etwas geprueft
+      // zu haben.
+      await expect(page.getByText(titel)).toHaveCount(0);
 
       // Auch der direkte Aufruf der Adresse hilft nicht.
       await page.goto(adresse);
@@ -313,7 +372,7 @@ test.describe('Ein Notizbuch benutzen', () => {
       });
 
       const antwort = page.locator('[data-rolle="assistant"]').first();
-      await expect(antwort).toContainText(`Seite ${GROSS_SEITE}`);
+      await expect(antwort).toContainText(`S. ${GROSS_SEITE}`);
 
       await antwort.getByTestId('beleg-1').click();
       const viewer = page.getByTestId('pdf-viewer');
@@ -401,7 +460,7 @@ test.describe('Ein Notizbuch benutzen', () => {
        */
       const zweite = page.locator('[data-rolle="assistant"]').filter({ hasText: 'Anhang 42' });
       await expect(zweite).toHaveCount(1);
-      await expect(zweite).toContainText(`Seite ${ZWEITE_SEITE}`);
+      await expect(zweite).toContainText(`S. ${ZWEITE_SEITE}`);
       await zweite.getByTestId('beleg-1').click();
 
       await expect(viewer).toHaveAttribute('data-rendered-page', String(ZWEITE_SEITE), {
@@ -413,6 +472,191 @@ test.describe('Ein Notizbuch benutzen', () => {
         'data-page',
         String(ZWEITE_SEITE),
       );
+    } finally {
+      await aufraeumen(page, titel);
+    }
+  });
+
+  test('Aussehen und Verhalten schalten bei derselben Breite um', async ({ page }) => {
+    // Die Grenze steht an zwei Orten: in der Medienabfrage von `styles.css`
+    // und in `core/fenster.ts`. Gehen sie auseinander, gibt es einen Streifen,
+    // in dem die Seite mobil aussieht und sich breit verhaelt -- der
+    // Umschalter steht da, aber ein Beleg oeffnet keine Blase, oder umgekehrt.
+    //
+    // Geprueft wird deshalb nicht die Zahl, sondern die Wirkung, und zwar
+    // beiderseits der Grenze. Ein Vergleich der Zahlen waere auch dann gruen,
+    // wenn die Medienabfrage gar nicht mehr griffe.
+    await anmelden(page);
+    const titel = await notizbuchAnlegen(page, 'Grenze');
+    try {
+      await hochladen(page, FIXTURE);
+      await page.getByTestId('frage').fill(FRAGE);
+      await page.getByTestId('absenden').click();
+      await expect(page.locator('[data-rolle="assistant"]')).toHaveCount(1, { timeout: 30_000 });
+
+      const umschalter = page.locator('.segmented');
+      const karte = page.locator('#sources');
+      const beleg = page.locator('[data-rolle="assistant"]').first().getByTestId('beleg-1');
+
+      for (const [breite, mobil] of [
+        [767, true],
+        [768, false],
+      ] as const) {
+        await page.setViewportSize({ width: breite, height: 800 });
+        await page.waitForTimeout(200);
+
+        // Erst warten, bis der Klick angekommen ist -- die Belegziffer traegt
+        // dann `is-active` --, und danach beides in **einem** Zug erheben.
+        // Ohne das Warten misst der Test, wie schnell Angular ist; ohne den
+        // einen Zug misst er zwei Zeitpunkte. Dieselbe Lehre wie F-39.
+        await beleg.click();
+        await expect(beleg).toHaveClass(/is-active/);
+        const stand = await page.evaluate(() => {
+          const leiste = document.querySelector('.segmented');
+          const quellen = document.querySelector('#sources');
+          if (!leiste || !quellen) {
+            return null;
+          }
+          return {
+            umschalterSichtbar: getComputedStyle(leiste).display !== 'none',
+            blase: quellen.classList.contains('sheet') && quellen.classList.contains('is-open'),
+          };
+        });
+
+        expect(stand, `Bei ${breite} Pixeln fehlt Umschalter oder Quellenkarte`).not.toBeNull();
+        expect(stand, `Bei ${breite} Pixeln`).toEqual({
+          umschalterSichtbar: mobil,
+          blase: mobil,
+        });
+
+        if (mobil) {
+          await page.getByTestId('sheet-schliessen').click();
+        }
+      }
+
+      // Der Umschalter ist nicht nur sichtbar, er schaltet auch.
+      await page.setViewportSize({ width: 393, height: 764 });
+      await umschalter.getByTestId('ansicht-quellen').click();
+      await expect(page.locator('.workspace')).toHaveAttribute('data-view', 'sources');
+      await expect(karte).toBeVisible();
+    } finally {
+      await aufraeumen(page, titel);
+    }
+  });
+
+  test('bei offener Blase bleibt der Tabulator in der Blase', async ({ page }) => {
+    // Der Schleier haelt die Maus ab, nicht die Tastatur. Gemessen hat eine
+    // Probe genau das: Tab lief erst durch Belegziffer und Fragefeld hinter
+    // dem Schleier. Seitdem ist der Chat `inert`, solange die Blase offen
+    // ist. Das laesst sich nur im Browser pruefen -- jsdom setzt `inert`
+    // nicht um, dort stuende nur das Attribut.
+    await page.setViewportSize({ width: 390, height: 844 });
+    await anmelden(page);
+    const titel = await notizbuchAnlegen(page, 'Tastatur');
+    try {
+      await hochladen(page, FIXTURE);
+      await page.getByTestId('frage').fill(FRAGE);
+      await page.getByTestId('absenden').click();
+      await expect(page.locator('[data-rolle="assistant"]')).toHaveCount(1, { timeout: 30_000 });
+
+      const beleg = page.locator('[data-rolle="assistant"]').first().getByTestId('beleg-1');
+      await beleg.scrollIntoViewIfNeeded();
+      await beleg.click();
+      await expect(page.locator('#sources')).toHaveClass(/is-open/, { timeout: 30_000 });
+
+      // Zehn Mal Tab und jedes Mal fragen, wo der Fokus steht -- in einem
+      // Zug erhoben, damit Lage und Ziel zusammen gelten (F-39).
+      const stationen: string[] = [];
+      for (let i = 0; i < 10; i++) {
+        await page.keyboard.press('Tab');
+        stationen.push(
+          await page.evaluate(() => {
+            const a = document.activeElement as HTMLElement | null;
+            if (!a || a === document.body) {
+              return 'ausserhalb';
+            }
+            if (a.closest('#sources')) {
+              return 'blase';
+            }
+            if (a.closest('app-chat-karte')) {
+              return 'CHAT';
+            }
+            return 'rahmen';
+          }),
+        );
+      }
+
+      expect(
+        stationen.filter((s) => s === 'CHAT'),
+        `Der Fokus lief hinter den Schleier: ${stationen.join(' -> ')}`,
+      ).toHaveLength(0);
+      // Nach unten abgegrenzt: Die Blase selbst muss erreichbar bleiben,
+      // sonst waere die Pruefung auch mit einer unbedienbaren Seite gruen.
+      expect(
+        stationen.filter((s) => s === 'blase').length,
+        `Die Blase war gar nicht erreichbar: ${stationen.join(' -> ')}`,
+      ).toBeGreaterThan(1);
+    } finally {
+      await aufraeumen(page, titel);
+    }
+  });
+
+  test('die Quellenleiste gibt „+ PDF“ wieder frei, wenn man sie schiebt', async ({ page }) => {
+    // Auf schmalen Geraeten steht "Quellen verwalten" in der Quellenleiste,
+    // festgeklebt am rechten Rand (Paket 4). Bei mehreren Quellen scrollt die
+    // Leiste waagerecht, und am Anfang liegt der Knopf ueber "+ PDF". Das ist
+    // gewollt -- aber "+ PDF" muss nach dem Schieben vollstaendig frei und
+    // anklickbar sein. Faellt `flex: none` weg oder wird der Farbverlauf
+    // breiter, waere der Upload auf dem Telefon unerreichbar, und bisher
+    // haette das kein Test bemerkt.
+    await page.setViewportSize({ width: 390, height: 844 });
+    await anmelden(page);
+    const titel = await notizbuchAnlegen(page, 'Leiste');
+    try {
+      await hochladen(page, FIXTURE);
+      await hochladen(page, MEHRSEITIG);
+      await page.getByTestId('ansicht-quellen').click();
+      await expect(page.locator('.workspace')).toHaveAttribute('data-view', 'sources');
+
+      const leiste = page.getByTestId('quellenliste');
+      const plus = page.getByTestId('pdf-hinzufuegen');
+      const punkte = page.getByTestId('quellen-verwalten');
+
+      // Der ⋯-Knopf liegt im Bild, egal wie weit die Leiste geschoben ist.
+      // Dafuer klebt er.
+      for (const wohin of ['anfang', 'ende'] as const) {
+        await leiste.evaluate((e, w) => {
+          e.scrollLeft = w === 'ende' ? e.scrollWidth : 0;
+        }, wohin);
+        const kasten = await punkte.boundingBox();
+        expect(kasten, `⋯ fehlt am ${wohin}`).not.toBeNull();
+        expect(kasten!.x, `⋯ links aus dem Bild am ${wohin}`).toBeGreaterThanOrEqual(-1);
+        expect(kasten!.x + kasten!.width, `⋯ rechts aus dem Bild am ${wohin}`).toBeLessThanOrEqual(
+          391,
+        );
+      }
+
+      // Und ganz nach rechts geschoben gibt er "+ PDF" frei. Beides in einem
+      // Zug erhoben: Ob der Knopf frei liegt, haengt an beiden Kaesten
+      // zugleich (F-39).
+      const lage = await page.evaluate(() => {
+        const l = document.querySelector('[data-testid="quellenliste"]')!;
+        l.scrollLeft = l.scrollWidth;
+        const r = (sel: string) => document.querySelector(sel)?.getBoundingClientRect() ?? null;
+        const rp = r('[data-testid="pdf-hinzufuegen"]');
+        const rk = r('[data-testid="quellen-verwalten"]');
+        if (!rp || !rk) {
+          return null;
+        }
+        return { ueberlappung: Math.round(rp.right - rk.left), plusBreite: Math.round(rp.width) };
+      });
+      expect(lage, 'einer der beiden Knoepfe fehlt').not.toBeNull();
+      expect(lage!.plusBreite, '„+ PDF“ hat keine Breite').toBeGreaterThan(0);
+      expect(lage!.ueberlappung, '„+ PDF“ bleibt vom ⋯ verdeckt').toBeLessThanOrEqual(0);
+
+      // Nach oben abgegrenzt: nicht nur sichtbar, sondern auch benutzbar.
+      await plus.click();
+      await expect(page.getByTestId('dateien')).toHaveCount(1);
     } finally {
       await aufraeumen(page, titel);
     }
@@ -442,17 +686,30 @@ test.describe('Ein Notizbuch benutzen', () => {
       // Telefon nur mit horizontalem Scrollen bedienbar.
       //
       // Geprueft werden beide Scrollbereiche. Das Dokument allein genuegt
-      // nicht mehr: Seit die Anwendung die Fensterhoehe fuellt, scrollt der
-      // Inhalt in <main>, und eine zu breite Spalte zeigte sich dort als
+      // nicht: Die Seite fuellt die Fensterhoehe, der Inhalt scrollt in einem
+      // inneren Behaelter, und eine zu breite Spalte zeigte sich dort als
       // waagerechter Balken, waehrend documentElement unauffaellig blieb.
+      //
+      // Hier stand `document.querySelector('main')` mit einem stillen
+      // Ersatzwert `: 0`. Das Notizbuch bringt aber gar kein `<main>` mit --
+      // sein Scrollbereich ist der Wirtskasten der Komponente. Die Pruefung
+      // fiel damit unbemerkt auf die Haelfte zurueck und haette eine zu breite
+      // Spalte im inneren Behaelter nicht mehr gesehen. Statt eines
+      // Ersatzwertes gibt es deshalb `null`, und `null` ist ein Fehlschlag --
+      // dieselbe Lehre wie in F-20 und F-29: Eine Pruefung, die nichts findet,
+      // darf nicht aussehen wie eine bestandene.
       const ueberbreite = await page.evaluate(() => {
         const dok = document.documentElement;
-        const haupt = document.querySelector('main');
-        return Math.max(
-          dok.scrollWidth - dok.clientWidth,
-          haupt ? haupt.scrollWidth - haupt.clientWidth : 0,
-        );
+        const haupt = document.querySelector('main, app-notizbuch');
+        if (!haupt) {
+          return null;
+        }
+        return Math.max(dok.scrollWidth - dok.clientWidth, haupt.scrollWidth - haupt.clientWidth);
       });
+      expect(
+        ueberbreite,
+        'Der Scrollbereich der Seite wurde nicht gefunden - die Pruefung haette nichts geprueft',
+      ).not.toBeNull();
       expect(ueberbreite, 'Die Seite ist breiter als das Gerät').toBeLessThanOrEqual(1);
     } finally {
       await aufraeumen(page, titel);

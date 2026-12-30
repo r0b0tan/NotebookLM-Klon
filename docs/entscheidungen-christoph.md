@@ -23,7 +23,7 @@ Detailanalyse zu allem hier: [discovery.md](discovery.md)
 |---|---|---|
 | E-01 | Supabase als Plattform statt Eigenbau | **entschieden** |
 | E-02 | Separater Python-Service statt reiner Supabase-Lösung | **entschieden** |
-| E-03 | LangChain nur teilweise einsetzen | **entschieden** |
+| E-03 | LangChain nur teilweise einsetzen | **entschieden** · *revidiert* |
 | E-04 | Zitate über serverseitige Indizes statt LLM-Angaben | **entschieden** |
 | E-05 | Koordinaten normalisiert speichern | **entschieden** |
 | E-06 | Seitentext aus der Wortliste erzeugen | **entschieden** |
@@ -42,14 +42,15 @@ Detailanalyse zu allem hier: [discovery.md](discovery.md)
 | E-19 | Chunk-Groesse 600 statt 1200 Zeichen (gemessen) | **entschieden** |
 | E-20 | Modell-Doubles liegen im Anwendungspaket, nicht unter tests/ | **entschieden** |
 | E-21 | Folgefragen: zwei Suchen, zusammengefuehrt ueber RRF | **entschieden** |
-| E-27 | Zwei Bereiche statt drei; Dokument zeigt sich ungefragt | **offen** |
-| E-28 | Deployment-Artefakte: ein Image, ein Worker, Anbieter abfragbar | **offen** |
-| E-29 | Testmechanik laeuft im Unit-Lauf mit, getrennt durch die Dateiendung | **offen** |
-| E-30 | Die Seitengrenze steigt von 200 auf 400 | **offen** |
-| E-31 | Einlesen beschleunigen: eine Idee gebaut, eine verworfen, zwei vertagt | **offen** |
-| E-32 | Dieselbe Datei nicht zweimal im selben Notizbuch | **offen** |
-| E-33 | Lokal darf uebersprungen werden, im CI-Schritt nicht | **offen** |
+| E-27 | Zwei Bereiche statt drei; Dokument zeigt sich ungefragt | **entschieden** |
+| E-28 | Deployment-Artefakte: ein Image, ein Worker, Anbieter abfragbar | **entschieden** |
+| E-29 | Testmechanik laeuft im Unit-Lauf mit, getrennt durch die Dateiendung | **entschieden** |
+| E-30 | Die Seitengrenze steigt von 200 auf 400 | **entschieden** |
+| E-31 | Einlesen beschleunigen: eine Idee gebaut, eine verworfen, zwei vertagt | **entschieden** |
+| E-32 | Dieselbe Datei nicht zweimal im selben Notizbuch | **entschieden** |
+| E-33 | Lokal darf uebersprungen werden, im CI-Schritt nicht | **entschieden** |
 | E-34 | Chatmodell gpt-6-luna mit Denkaufwand `low` | **entschieden** |
+| E-37 | Dokumente werden nacheinander eingelesen | **offen** |
 
 ---
 
@@ -111,6 +112,39 @@ Die Suche läuft direkt über pgvector.
 **Verworfene Alternativen:** LangChain komplett (Vektorstore-Konflikt mit RLS) und LangChain gar nicht (hieße Textsplitter und Provider-Abstraktion selbst bauen, ohne Gewinn).
 
 **Warum das wichtig ist:** Die Aufgabenstellung fragt ausdrücklich, *wo* ich auf Bibliotheken setze und *wo* ich selbst baue. Eine gemischte Antwort mit Begründung pro Baustein ist die bessere Antwort als „nutze ich" oder „nutze ich nicht".
+
+**Revidiert, nachgetragen am 2026-12-30: Textsplitter und Test-Doubles sind
+selbst gebaut.** Der Wortlaut oben gibt den Plan vom 2026-12-22 wieder.
+Umgesetzt wurde er an diesen beiden Stellen nie.
+
+**Textsplitter:** `langchain-text-splitters` war zu keinem Zeitpunkt eine
+Abhaengigkeit, zerlegt wird seit dem ersten Stand in
+`backend/app/pdf/chunking.py`.
+
+*Der Grund ist derselbe, der oben fuer den Splitter sprach: die Offsets. Die
+Markierung im PDF sitzt nur richtig, wenn ausnahmslos
+`content == page.text[char_start:char_end]` gilt. Der eigene Code rechnet
+deshalb durchgehend mit Index-Paaren und schneidet den Text erst am Ende heraus.
+Die Offsets sind damit der Ausgangspunkt und keine Zusatzangabe. Geprueft wird
+die Gleichung in `backend/tests/test_chunking.py`.*
+
+**Test-Doubles:** `HashingEmbeddings` und `LexicalChatModel` in
+`backend/app/rag/fakes.py` sind eigene Klassen. Aus LangChain kommen nur die
+Schnittstellen, die sie erfuellen (`Embeddings`, `BaseChatModel`).
+
+*Der Grund: Mit Zufallsvektoren waere jeder Treffer der Suche gleich
+wahrscheinlich, und ein Chatmodell mit festen Antworten wuerde die Zitatpruefung
+nie auf die Probe stellen. Die eigenen Doubles rechnen mit den Woertern der
+Texte. Der Preis: Sie koennen selbst Fehler haben (F-09), und fuer Aussagen
+ueber die Suchqualitaet taugen sie nicht (F-32).*
+
+**Was dabei unveraendert gilt:** Chat- und Embedding-Modell laufen ueber die
+LangChain-Schnittstellen, die Suche laeuft direkt ueber pgvector, Chains gibt es
+keine. Die Antwort bleibt also gemischt, nur stehen Splitter und Doubles jetzt
+auf der Seite „selbst gebaut".
+
+**Was ich nicht behaupten darf:** dass der LangChain-Splitter hier gescheitert
+waere. Ein Vergleich der beiden ist nirgends festgehalten.
 
 **Im Video in einem Satz:** _(von mir)_
 
@@ -1034,7 +1068,8 @@ genau an dieser einen Stelle bleibt.
 
 ## E-27 — Zwei Bereiche statt drei, und das Dokument zeigt sich ungefragt
 
-**Status:** offen · *Vorschlag umgesetzt am 2026-12-27, Bestaetigung steht aus*
+**Status:** entschieden · *Vorschlag umgesetzt am 2026-12-27, von Christoph
+am 2026-12-30 bestaetigt*
 
 **Lage:** Die Notizbuchseite hatte drei Spalten — Quellen, Unterhaltung,
 Fundstelle. Die Quellenliste ist aber nur eine Handvoll Zeilen Metadaten und
@@ -1074,7 +1109,8 @@ Zustand, den es heute nicht gibt.
 
 ## E-28 — Deployment-Artefakte: ein Image, ein Worker, und der Anbieter wird abgefragt
 
-**Status:** offen · *Vorschlag umgesetzt am 2026-12-27, Bestaetigung steht aus*
+**Status:** entschieden · *Vorschlag umgesetzt am 2026-12-27, von Christoph
+am 2026-12-30 bestaetigt*
 
 **Lage:** E-09 hatte den Weg festgelegt -- ein Container, FastAPI liefert das
 Angular-Bundle, Caddy davor. Gebaut war davon noch nichts: `main.py` kannte nur
@@ -1133,13 +1169,22 @@ Pruefkonten darauf -- siehe E-12.
 Stueck des Kerns noch ohne Tests war. Wie die Trennung der beiden Testlaeufer
 dafuer aussieht, steht in E-29.
 
+**Nachtrag (2026-12-30): Caddy kommt in diesem Eintrag noch vor, im Projekt
+nicht mehr.** Die Lage oben gibt den Stand von E-09 wieder -- ein Container,
+Caddy davor --, und das Arbeitspaket legte entsprechend einen `Caddyfile` an.
+Noch am selben Tag wurde E-09 revidiert: Es ist der nginx des Hosts, und der
+`Caddyfile` samt Caddy-Dienst ist dabei wieder entfallen. Die Revision steht
+bei E-09; hier bleibt der urspruengliche Wortlaut stehen, weil ein Logbuch den
+Stand seines Tages festhaelt und nicht rueckwirkend aufgeraeumt wird.
+
 **Im Video in einem Satz:** _(von mir)_
 
 ---
 
 ## E-29 — Testmechanik laeuft im Unit-Lauf mit, getrennt durch die Dateiendung
 
-**Status:** offen · *Vorschlag umgesetzt am 2026-12-28, Bestaetigung steht aus*
+**Status:** entschieden · *Vorschlag umgesetzt am 2026-12-28, von Christoph
+am 2026-12-30 bestaetigt*
 
 **Lage:** `modellanbieterPruefen` ist die Sperre, die verhindert, dass ein
 Browserlauf gegen eine fremde Instanz das kostenpflichtige Modell befragt. Sie
@@ -1228,8 +1273,8 @@ mit Symptom, Ursache und Lehre. Hier nur, was dort nicht hineinpasst.
 
 ## E-30 — Die Seitengrenze steigt von 200 auf 400
 
-**Status:** offen · *von Christoph am 2026-12-28 angewiesen, Bestaetigung des
-Eintrags steht aus*
+**Status:** entschieden · *Von Christoph am 2026-12-28 angewiesen, der
+Eintrag am 2026-12-30 bestaetigt*
 
 **Lage:** 200 Seiten standen seit der Discovery als Startwert (Frage 7). Sie
 waren faktisch die Absicherung gegen einen Speicherengpass: Ohne
@@ -1283,7 +1328,8 @@ Meldungstabelle durchgereicht werden. Nicht umgesetzt.
 
 ## E-31 — Einlesen beschleunigen: eine Idee gebaut, eine verworfen, zwei vertagt
 
-**Status:** offen · *Vorschlag umgesetzt am 2026-12-28, Bestaetigung steht aus*
+**Status:** entschieden · *Vorschlag umgesetzt am 2026-12-28, von Christoph
+am 2026-12-30 bestaetigt*
 
 **Lage:** Nach E-30 darf ein Dokument 400 Seiten haben. Gemessen am laufenden
 System dauert so ein Einlesen 75,9 Sekunden. Die Frage war, ob sich daran
@@ -1409,8 +1455,8 @@ Container minutenlang weiterrechnet statt aufzugeben.
 
 ## E-32 — Dieselbe Datei nicht zweimal im selben Notizbuch
 
-**Status:** offen · *Auf Christophs Zuruf am 2026-12-29 gebaut, Bestaetigung
-steht aus*
+**Status:** entschieden · *Auf Christophs Zuruf am 2026-12-29 gebaut, von
+ihm am 2026-12-30 bestaetigt*
 
 **Anlass:** Christophs Beobachtung, dass es gegen ein versehentlich zweimal
 hochgeladenes Dokument keinen Schutz gibt. Das traf zu, und zwar aus einem
@@ -1475,12 +1521,23 @@ einem `db reset` waere das verschwendete Arbeit.
 - Der Hash liegt jetzt vor und waere auch fuer eine Integritaetspruefung der
   Datei im Storage zu gebrauchen. Das ist nicht gebaut und nicht verlangt.
 
+**Nachtrag (2026-12-30): der erste Punkt ist erledigt.** Paket 3 von E-35 hat
+`PATCH` und `DELETE /api/sources/{id}` gebracht; eine Dublette laesst sich
+jetzt einzeln entfernen. Damit faellt eines der Argumente oben weg -- dass
+eine versehentliche Dublette "nicht mehr zu entfernen" sei.
+
+**Die Sperre bleibt trotzdem richtig,** und zwar aus dem Grund, der sie von
+Anfang an getragen hat: Zwei Kopien erzeugen zwei Saetze Chunks mit
+identischem Text, und ein Teil der acht abgerufenen Textstellen ist dann mit
+Dubletten belegt statt mit anderem Inhalt. Das repariert kein Loeschknopf,
+denn es faellt erst auf, wenn die Antwort schon schlechter ist.
+
 ---
 
 ## E-33 — Lokal darf uebersprungen werden, im CI-Schritt nicht
 
-**Status:** offen · *Von Christoph am 2026-12-29 vorgegeben und noch am selben
-Tag umgesetzt; Bestaetigung der Formulierung steht aus*
+**Status:** entschieden · *Von Christoph am 2026-12-29 vorgegeben und noch am
+selben Tag umgesetzt; die Formulierung am 2026-12-30 bestaetigt*
 
 **Anlass:** Beim Nachsehen, ob die Tests der Dublettensperre in der CI
 tatsaechlich liefen, stand im Protokoll des `backend`-Jobs
@@ -1638,3 +1695,246 @@ Falle wie F-32, eine Ebene hoeher. Deshalb prueft
 des OpenAI-SDK, der abbricht, bevor eine Verbindung entsteht. Vier
 Mutationsproben haben ihn widerlegbar gemacht; ein wieder eingesetztes
 `temperature=0.0` faellt sofort auf.
+
+## E-35 — Spectrum Glow: die Oberflaeche kommt aus fertigen Referenzen, paketweise
+
+**Status:** entschieden · *Von Christoph am 2026-12-29 vorgegeben und im selben
+Zug freigegeben. Entschieden ist, was unten woertlich aus seiner Freigabe
+zitiert ist; die Formulierung dieses Eintrags stammt vom Agenten.*
+
+**Entscheidung:** Fuenf fertige HTML/CSS-Referenzen in `design-reference/`
+(`styles.css`, `notizbuch.html`, `uebersicht.html`, `zustaende.html`,
+`anmelden.html`) werden **1:1** in die Angular-Anwendung uebernommen --
+„pixelgleich, keine Neuinterpretation", mit denselben Klassennamen, Werten,
+Abstaenden und Texten. Die Arbeit laeuft in **vier Paketen mit je eigener
+Freigabe**; eine Freigabe ist ausdruecklich „keine pauschale
+Implementierungsfreigabe fuer alle Pakete".
+
+**Warum die Referenzen mit eingecheckt sind.** Sie sind der Massstab, gegen den
+geprueft wird. Ein Abgleich gegen eine Datei, die nur auf einem Rechner liegt,
+laesst sich spaeter von niemandem wiederholen -- und die naechsten drei Pakete
+werden genau gegen diese Dateien geprueft. Die `.ref__`-Klassen darin gehoeren
+nur zur Referenzseite und kommen nicht ins Produkt.
+
+**Was Christoph fuer die weitere Planung festgelegt hat** (gilt, sobald das
+jeweilige Paket an der Reihe ist, und ersetzt keine Freigabe dafuer):
+
+- *Styles:* globales CSS, **kein SCSS, kein `::ng-deep`**. Manrope lokal
+  einschliesslich Lizenz. `display: contents` „nur dort, wo es tatsaechlich
+  erforderlich ist".
+- *Upload:* Mehrfachupload, Drag & Drop, Fortschritt und Abbruch sind drin.
+  Dazu woertlich: „Falls die Anwendung konsequent `fetch()` verwendet, ist eine
+  gekapselte XHR-Implementierung fuer Uploads zulaessig. Keine zusaetzliche
+  HTTP-Infrastruktur allein fuer diesen Anwendungsfall einfuehren."
+- *Quellen:* entfernen und herunterladen sind drin; **umbenennen bleibt
+  draussen**, ebenso „Passwort vergessen" und die Minimap.
+- *Verbindungsbanner:* „Keine Internetverbindung" bei erkanntem Offline-Zustand,
+  „Verbindung zum Server nicht moeglich" bei fehlgeschlagener
+  Netzwerkkommunikation -- HTTP-Fehler dagegen nach ihrer tatsaechlichen
+  Ursache. Ausblenden nach der naechsten erfolgreichen API-Kommunikation.
+  **Kein zusaetzlicher Health-Check-Endpunkt und kein permanentes Polling.**
+- *PDF-Betrachter:* zuerst pruefen, ob **dieselbe** Viewer-Instanz sich per
+  responsiver Positionierung als Bottom-Sheet darstellen laesst, ohne den
+  Canvas umzuhaengen. Sonst ist eine bedingt gemountete Instanz zulaessig --
+  aber „keine zwei gleichzeitig aktiven Viewer-Instanzen", Seitenposition,
+  Quellenauswahl und Zitatmarkierungen bleiben erhalten, PDF.js-Ressourcen
+  werden beim Zerstoeren freigegeben. Hintergrund ist der
+  Ressourcenverbrauch auf Mobilgeraeten.
+- *Qualitaetssicherung:* „Bestehende fachliche Testzusicherungen bleiben
+  unveraendert. Selektoren duerfen angepasst, Assertions nicht abgeschwaecht
+  werden." Der visuelle Abgleich bekommt zusaetzlich eine Tablet- und eine
+  schmale Desktop-Aufloesung.
+
+**Zwei Entscheidungen zur Trennung von Meldungen** -- temporaere Toasts fuer
+das, was der Nutzer selbst ausgeloest hat, persistente Hinweise fuer das, was
+von selbst geschieht. Deshalb steht `Toasts` **neben** `Hinweise` und ersetzt es
+nicht.
+
+**Stand:** Paket 1 (Grundlage und Uebersicht), Paket 2 (Notizbuch-Ansicht am
+Desktop) und Paket 3 (Upload und Quellen verwalten) sind umgesetzt. Paket 4
+(mobil und Anmeldung) ist **nicht** freigegeben.
+
+Die Uebergangsdatei `frontend/src/uebergang-altbestand.css` ist mit Paket 2 auf
+eine einzige Variable geschrumpft (`--gedaempft` fuer `anmeldung.css`) und
+faellt mit Paket 4 ganz weg -- zusammen mit ihrem Eintrag in `angular.json`.
+
+**Vier Entscheidungen zu Paket 2**, von Christoph am 2026-12-30 vorgegeben:
+der Referenz folgen, wo sie vom urspruenglichen Auftrag abweicht (die
+eingeklappte Karte zeigt den Titel, nicht die Anzahl); `data-view` noch nicht
+setzen, damit die Quellen auf schmalen Geraeten bis Paket 4 erreichbar
+bleiben; den Seitenwechsler aus dem Betrachter in die Karte ziehen; und die
+Zitatmarkierung in der Farbe ihrer Quelle einfaerben.
+
+**Vier Entscheidungen zu Paket 3**, von Christoph am 2026-12-30 vorgegeben:
+
+- *Fortschrittsbalken:* **der Referenz folgen und den Test umschreiben.** Die
+  Referenz baut den Balken aus `div`s mit `role="progressbar"`; der bestehende
+  Test sah nach einem `<progress>`-Element. Die Zusicherung ist dieselbe
+  geblieben, gelesen wird sie jetzt an `aria-valuenow`, `aria-valuemin` und
+  `aria-valuemax` statt an `.value` und `.max`.
+- *Groessengrenze:* **das Backend nennt seine Grenzen.** Kein zweiter Ort mit
+  derselben Zahl (F-38). Dafuer brauchte es keinen neuen Endpunkt --
+  `/api/config` gab es schon fuer die Supabase-Werte und fuehrt jetzt
+  zusaetzlich `max_upload_bytes` und `max_pages_per_pdf`. Ist die Konfiguration
+  nicht zu erreichen, laedt die Anwendung trotzdem hoch und laesst das Backend
+  entscheiden: Eine geratene Grenze wuerde im Zweifel eine Datei abweisen, die
+  durchgegangen waere.
+- *Quellen verwalten:* **als Dialog**, nicht als zweite Karte. Die Referenz
+  zeigt dafuer eine Karte mit `max-width: 640px`; der Dialog bekommt deshalb
+  `dialog--wide` (560 Pixel), damit von den vier Spalten der Zeile genug fuer
+  den Dateinamen bleibt.
+- *Umbenennen:* **Endpunkt ergaenzen.** Das hebt die fruehere Vorgabe
+  „umbenennen bleibt draussen" ausdruecklich auf. Dazugekommen sind
+  `PATCH /api/sources/{id}` und `DELETE /api/sources/{id}`; beide klaeren die
+  Zugehoerigkeit ueber den Nutzer-Client und schreiben erst danach mit dem
+  Service-Client (ADR 0002, `test_service_rolle.py`).
+
+**Was in Paket 3 bewusst anders ist als die Referenz:**
+
+- Die Statusnamen der Referenz (`queued`, `error`) werden auf die der Datenbank
+  (`pending`, `failed`) **abgebildet**, nicht umgekehrt. Eine Wanderung des
+  Schemas waere fuer zwei Klassennamen zu teuer.
+- „Erneut verarbeiten" steht **nicht** im ⋯-Menue, sondern nur als sichtbarer
+  Knopf an einer gescheiterten Quelle -- und auch dort nur, wenn ein zweiter
+  Versuch etwas aendern kann. Bei einer bereiten Quelle antwortet das Backend
+  mit 409 `NOT_RETRYABLE`; ein Menuepunkt, der sicher scheitert, gehoert nicht
+  ins Menue.
+- `.src-row__actions` traegt deshalb zuweilen **zwei** Elemente: den Knopf und
+  daneben das Menue. Die Referenz zeigt entweder oder -- bei ihr liesse sich
+  eine gescheiterte Quelle nicht mehr entfernen.
+- Eine Upload-Zeile kennt zusaetzlich den Zustand „In Warteschlange". Uploads
+  laufen nacheinander (das Backend liest jede Datei ganz in den Speicher), und
+  eine wartende Datei soll das sagen duerfen.
+- Der Leerzustand des Betrachters zeigt bei laufender Verarbeitung einen
+  Fortschrittsbalken, den die Referenz dort nicht hat. Die Angabe gab es vor
+  Paket 3 schon, und sie ersatzlos wegzunehmen waere eine Verschlechterung.
+- **Auf schmalen Geraeten war „Quellen verwalten" zunaechst nicht
+  erreichbar.** Der ⋯-Knopf sitzt wie in der Referenz in `.card__tools`, und
+  `styles.css` blendet diese Leiste unter 768 Pixeln selbst aus. Mit Paket 4
+  ist das entschieden und behoben (siehe unten).
+
+**Zwei Entscheidungen zu Paket 4**, von Christoph am 2026-12-30 vorgegeben:
+
+- *„Passwort vergessen?":* **weglassen.** Die Referenz zeigt den Link neben der
+  Passwort-Beschriftung. Es gibt keinen Weg dahinter -- Konten werden angelegt
+  (E-17) -- und ein Link, der nirgendwohin fuehrt, ist schlimmer als keiner.
+  Die Zeile `.field__row` bleibt, nur ohne Link.
+- *Quellen auf schmalen Geraeten:* **den ⋯-Knopf in die Quellenleiste holen.**
+  Damit ist die offene Frage aus Paket 3 beantwortet: Umbenennen, Herunterladen
+  und Entfernen sind auch unter 768 Pixeln erreichbar, ohne `.card__tools`
+  entgegen der Referenz wieder einzublenden.
+
+**Wie die Fundstelle auf schmalen Geraeten gebaut ist.** Die Referenz hat dort
+zwei getrennte Dinge: die Quellenkarte und daneben ein `<aside class="sheet">`
+mit eigenem Inhalt. Nachgebaut ist es mit **einer** Karte: `#sources` traegt
+unter 768 Pixeln zusaetzlich `.sheet`, Griff, Kopf und Fuss erscheinen nur in
+diesem Fall, und der Betrachter dazwischen bleibt **dieselbe Instanz**. Das war
+die Vorgabe aus der Freigabe von Paket 1 („keine zwei gleichzeitig aktiven
+Viewer-Instanzen") und erspart das Umziehen eines gerenderten Canvas. Dass die
+Referenz `.viewer` und `.sheet__body` unter 768 Pixeln dieselben Angaben gibt
+-- bis hin zum selben Scrollbalken -- macht den Zusammenfall sauber; der
+Abgleich misst beide gegeneinander.
+
+Drei Angaben mussten dafuer zurueckgeholt werden: `.workspace .card` in
+`styles.css` ist zwei Klassen weit und gewinnt gegen `.sheet`, also waeren
+abgerundete Oberkante, Schatten und `overflow` der Karte statt der Blase
+gezogen. Sie stehen jetzt mit den Werten der Referenz in `quellen-karte.css`.
+Gefunden hat sie der Abgleich, nicht das Auge.
+
+**„Zurueck zur Antwort"** steht im Markup als **Geschwister** der Blase, nicht
+darin: Die Referenz schaltet den Knopf ueber `.sheet.is-full ~ .back-to-answer`
+sichtbar. Haengte er innerhalb, muesste die Sichtbarkeit von Hand gebunden
+werden -- so greift die Regel der Referenz unveraendert.
+
+**Was in Paket 4 bewusst anders ist als die Referenz:**
+
+- Der Link „Passwort vergessen?" fehlt (siehe oben). Dadurch steht in der
+  Zeile `.field__row` nur die Beschriftung.
+- Die Blase ist die Quellenkarte selbst statt eines zweiten Elements (siehe
+  oben). Nach aussen -- Masse, Farben, Schatten, Verhalten -- ist sie die der
+  Referenz.
+- Der ⋯-Knopf steht unter 768 Pixeln in `.sources__tabs` statt in
+  `.card__tools`. Die Leiste scrollt waagerecht; `position: sticky` haelt ihn
+  am rechten Rand, sonst waere er bei vielen Quellen aus dem Bild.
+- **Der Seiteninhalt passt auf 393 Pixeln nicht ins Bild.** Der Betrachter
+  rendert eine Seite in Naturgroesse (gemessen: 595 Pixel breit bei einer
+  Flaeche von 369), also muss man waagerecht schieben. Das ist Bestandsverhalten
+  und war vor Paket 4 genauso; die Referenz zeigt an dieser Stelle einen
+  Textblock, der sich umbricht, und sagt deshalb nichts dazu. Eine Anpassung
+  („auf Breite einpassen") waere eine Funktionsaenderung am Betrachter und
+  steht bewusst aus.
+
+## E-36 — Eine Sitzung, die von aussen endet, fuehrt zur Anmeldung
+
+**Entscheidung vom 2026-12-30.** Aufgefallen beim Durchgehen des normalen
+Nutzerwegs nach E-35.
+
+**Was war.** Endete die Sitzung, ohne dass der Nutzer es veranlasst hatte --
+abgelaufen, widerrufen, in einem anderen Fenster beendet --, merkte die
+Anwendung es zwar (die Kopfleiste haengt an `auth.angemeldet()` und
+verschwand), tat aber nichts. Zurueck blieb eine Seite mit dem Streifen
+„Nicht angemeldet.": ohne Kopfleiste, ohne Abmelden-Knopf, ohne Link zur
+Anmeldung. Wer nicht weiss, dass Neuladen hilft, sitzt fest. Die Wache greift
+nur bei einer Navigation, und von selbst navigiert dort niemand mehr.
+Nachgestellt mit einem entfernten Token: Der Zustand trat nach dem naechsten
+Aufruf zuverlaessig ein.
+
+**Was jetzt gilt.** `core/sitzungsende.ts` hoert auf den Uebergang von
+angemeldet zu abgemeldet und fuehrt dann nach `/anmelden?weiter=<Adresse>`,
+mit einem Toast „Die Sitzung ist abgelaufen. Bitte melde dich neu an.". Nach
+dem Neuanmelden geht es dort weiter, wo die Sitzung geendet hat -- ueber
+denselben `weiter`-Mechanismus, den die Wache fuer tiefe Links benutzt.
+
+Drei Abgrenzungen, jede davon mit einer eigenen Zusicherung:
+
+- **Nur der Uebergang zaehlt.** Beim Start steht die Sitzung kurz auf `null`,
+  bis `getSession()` geantwortet hat; wer darauf reagiert, wirft jeden Nutzer
+  beim Laden hinaus.
+- **Nicht beim Abmelden auf Wunsch.** Dafuer kennzeichnet `Auth.abmelden()`
+  die Abmeldung als gewollt; die Kopfleiste springt dann selbst, und zwar
+  ohne `weiter` -- sonst landete man nach dem naechsten Anmelden ungefragt
+  wieder im alten Notizbuch. Das Kennzeichen faellt mit der naechsten Sitzung.
+- **Nicht auf der Anmeldeseite.** Sonst erschiene der Hinweis auch nach einem
+  misslungenen Anmeldeversuch.
+
+**Warum nicht im `Api` auf 401.** Ein einzelner 401 ist kein Beweis: Die
+Statusschleife im Notizbuch vertraegt bewusst drei Fehlschlaege, bevor sie
+aufgibt (F-18). Ein Rauswurf beim ersten misslungenen Abruf waere eine
+Verschlechterung. Massgeblich ist, was der Auth-Client selbst ueber die
+Sitzung sagt.
+
+**Dazu, aus demselben Durchgang:** Die Chatkarte ist `inert`, solange die
+Fundstelle als Blase darueber liegt. Der Schleier nahm dem Chat nur die Maus;
+der Tabulator lief weiterhin durch Belegziffern und Fragefeld dahinter
+(gemessen: zwei Stationen, bevor der Fokus die Blase erreichte). Die Referenz
+macht es genauso, `inert` aendert kein Pixel -- und raeumt es fuer Tastatur
+und Vorlesehilfe zugleich. Geprueft wird es im Browser, weil jsdom `inert`
+nicht umsetzt und dort nur das Attribut stuende.
+
+---
+
+## E-37 — Dokumente werden nacheinander eingelesen
+
+**Status:** offen · *Umgesetzt am 2026-12-30 auf Christophs Auftrag, den
+Upload-Fehler zu beheben. Die Wahl des Weges ist noch nicht bestaetigt.*
+
+**Lage:** Drei grosse PDFs zugleich sprengten das Token-Kontingent des
+Einbettungsmodells, zwei gingen verloren (F-51). In E-30 stand die
+Gleichzeitigkeit noch als offener Punkt.
+
+**Vorschlag:** *Hoechstens ein Dokument zugleich, einstellbar ueber
+`INGESTION_CONCURRENCY`. Die uebrigen stehen auf „In Warteschlange". Dazu mehr
+Wiederholungen beim Einbetten.*
+
+**Verworfen:**
+
+- *Nur mehr Wiederholungen.* Behebt den Verlust, laesst aber Speicher und
+  Rechenzeit sich weiter stapeln. Auf dem CPX22 mit 1500 MB Grenze ist das der
+  naechste Fehler.
+- *Ein eigener Arbeitsprozess mit Warteschlange.* Kippt die Festlegung aus E-28
+  und ist fuer diesen Umfang zu gross.
+
+**Preis:** Wer drei Berichte hochlaedt, wartet auf den letzten rund vier
+Minuten. Der erste ist dafuer nach knapp anderthalb Minuten benutzbar.
+
+**Im Video in einem Satz:** _(von mir)_

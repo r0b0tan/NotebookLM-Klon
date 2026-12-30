@@ -14,25 +14,6 @@
     <p class="hinweis fehler" role="alert">{{ errorMessage() }}</p>
   }
 
-  @if (pageCount() > 1) {
-    <nav class="blaettern" aria-label="Seite wählen">
-      <button
-        type="button"
-        data-testid="seite-zurueck"
-        [disabled]="!kannZurueck()"
-        (click)="blaettern(-1)"
-      >
-        ‹
-      </button>
-      <span data-testid="seitenanzeige" aria-live="polite">
-        Seite {{ currentPage() }} von {{ pageCount() }}
-      </span>
-      <button type="button" data-testid="seite-vor" [disabled]="!kannVor()" (click)="blaettern(1)">
-        ›
-      </button>
-    </nav>
-  }
-
   @if (page(); as aktuelle) {
     <div
       class="seite"

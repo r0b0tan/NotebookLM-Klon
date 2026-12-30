@@ -60,6 +60,47 @@
   }
 
   @if (source(); as src) {
-    <app-pdf-viewer [src]="src" [citation]="citation()" [zoom]="zoom()" />
+    <!--
+      Der Seitenwechsler steht seit Paket 2 ausserhalb des Betrachters: Die
+      Referenz setzt ihn als eigene Leiste ueber das Dokument. Diese Seite
+      braucht ihn weiterhin, um gedrehte und beschnittene Seiten einzeln
+      anzusehen, und baut ihn deshalb selbst -- mit denselben Kennungen wie
+      zuvor, damit die Pruefung unveraendert zugreift.
+    -->
+    @if (seitenzahl() > 1) {
+      <nav class="pager" aria-label="Seite wählen">
+        <button
+          class="icon-btn"
+          type="button"
+          data-testid="seite-zurueck"
+          aria-label="Vorherige Seite"
+          [disabled]="seite() <= 1"
+          (click)="blaettern(-1)"
+        >
+          ‹
+        </button>
+        <span data-testid="seitenanzeige" aria-live="polite">
+          Seite <b>{{ seite() }}</b> / {{ seitenzahl() }}
+        </span>
+        <button
+          class="icon-btn"
+          type="button"
+          data-testid="seite-vor"
+          aria-label="Nächste Seite"
+          [disabled]="seite() >= seitenzahl()"
+          (click)="blaettern(1)"
+        >
+          ›
+        </button>
+      </nav>
+    }
+
+    <app-pdf-viewer
+      [src]="src"
+      [citation]="citation()"
+      [zoom]="zoom()"
+      [(seite)]="seite"
+      (seitenzahl)="seitenzahl.set($event)"
+    />
   }
 </main>

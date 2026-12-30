@@ -5,6 +5,8 @@ import {
   computed,
   effect,
   input,
+  model,
+  output,
   signal,
   viewChild,
   viewChildren,
@@ -82,9 +84,17 @@ export class PdfViewer {
   protected readonly errorMessage = signal<string | null>(null);
   protected readonly pageCount = signal(0);
 
-  /** Die Seite, die angezeigt werden soll. */
-  private readonly wunschSeite = signal(1);
-  protected readonly currentPage = computed(() => this.wunschSeite());
+  /** Die angezeigte Seite - zweiwegig.
+   *
+   * Sie war bis Paket 2 komponenteneigen, weil der Seitenwechsler hier drin
+   * stand. Die Referenz setzt ihn als eigene Leiste ueber den Betrachter, also
+   * in die Karte: Dort braucht er die Seite und die Seitenzahl. Ein `model`
+   * statt Ein- und Ausgabe, weil beide Seiten schreiben - der Einbettende beim
+   * Blaettern, die Komponente beim Sprung auf eine Fundstelle.
+   */
+  readonly seite = model(1);
+  /** Wie viele Seiten das geladene Dokument hat; 0, solange keines geladen ist. */
+  readonly seitenzahl = output<number>();
 
   /** Was tatsaechlich auf dem Canvas steht - nicht, was angefordert wurde. */
   protected readonly renderedZoom = signal<number | null>(null);
@@ -93,9 +103,6 @@ export class PdfViewer {
 
   private readonly layout = signal<Layout | null>(null);
   protected readonly page = computed<RenderedPage | null>(() => this.layout()?.page ?? null);
-
-  protected readonly kannZurueck = computed(() => this.wunschSeite() > 1);
-  protected readonly kannVor = computed(() => this.wunschSeite() < this.pageCount());
 
   private readonly container = viewChild<ElementRef<HTMLElement>>('container');
 
@@ -128,16 +135,19 @@ export class PdfViewer {
     effect(() => {
       const citation = this.citation();
       if (citation) {
-        this.wunschSeite.set(citation.page);
+        this.seite.set(citation.page);
       }
     });
 
     // 3. Masse der gewuenschten Seite bestimmen.
     effect(() => {
       const document = this.geladen();
-      const nummer = this.wunschSeite();
       const zoom = this.zoom();
       if (document) {
+        // Begrenzt, weil die Seite seit Paket 2 von aussen gesetzt werden
+        // kann. Eine 0 oder eine 999 bei 318 Seiten waere sonst ein Fehler
+        // tief in pdf.js statt einer harmlosen Randseite.
+        const nummer = Math.min(Math.max(1, this.seite()), document.numPages);
         void this.messen(document, nummer, zoom);
       }
     });
@@ -161,13 +171,6 @@ export class PdfViewer {
         queueMicrotask(() => this.scrollToHighlight());
       }
     });
-  }
-
-  protected blaettern(schritt: number): void {
-    const ziel = this.wunschSeite() + schritt;
-    if (ziel >= 1 && ziel <= this.pageCount()) {
-      this.wunschSeite.set(ziel);
-    }
   }
 
   /** Overlay-Rechtecke, in Pixeln der gerenderten Seite.
@@ -215,9 +218,10 @@ export class PdfViewer {
       this.loadingTask = task;
       this.document = document;
       this.pageCount.set(document.numPages);
+      this.seitenzahl.emit(document.numPages);
       // Eine Fundstelle, die schon anliegt, bestimmt die Startseite. Sonst
       // beginnt der Betrachter vorn.
-      this.wunschSeite.set(this.citation()?.page ?? 1);
+      this.seite.set(this.citation()?.page ?? 1);
       this.geladen.set(document);
       this.status.set('bereit');
     } catch {

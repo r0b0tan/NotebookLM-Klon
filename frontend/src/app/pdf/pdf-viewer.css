@@ -1,21 +1,23 @@
+/* `display: contents`: Seit Paket 2 ist `.viewer` in der Notizbuch-Karte ein
+   Flex-Kind mit `flex: 1` und `min-height: 0` -- beides aus dem globalen
+   Blatt, woertlich aus der Referenz. Ein Wirtskasten dazwischen bekaeme diese
+   Angaben nicht, und der Betrachter waechse ueber die Karte hinaus, statt in
+   ihr zu scrollen. */
 :host {
-  display: block;
+  display: contents;
 }
 
-/* Die Hoehe gibt der Einbettende vor. Als benutzerdefinierte Eigenschaft,
-   weil sie als einzige Angabe die Kapselung der Komponente passieren darf -
-   ::ng-deep waere ein Griff in fremdes Markup. Ohne Angabe bleibt es bei
-   80vh, also bei dem Verhalten, das die Pruefseite kennt. */
+/* `.viewer` selbst steht global in `styles.css`, woertlich aus der Referenz:
+   Flaeche, Abstand, Scrollen, Flex. Hier bleibt nur die Hoehe.
+
+   Sie gibt der Einbettende vor, als benutzerdefinierte Eigenschaft - die
+   einzige Angabe, die die Kapselung der Komponente passieren darf; ::ng-deep
+   waere ein Griff in fremdes Markup. In der Notizbuch-Karte gibt `flex: 1` die
+   Hoehe, dort steht die Eigenschaft auf 100 %. Wo keine Karte sie vorgibt -
+   auf der Pruefseite -, bleibt es bei 80vh, also bei dem Verhalten, das diese
+   Seite kennt. */
 .viewer {
-  overflow: auto;
-  height: var(--betrachterhoehe, auto);
   max-height: var(--betrachterhoehe, 80vh);
-  background: #f1f1f4;
-  padding: 1rem;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 1rem;
 }
 
 .seite {
@@ -23,6 +25,11 @@
   flex: none;
   background: #fff;
   box-shadow: 0 1px 4px rgb(0 0 0 / 25%);
+  /* Das globale `.viewer` ist eine Flex-Zeile mit `align-items: flex-start`.
+     Die Seite hat eine feste Pixelbreite und klebte darin links; `auto`
+     verteilt den Rest gleichmaessig und ruecke sie in die Mitte -- so, wie
+     `.pdf-page { margin: 0 auto }` es in der Referenz tut. */
+  margin-inline: auto;
 }
 
 .seite canvas {
@@ -31,10 +38,24 @@
   height: 100%;
 }
 
+/* Die Fundstelle traegt die Farbe ihrer Quelle.
+ *
+ * `--c` setzt der Einbettende, dieselbe Eigenschaft, die in der Referenz Chip
+ * (`.cite`), Fussnote (`.fn`) und Markierung (`.hl`) faerbt. Damit koennen die
+ * drei nicht auseinanderlaufen: Es ist ein Wert, nicht drei.
+ *
+ * **Bewusst nicht dieselbe Technik wie die Referenz.** Dort ist eine
+ * Fundstelle ein `<span>` im Text und bekommt `background` samt
+ * `border-bottom`. Hier liegt ein Rechteck ueber einem Canvas - ein
+ * Unterstrich waere dort eine Linie quer durch das Bild. Uebernommen ist die
+ * Farbrechnung von `.hl.is-active`; der Rahmen tritt an die Stelle des
+ * Unterstrichs. Ein Overlay ist immer die aktive Fundstelle, deshalb die
+ * kraeftigere der beiden Stufen.
+ */
 .markierung {
   position: absolute;
-  background: rgb(255 213 0 / 38%);
-  outline: 1px solid rgb(176 130 0 / 70%);
+  background: color-mix(in srgb, var(--c, var(--src-1)) 26%, transparent);
+  outline: 1px solid var(--c, var(--src-1));
   pointer-events: none;
 }
 

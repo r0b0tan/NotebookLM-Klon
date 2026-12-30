@@ -1,0 +1,1419 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Zustände · Notizbücher</title>
+<!-- Für die Vorschau ist styles.css hier eingebettet.
+     Im Projekt ersetzen durch: <link rel="stylesheet" href="styles.css"> -->
+<style>
+/* ==========================================================
+   Notizbücher · Spectrum Glow
+   Gemeinsames Stylesheet für Übersicht und Notizbuch-Ansicht
+   ========================================================== */
+@import url("https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap");
+
+/* ---------- Tokens ---------- */
+:root {
+  --ink: #14123A;          /* Kopfleiste, Text, Nutzer-Blasen */
+  --ink-2: #221F55;
+  --bg: #FAFAFF;           /* Seitengrund unter dem Schimmer */
+  --surface: #FFFFFF;      /* Karten */
+  --surface-2: #F4F3FA;    /* Eingaben, PDF-Hintergrund, Hover */
+  --border: #E6E4F0;
+  --muted: #5E5B84;        /* etwas dunkler als im Entwurf, für Kontrast AA */
+
+  /* Quellenfarben: jede Quelle bekommt eine eigene */
+  --src-1: #6D4CFF;        /* Violett */
+  --src-2: #FF6B5A;        /* Koralle */
+  --src-3: #0EA5A4;        /* Petrol */
+  --src-4: #F5A524;        /* Bernstein */
+  --src-5: #2F80ED;        /* Blau */
+  --accent: var(--src-1);
+  --accent-text: #FFFFFF;
+
+  /* Schimmer: nur Blau und Lila, nie Quellenfarbe 2 */
+  --glow-blue: #4F6BFF;
+  --glow-violet: #8B5CF6;
+  --glow:
+    radial-gradient(60% 55% at 0% 0%,   #4f6bff38 0%, #4f6bff00 70%),
+    radial-gradient(55% 60% at 100% 100%, #8b5cf638 0%, #8b5cf600 70%),
+    radial-gradient(45% 40% at 100% 0%, #8b5cf61f 0%, #8b5cf600 70%),
+    radial-gradient(45% 45% at 0% 100%, #4f6bff1f 0%, #4f6bff00 70%);
+
+  --radius-lg: 14px;
+  --radius-md: 10px;
+  --radius-sm: 6px;
+  --shadow: 0 1px 2px #4f6bff14, 0 12px 32px #6d4cff1f;
+  --shadow-sheet: 0 -8px 40px #14123a33;
+
+  /* Status: bewusst weit weg von Koralle (--src-2) und Bernstein (--src-4).
+     Fehler und Warnungen tragen immer Icon + Text, nie nur Farbe. */
+  --danger: #C21D46;
+  --danger-bg: #FDEEF2;
+  --warning: #8A5300;
+  --warning-bg: #FFF4DE;
+  --success: #0B7F5E;
+  --info-bg: #EEF0FF;
+
+  --font: "Manrope", system-ui, sans-serif;
+  --header-h: 56px;
+}
+
+/* ---------- Basis ---------- */
+*, *::before, *::after { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body {
+  font-family: var(--font);
+  color: var(--ink);
+  background-color: var(--bg);
+  background-image: var(--glow);
+  background-attachment: fixed;
+  background-repeat: no-repeat;
+  background-size: 100% 100%;
+  -webkit-font-smoothing: antialiased;
+}
+button { font: inherit; color: inherit; cursor: pointer; }
+a { color: inherit; }
+:focus { outline: none; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: var(--radius-sm); }
+[hidden] { display: none !important; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* ---------- Kopfleiste ---------- */
+.topbar {
+  height: var(--header-h);
+  padding: 0 24px;
+  display: flex; align-items: center; justify-content: space-between; gap: 16px;
+  background: var(--ink); color: #fff;
+  position: sticky; top: 0; z-index: 20;
+}
+.topbar__left { display: flex; align-items: center; gap: 14px; min-width: 0; }
+.brand { display: flex; align-items: center; gap: 10px; text-decoration: none; font-weight: 800; font-size: 15px; }
+.brand__mark { width: 28px; height: 28px; border-radius: 8px; background: #fff; display: grid; place-items: center; }
+.brand__mark::after { content: ""; width: 12px; height: 12px; border-radius: 3px; background: linear-gradient(135deg, var(--src-1) 50%, var(--src-2) 50%); }
+.crumb { font-size: 14px; color: #ffffff80; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.crumb strong { color: #fff; font-weight: 600; }
+.topbar__right { display: flex; align-items: center; gap: 16px; font-size: 14px; }
+.account { display: flex; align-items: center; gap: 8px; font-weight: 600; }
+.avatar { width: 32px; height: 32px; border-radius: 50%; background: #ffffff26; display: grid; place-items: center; font-weight: 800; }
+.logout { background: none; border: 0; color: #ffffffa0; font-weight: 600; padding: 6px 0; }
+.logout:hover { color: #fff; }
+
+/* ---------- Knöpfe, Eingaben ---------- */
+.btn {
+  height: 40px; padding: 0 18px; border-radius: var(--radius-md); border: 0;
+  display: inline-flex; align-items: center; gap: 8px;
+  font-size: 14px; font-weight: 700; white-space: nowrap;
+}
+.btn--primary { background: var(--accent); color: var(--accent-text); }
+.btn--primary:hover { background: var(--ink); }
+.btn--ghost { background: var(--surface); border: 1px solid var(--border); color: var(--ink); }
+.btn--ghost:hover { background: var(--surface-2); }
+.icon-btn {
+  width: 32px; height: 32px; border-radius: 8px; border: 0; background: none;
+  display: grid; place-items: center; color: var(--muted);
+}
+.icon-btn:hover { background: var(--surface-2); color: var(--ink); }
+.icon-btn svg { width: 16px; height: 16px; }
+.input {
+  height: 40px; width: 100%; padding: 0 12px;
+  border-radius: var(--radius-md); border: 1px solid var(--border); background: var(--surface-2);
+  font: inherit; font-size: 14px; color: var(--ink);
+}
+.input::placeholder { color: var(--muted); }
+.input:focus-visible { outline: 2px solid var(--accent); outline-offset: 0; background: #fff; }
+
+/* ---------- Karte ---------- */
+.card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow);
+  overflow: hidden;
+  display: flex; flex-direction: column; min-height: 0;
+}
+/* Spektrum-Streifen: Farben der Quellen. Per Inline-Style überschreibbar:
+   style="--spectrum: linear-gradient(90deg, var(--src-1) 0 50%, var(--src-2) 50% 100%)" */
+.spectrum { height: 4px; flex: none; background: var(--spectrum, linear-gradient(90deg, var(--src-1) 0 50%, var(--src-2) 50% 100%)); }
+.card__head {
+  flex: none; min-height: 56px; padding: 10px 12px 10px 20px;
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  border-bottom: 1px solid var(--border);
+}
+.card__title { margin: 0; font-size: 16px; font-weight: 800; }
+.card__tools { display: flex; gap: 2px; }
+.status { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; color: var(--muted); }
+.dots { display: inline-flex; }
+.dots i { width: 8px; height: 8px; border-radius: 50%; border: 2px solid #fff; margin-left: -3px; }
+.dots i:first-child { margin-left: 0; }
+
+/* ---------- Übersicht ---------- */
+.page { max-width: 1120px; margin: 0 auto; padding: 48px 24px 64px; }
+.page__head { display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; flex-wrap: wrap; }
+.page__title { margin: 0; font-size: 40px; line-height: 1.1; font-weight: 800; letter-spacing: -0.02em; }
+.page__lead { margin: 8px 0 0; font-size: 15px; color: var(--muted); }
+.toolbar { margin: 32px 0 20px; display: flex; gap: 12px; }
+.toolbar .search { position: relative; flex: 1; max-width: 420px; }
+.toolbar .search svg { position: absolute; left: 12px; top: 12px; width: 16px; height: 16px; color: var(--muted); }
+.toolbar .search .input { padding-left: 36px; background: var(--surface); }
+.select { height: 40px; padding: 0 12px; border-radius: var(--radius-md); border: 1px solid var(--border); background: var(--surface); font: inherit; font-size: 14px; font-weight: 600; color: var(--ink); }
+
+.grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; }
+.nb-card { text-decoration: none; color: inherit; transition: transform .15s ease, box-shadow .15s ease; }
+.nb-card:hover { transform: translateY(-2px); box-shadow: 0 1px 2px #4f6bff14, 0 18px 40px #6d4cff2e; }
+.nb-card__body { padding: 20px; display: flex; flex-direction: column; gap: 14px; flex: 1; }
+.nb-card__top { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+.nb-card__name { margin: 0; font-size: 18px; font-weight: 800; }
+.nb-card__meta { margin: 4px 0 0; font-size: 13px; color: var(--muted); font-weight: 600; }
+.nb-card__files { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 600; }
+.nb-card__files li { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.nb-card__files li span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nb-card__files .more { color: var(--muted); }
+.dot { width: 8px; height: 8px; border-radius: 50%; flex: none; background: var(--c, var(--src-1)); }
+.nb-card--new {
+  border: 2px dashed #c9c5e6; background: #ffffffb3; box-shadow: none;
+  align-items: center; justify-content: center; text-align: center; padding: 32px; min-height: 220px;
+}
+.nb-card--new strong { font-size: 16px; color: var(--accent); }
+.nb-card--new p { margin: 6px 0 0; font-size: 13px; color: var(--muted); }
+
+/* ---------- Notizbuch-Ansicht ---------- */
+.workspace {
+  height: calc(100dvh - var(--header-h));
+  padding: 24px;
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+  gap: 24px;
+}
+/* Eingeklappte Karte wird zur schmalen Leiste */
+.workspace[data-collapsed="chat"]    { grid-template-columns: 64px minmax(0, 1fr); }
+.workspace[data-collapsed="sources"] { grid-template-columns: minmax(0, 1fr) 64px; }
+.card.is-collapsed .card__head { flex-direction: column; border: 0; padding: 12px 0; height: 100%; justify-content: flex-start; }
+.card.is-collapsed .card__title { writing-mode: vertical-rl; transform: rotate(180deg); font-size: 14px; }
+.card.is-collapsed .card__body, .card.is-collapsed .card__extra, .card.is-collapsed .status, .card.is-collapsed [data-action="fullscreen"] { display: none; }
+.card.is-collapsed [data-action="collapse"] svg { transform: rotate(180deg); }
+
+/* Vollbild für eine Karte */
+.card.is-fullscreen {
+  position: fixed; inset: 12px; z-index: 50; border-radius: var(--radius-lg);
+}
+body.has-fullscreen::after { content: ""; position: fixed; inset: 0; background: #14123a59; z-index: 40; }
+
+/* Chat */
+.chat__log { flex: 1; overflow-y: auto; padding: 20px; display: flex; flex-direction: column; gap: 20px; }
+.msg-user {
+  align-self: flex-end; max-width: 82%;
+  background: var(--ink); color: #fff;
+  border-radius: var(--radius-lg) var(--radius-lg) 6px var(--radius-lg);
+  padding: 12px 16px; font-size: 14px; line-height: 1.6; font-weight: 500;
+}
+.msg-ai { display: flex; gap: 12px; font-size: 14px; line-height: 1.65; }
+.msg-ai__bar { width: 4px; border-radius: 4px; flex: none; background: var(--spectrum, var(--src-1)); }
+.msg-ai p { margin: 0; }
+.fn {
+  display: inline-grid; place-items: center; width: 18px; height: 18px; margin-left: 4px;
+  border-radius: 50%; font-size: 10px; font-weight: 800; vertical-align: 2px;
+  background: color-mix(in srgb, var(--c, var(--src-1)) 15%, transparent); color: var(--c, var(--src-1));
+}
+.fn.is-active { background: var(--c, var(--src-1)); color: #fff; }
+.cite {
+  margin-top: 8px; display: inline-flex; align-items: center; gap: 6px;
+  height: 28px; padding: 0 10px; border-radius: 999px; border: 0;
+  font-size: 12px; font-weight: 700;
+  background: color-mix(in srgb, var(--c, var(--src-1)) 10%, transparent); color: var(--c, var(--src-1));
+}
+.cite::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.cite:hover { background: color-mix(in srgb, var(--c, var(--src-1)) 18%, transparent); }
+.cite.is-active { background: var(--c, var(--src-1)); color: #fff; }
+.cite.is-active::before { background: #fff; }
+.composer { flex: none; padding: 16px; border-top: 1px solid var(--border); display: flex; gap: 8px; }
+
+/* Quellen */
+.sources__tabs { display: flex; align-items: center; gap: 8px; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.src-tab {
+  height: 32px; padding: 0 12px; border-radius: var(--radius-md); border: 0; flex: none;
+  display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 700;
+  background: color-mix(in srgb, var(--c) 10%, transparent); color: var(--c);
+}
+.src-tab::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.src-tab[aria-selected="true"] { background: var(--c); color: #fff; }
+.src-tab--add { background: none; border: 1px solid var(--border); color: var(--muted); }
+.src-tab--add::before { display: none; }
+.pager {
+  flex: none; height: 44px; padding: 0 12px; display: flex; align-items: center; justify-content: space-between;
+  background: var(--surface-2); border-bottom: 1px solid var(--border); font-size: 12px; font-weight: 700; color: var(--muted);
+}
+.pager b { color: var(--ink); }
+.viewer { flex: 1; min-height: 0; overflow: auto; background: var(--surface-2); padding: 24px; display: flex; gap: 20px; align-items: flex-start; }
+.pdf-page {
+  flex: 1; max-width: 720px; margin: 0 auto; background: #fff; border: 1px solid var(--border); border-radius: var(--radius-md);
+  padding: 36px 40px; font-size: 13px; line-height: 1.75; color: #14123acc;
+}
+.pdf-page__kicker { margin: 0; font-size: 10px; font-weight: 800; letter-spacing: .15em; text-transform: uppercase; color: var(--muted); }
+.pdf-page h2 { margin: 8px 0 16px; font-size: 22px; line-height: 1.25; font-weight: 800; color: var(--ink); }
+.pdf-page h3 { margin: 20px 0 6px; font-size: 14px; font-weight: 800; color: var(--ink); }
+.pdf-page p { margin: 0 0 10px; }
+.hl {
+  background: color-mix(in srgb, var(--c, var(--src-1)) 14%, transparent);
+  border-bottom: 2px solid var(--c, var(--src-1));
+  border-radius: var(--radius-sm); padding: 0 3px; color: var(--ink);
+}
+.hl.is-active { background: color-mix(in srgb, var(--c, var(--src-1)) 26%, transparent); }
+.hl sup { color: var(--c, var(--src-1)); font-weight: 800; margin-left: 2px; }
+.minimap {
+  width: 88px; flex: none; position: sticky; top: 0;
+  background: #fff; border: 1px solid var(--border); border-radius: var(--radius-md);
+  padding: 12px; display: flex; flex-direction: column; gap: 6px;
+}
+.minimap i { height: 4px; border-radius: 4px; background: var(--border); }
+.minimap i.hit { height: 6px; background: color-mix(in srgb, var(--src-1) 55%, transparent); }
+
+/* Mobil-Elemente, am Desktop ausgeblendet */
+.segmented, .sheet, .back-to-answer { display: none; }
+
+/* ---------- Tablet ---------- */
+@media (max-width: 1024px) {
+  .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .workspace { padding: 16px; gap: 16px; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .minimap { display: none; }
+}
+
+/* ---------- Mobil ---------- */
+@media (max-width: 767px) {
+  .topbar { padding: 0 16px; }
+  .account span, .logout-label { display: none; }
+  .page { padding: 28px 16px 48px; }
+  .page__title { font-size: 30px; }
+  .page__head .btn { width: 100%; justify-content: center; }
+  .toolbar { flex-direction: column; }
+  .toolbar .search { max-width: none; }
+  .grid { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+
+  /* Ein Bereich zur Zeit: Chat oder Quellen, Umschalter oben */
+  .workspace { display: flex; flex-direction: column; padding: 0; gap: 0; height: calc(100dvh - var(--header-h)); }
+  .workspace .card { border-radius: 0; border: 0; box-shadow: none; flex: 1; }
+  .workspace .spectrum { display: none; }
+  .card__tools { display: none; }
+  .workspace[data-view="chat"] #sources,
+  .workspace[data-view="sources"] #chat { display: none; }
+  .segmented {
+    display: flex; margin: 12px 16px; padding: 4px; gap: 4px; flex: none;
+    background: #ffffffcc; border: 1px solid var(--border); border-radius: 12px;
+  }
+  .segmented button {
+    flex: 1; height: 36px; border: 0; border-radius: 9px; background: none;
+    font-size: 14px; font-weight: 700; color: var(--muted);
+  }
+  .segmented button[aria-selected="true"] { background: var(--ink); color: #fff; }
+  .chat__log { padding: 16px; }
+  .msg-user { max-width: 88%; }
+  .composer { padding: 12px 16px calc(12px + env(safe-area-inset-bottom)); }
+  .viewer { padding: 12px; }
+  .pdf-page { padding: 24px 20px; }
+
+  /* Fundstelle als Bottom-Sheet */
+  .sheet {
+    display: flex; flex-direction: column;
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 60;
+    height: 66dvh; background: #fff;
+    border-radius: 20px 20px 0 0; box-shadow: var(--shadow-sheet);
+    transform: translateY(105%); transition: transform .28s cubic-bezier(.2,.8,.2,1), height .28s ease, border-radius .28s ease;
+  }
+  .sheet.is-open { transform: translateY(0); }
+  .sheet.is-full { height: 100dvh; border-radius: 0; }
+  .sheet__grip { width: 40px; height: 5px; border-radius: 5px; background: var(--border); margin: 10px auto 4px; border: 0; padding: 0; }
+  .sheet__head { display: flex; align-items: center; gap: 8px; padding: 6px 12px 10px 16px; border-bottom: 1px solid var(--border); }
+  .sheet__file { flex: 1; min-width: 0; font-size: 13px; font-weight: 800; display: flex; align-items: center; gap: 8px; }
+  .sheet__file span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .sheet__page { font-size: 12px; font-weight: 700; color: var(--muted); white-space: nowrap; }
+  .sheet__body { flex: 1; overflow: auto; background: var(--surface-2); padding: 12px; }
+  .sheet__foot { display: flex; align-items: center; justify-content: space-between; padding: 10px 16px calc(10px + env(safe-area-inset-bottom)); border-top: 1px solid var(--border); font-size: 13px; font-weight: 700; }
+  .scrim { position: fixed; inset: 0; background: #14123a66; z-index: 55; opacity: 0; pointer-events: none; transition: opacity .2s; }
+  .scrim.is-on { opacity: 1; pointer-events: auto; }
+  .back-to-answer {
+    position: fixed; left: 50%; bottom: calc(20px + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 70;
+    height: 44px; padding: 0 18px; border: 0; border-radius: 999px; background: var(--ink); color: #fff;
+    font-size: 14px; font-weight: 700; box-shadow: var(--shadow); align-items: center; gap: 8px;
+  }
+  .sheet.is-full ~ .back-to-answer { display: inline-flex; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * { transition: none !important; }
+}
+
+
+/* ---------- Scrollbars ----------
+   Schmal, ohne Pfeile, Spur unsichtbar. Daumen in Muted-Indigo,
+   beim Hover kräftiger, beim Ziehen in Akzentfarbe.
+   Gilt für alle scrollbaren Bereiche (Chat, PDF-Ansicht, Sheet, Dialoge). */
+:root {
+  --scroll-thumb: #5e5b8459;       /* --muted, 35 % */
+  --scroll-thumb-hover: #5e5b84a6; /* --muted, 65 % */
+  --scroll-thumb-active: var(--accent);
+}
+::-webkit-scrollbar { width: 12px; height: 12px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-corner { background: transparent; }
+::-webkit-scrollbar-button { display: none; width: 0; height: 0; }
+::-webkit-scrollbar-thumb {
+  background-color: var(--scroll-thumb);
+  border: 3px solid transparent;   /* Abstand zum Rand, Daumen wirkt 6 px breit */
+  background-clip: padding-box;
+  border-radius: 999px;
+  min-height: 40px;
+}
+::-webkit-scrollbar-thumb:hover { background-color: var(--scroll-thumb-hover); }
+::-webkit-scrollbar-thumb:active { background-color: var(--scroll-thumb-active); }
+
+/* Firefox (und Browser ohne ::-webkit-scrollbar). Bewusst nur dort,
+   weil scrollbar-color in Chrome die Regeln oben sonst überschreibt. */
+@supports not selector(::-webkit-scrollbar) {
+  * { scrollbar-width: thin; scrollbar-color: var(--scroll-thumb) transparent; }
+}
+
+/* PDF-Ansicht liegt auf --surface-2: Daumen etwas dunkler für Kontrast */
+.viewer, .sheet__body { --scroll-thumb: #5e5b8473; }
+
+/* ==========================================================
+   Zustände: Upload, Quellenstatus, Banner, Hinweise,
+   Leerzustände, Menü, Dialoge, Toast, Anmeldung
+   ========================================================== */
+
+/* ---------- Knöpfe, Ergänzungen ---------- */
+.btn--danger { background: var(--danger); color: #fff; }
+.btn--danger:hover { background: #9E1238; }
+.btn--sm { height: 32px; padding: 0 12px; font-size: 13px; border-radius: 8px; }
+.btn--link { text-decoration: none; height: auto; padding: 0; background: none; border: 0; color: var(--accent); font-weight: 700; }
+.btn--link:hover { text-decoration: underline; }
+.btn:disabled, .btn[aria-disabled="true"] { opacity: .45; cursor: not-allowed; }
+.btn--primary:disabled:hover { background: var(--accent); }
+.icon { width: 16px; height: 16px; flex: none; }
+
+/* ---------- Spinner ---------- */
+.spinner {
+  width: 14px; height: 14px; flex: none; border-radius: 50%;
+  border: 2px solid color-mix(in srgb, currentColor 25%, transparent); border-top-color: currentColor;
+  animation: spin .8s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* ---------- Quellenstatus ---------- */
+.src-status { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 700; white-space: nowrap; }
+.src-status--ready { color: var(--success); }
+.src-status--queued { color: var(--muted); }
+.src-status--processing { color: var(--glow-blue); }
+.src-status--error { color: var(--danger); }
+
+/* Quellen-Tab im Kopf der Quellen-Karte */
+.src-tab.is-processing { background: var(--surface-2); color: var(--muted); }
+.src-tab.is-processing::before { display: none; }
+.src-tab.is-error { background: var(--danger-bg); color: var(--danger); }
+.src-tab.is-error::before { display: none; }
+
+/* Quellenliste (Quellen verwalten / Upload-Dialog) */
+.src-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.src-row {
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center; gap: 12px;
+  padding: 12px 4px; border-bottom: 1px solid var(--border);
+}
+.src-row:last-child { border-bottom: 0; }
+.src-row__name { font-size: 14px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.src-row__meta { margin-top: 2px; font-size: 12px; font-weight: 600; color: var(--muted); }
+.src-row__meta--error { color: var(--danger); }
+.src-row__actions { display: flex; align-items: center; gap: 4px; }
+
+/* ---------- Upload ---------- */
+.dropzone {
+  border: 2px dashed #c9c5e6; border-radius: var(--radius-lg); background: #ffffffb3;
+  padding: 28px 20px; display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center;
+}
+.dropzone__icon { width: 44px; height: 44px; border-radius: 12px; display: grid; place-items: center; background: var(--info-bg); color: var(--accent); }
+.dropzone__icon svg { width: 20px; height: 20px; }
+.dropzone strong { font-size: 15px; }
+.dropzone p { margin: 0; font-size: 13px; color: var(--muted); }
+.dropzone.is-over { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 6%, #fff); }
+
+.upload-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.upload-item {
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 12px;
+  padding: 12px 12px 12px 14px; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface);
+}
+.upload-item__file { width: 32px; height: 38px; border-radius: 6px; background: var(--surface-2); display: grid; place-items: center; font-size: 9px; font-weight: 800; color: var(--muted); letter-spacing: .04em; }
+.upload-item__top { display: flex; justify-content: space-between; gap: 12px; font-size: 13px; font-weight: 700; }
+.upload-item__top span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.upload-item__top span:last-child { color: var(--muted); font-weight: 600; white-space: nowrap; }
+.progress { margin-top: 8px; height: 6px; border-radius: 6px; background: var(--surface-2); overflow: hidden; }
+.progress > i { display: block; height: 100%; width: var(--p, 0%); border-radius: inherit; background: linear-gradient(90deg, var(--glow-blue), var(--glow-violet)); transition: width .3s ease; }
+.progress--indeterminate > i { width: 35%; animation: indet 1.2s ease-in-out infinite; }
+@keyframes indet { from { transform: translateX(-100%); } to { transform: translateX(300%); } }
+.upload-item.is-error { border-color: color-mix(in srgb, var(--danger) 35%, var(--border)); background: var(--danger-bg); }
+.upload-item.is-error .upload-item__file { background: #fff; color: var(--danger); }
+.upload-item__msg { margin-top: 4px; font-size: 12px; font-weight: 600; color: var(--muted); }
+.upload-item.is-error .upload-item__msg { color: var(--danger); }
+
+/* ---------- Banner (Fehler / Warnung / Info) ---------- */
+.banner {
+  display: flex; align-items: flex-start; gap: 12px;
+  padding: 12px 12px 12px 16px; border-radius: var(--radius-md);
+  font-size: 14px; line-height: 1.5; border: 1px solid transparent;
+}
+.banner .icon { margin-top: 2px; }
+.banner__text { flex: 1; min-width: 0; }
+.banner__text strong { display: block; font-weight: 800; }
+.banner__actions { display: flex; align-items: center; gap: 8px; flex: none; }
+.banner--error { background: var(--danger-bg); color: var(--danger); border-color: color-mix(in srgb, var(--danger) 25%, transparent); }
+.banner--error .banner__text { color: #5E0B22; }
+.banner--warning { background: var(--warning-bg); color: var(--warning); border-color: color-mix(in srgb, var(--warning) 22%, transparent); }
+.banner--warning .banner__text { color: #4A2C00; }
+.banner--info { background: var(--info-bg); color: var(--accent); border-color: color-mix(in srgb, var(--accent) 18%, transparent); }
+.banner--info .banner__text { color: var(--ink); }
+.banner .btn--sm { background: #fff; border: 1px solid currentColor; color: inherit; }
+/* Seitenbanner direkt unter der Kopfleiste */
+.banner--page { border-radius: 0; border-width: 0 0 1px; padding: 10px 24px; align-items: center; }
+
+/* ---------- Hinweisleiste (über dem Eingabefeld, im Kartenkopf) ---------- */
+.hint {
+  flex: none; display: flex; align-items: center; gap: 10px;
+  padding: 10px 16px; font-size: 13px; font-weight: 600; color: var(--ink);
+  background: var(--info-bg); border-top: 1px solid var(--border);
+}
+.hint .icon, .hint .spinner { color: var(--glow-blue); }
+.hint__text { flex: 1; min-width: 0; }
+.hint--warning { background: var(--warning-bg); }
+.hint--warning .icon { color: var(--warning); }
+
+/* ---------- Antwort wird erstellt ---------- */
+.typing { display: inline-flex; gap: 4px; padding: 6px 0; }
+.typing i { width: 6px; height: 6px; border-radius: 50%; background: var(--src-1); opacity: .3; animation: blink 1.2s infinite; }
+.typing i:nth-child(2) { animation-delay: .15s; }
+.typing i:nth-child(3) { animation-delay: .3s; }
+@keyframes blink { 40% { opacity: 1; } }
+.msg-ai--error .msg-ai__bar { background: var(--danger); }
+.msg-ai--error p { color: #5E0B22; }
+
+/* ---------- Leerzustände ---------- */
+.empty {
+  flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 10px; padding: 40px 24px; text-align: center;
+}
+.empty__art { display: flex; gap: 6px; align-items: flex-end; height: 48px; margin-bottom: 6px; }
+.empty__art i { width: 14px; border-radius: 4px; background: var(--c); opacity: .9; }
+.empty__art i:nth-child(1) { height: 28px; --c: var(--src-1); }
+.empty__art i:nth-child(2) { height: 44px; --c: var(--src-2); }
+.empty__art i:nth-child(3) { height: 20px; --c: var(--src-3); }
+.empty__art i:nth-child(4) { height: 36px; --c: var(--src-4); }
+.empty__art i:nth-child(5) { height: 24px; --c: var(--src-5); }
+.empty__art--mono i { background: var(--border); }
+.empty__title { margin: 0; font-size: 18px; font-weight: 800; }
+.empty__text { margin: 0; max-width: 360px; font-size: 14px; line-height: 1.55; color: var(--muted); }
+.empty__actions { margin-top: 8px; display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
+.empty--page { min-height: 420px; }
+/* ---------- Menü ---------- */
+.menu {
+  min-width: 200px; padding: 6px; background: var(--surface); border: 1px solid var(--border);
+  border-radius: var(--radius-md); box-shadow: 0 12px 32px #14123a26;
+  display: flex; flex-direction: column;
+}
+.menu__item {
+  display: flex; align-items: center; gap: 10px; height: 36px; padding: 0 10px; border: 0; border-radius: 6px;
+  background: none; text-align: left; font-size: 14px; font-weight: 600; color: var(--ink);
+}
+.menu__item:hover, .menu__item:focus-visible { background: var(--surface-2); outline: none; }
+.menu__item .icon { color: var(--muted); }
+.menu__sep { height: 1px; margin: 6px 4px; background: var(--border); }
+.menu__item--danger, .menu__item--danger .icon { color: var(--danger); }
+.menu__item--danger:hover { background: var(--danger-bg); }
+
+/* ---------- Dialog ---------- */
+.backdrop { position: fixed; inset: 0; z-index: 80; background: #14123a66; display: grid; place-items: center; padding: 24px; }
+.dialog {
+  width: 100%; max-width: 440px; background: var(--surface); border-radius: var(--radius-lg);
+  box-shadow: 0 24px 64px #14123a40; overflow: hidden;
+}
+.dialog--wide { max-width: 560px; }
+.dialog__body { padding: 24px 24px 8px; }
+.dialog__title { margin: 0; font-size: 18px; font-weight: 800; }
+.dialog__text { margin: 8px 0 0; font-size: 14px; line-height: 1.55; color: var(--muted); }
+.dialog__text strong { color: var(--ink); }
+.dialog__foot { padding: 16px 24px 24px; display: flex; justify-content: flex-end; gap: 8px; }
+.dialog__icon { width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; margin-bottom: 14px; }
+.dialog__icon--danger { background: var(--danger-bg); color: var(--danger); }
+
+/* ---------- Formularfelder ---------- */
+.field { display: flex; flex-direction: column; gap: 6px; margin-top: 16px; }
+.field__label { font-size: 13px; font-weight: 700; }
+.field__row { display: flex; justify-content: space-between; align-items: baseline; }
+.field__help { font-size: 12px; font-weight: 600; color: var(--muted); }
+.field__error { display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 700; color: var(--danger); }
+.input.is-invalid, .input[aria-invalid="true"] { border-color: var(--danger); background: #fff; }
+.input.is-invalid:focus-visible, .input[aria-invalid="true"]:focus-visible { outline-color: var(--danger); }
+
+/* ---------- Toast ----------
+   Dunkle Ink-Fläche wie die Kopfleiste; Typ über farbiges Icon-Badge,
+   farbige Kante links und Restzeit-Leiste unten. Gleitet von unten herein. */
+.toast-region {
+  position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 90;
+  width: min(420px, calc(100vw - 32px));
+  display: flex; flex-direction: column; gap: 8px; align-items: stretch;
+  pointer-events: none;
+}
+.toast {
+  --toast-tone: #B9AEFF;            /* Standard/Info: helles Akzent-Violett */
+  --toast-badge: var(--accent);
+  --toast-glyph: #fff;
+  position: relative; overflow: hidden; pointer-events: auto;
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: start; gap: 12px;
+  padding: 12px 8px 12px 14px; border-radius: var(--radius-md);
+  background: var(--ink); color: #fff;
+  box-shadow: inset 3px 0 0 var(--toast-tone), 0 1px 2px #14123a33, 0 16px 40px #14123a47, 0 8px 32px #6d4cff26;
+  font-size: 14px; font-weight: 600; line-height: 1.4;
+}
+.toast__icon {
+  width: 24px; height: 24px; border-radius: 999px; display: grid; place-items: center;
+  background: var(--toast-badge); color: var(--toast-glyph); flex: none;
+}
+.toast__icon svg { width: 14px; height: 14px; }
+.toast__body { min-width: 0; padding-top: 2px; }
+.toast__title { margin: 0; font-weight: 700; color: #fff; overflow-wrap: anywhere; }
+.toast__text { margin: 2px 0 0; font-size: 13px; font-weight: 500; color: #C9C6E8; overflow-wrap: anywhere; }
+.toast__actions { display: flex; align-items: center; gap: 4px; }
+.toast__action {
+  height: 28px; padding: 0 10px; border: 0; border-radius: 6px; background: transparent;
+  color: var(--toast-tone); font: inherit; font-size: 13px; font-weight: 800; cursor: pointer; white-space: nowrap;
+}
+.toast__action:hover { background: #ffffff14; }
+.toast__close {
+  width: 28px; height: 28px; border: 0; border-radius: 6px; background: transparent; color: #9C98C8;
+  display: grid; place-items: center; cursor: pointer;
+}
+.toast__close:hover { background: #ffffff14; color: #fff; }
+.toast__close svg { width: 14px; height: 14px; }
+.toast :focus-visible { outline: 2px solid var(--toast-tone); outline-offset: 1px; }
+.toast .btn--link { color: var(--toast-tone); }
+
+/* Restzeit – läuft über --toast-duration ab, pausiert bei Hover/Fokus */
+.toast__timer { position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: #ffffff14; }
+.toast__timer > i {
+  display: block; height: 100%; background: var(--toast-tone); transform-origin: left;
+  animation: toast-timer var(--toast-duration, 4s) linear forwards;
+}
+.toast:hover .toast__timer > i, .toast:focus-within .toast__timer > i { animation-play-state: paused; }
+@keyframes toast-timer { from { transform: scaleX(1); } to { transform: scaleX(0); } }
+
+/* Typen */
+.toast--success { --toast-tone: #3DDC97; --toast-badge: #12A574; }
+.toast--warning { --toast-tone: #FFC65C; --toast-badge: #FFC65C; --toast-glyph: #3A2400; }
+.toast--error   { --toast-tone: #FF8FA6; --toast-badge: #E0245E; }
+
+/* Ein- und Ausgleiten */
+.toast.is-entering { animation: toast-in .42s cubic-bezier(.2, .9, .25, 1.15) both; }
+.toast.is-leaving  { animation: toast-out .24s cubic-bezier(.4, 0, 1, 1) both; }
+@keyframes toast-in {
+  from { opacity: 0; transform: translateY(calc(100% + 24px)) scale(.96); }
+  to   { opacity: 1; transform: none; }
+}
+@keyframes toast-out {
+  to { opacity: 0; transform: translateY(12px) scale(.97); }
+}
+/* Fehler zieht beim Erscheinen einmal kurz an, damit er auffällt */
+.toast--error.is-entering { animation: toast-in .42s cubic-bezier(.2, .9, .25, 1.15) both, toast-nudge .32s .42s ease-in-out 1; }
+@keyframes toast-nudge { 25% { translate: -3px 0; } 75% { translate: 3px 0; } }
+
+
+/* ---------- Toast · klein (< 768 px) ----------
+   Volle Breite mit 8 px Rand, sitzt 8 px über dem, was unten liegt:
+   Eingabefeld, Fuß des Bottom-Sheets oder „Zurück zur Antwort“.
+   Dessen Höhe setzt die App als --toast-offset auf .toast-region.
+   Höchstens 2 sichtbar; Wischen nach unten oder zur Seite schließt. */
+@keyframes toast-in-sm  { from { opacity: 0; transform: translateY(calc(100% + 16px)); } to { opacity: 1; transform: none; } }
+@keyframes toast-out-sm { to { opacity: 0; transform: translateY(calc(100% + 16px)); } }
+@media (max-width: 767px) {
+  .toast-region {
+    left: 8px; right: 8px; width: auto; transform: none; gap: 6px;
+    bottom: calc(8px + var(--toast-offset, 65px) + env(safe-area-inset-bottom));
+  }
+  .toast-region .toast {
+    gap: 10px; padding: 10px 4px 10px 12px; border-radius: 12px; font-size: 13px;
+    touch-action: pan-x; user-select: none; -webkit-user-select: none;
+  }
+  .toast-region .toast__icon { width: 22px; height: 22px; }
+  .toast-region .toast__title { font-size: 14px; }
+  .toast-region .toast__text { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .toast-region .toast__action { height: 36px; padding: 0 8px; }
+  .toast-region .toast__close { width: 36px; height: 36px; }
+  .toast-region .toast.is-entering { animation: toast-in-sm .3s cubic-bezier(.22, 1, .36, 1) both; }
+  .toast-region .toast--error.is-entering { animation: toast-in-sm .3s cubic-bezier(.22, 1, .36, 1) both, toast-nudge .28s .3s ease-in-out 1; }
+  .toast-region .toast.is-leaving { animation: toast-out-sm .2s cubic-bezier(.4, 0, 1, 1) both; }
+  .toast-region .toast.is-dragging { animation: none; transition: none; }
+  .toast-region .toast.is-settling { transition: transform .2s cubic-bezier(.22, 1, .36, 1), opacity .2s; }
+}
+
+/* ---------- Anmeldung ---------- */
+.auth { min-height: 100dvh; display: grid; place-items: center; padding: 24px; }
+.auth__card { width: 100%; max-width: 420px; }
+.auth__body { padding: 32px; }
+.auth__brand { display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: 15px; }
+.auth__brand .brand__mark { background: var(--ink); }
+.auth__title { margin: 28px 0 0; font-size: 28px; line-height: 1.15; font-weight: 800; letter-spacing: -0.02em; }
+.auth__lead { margin: 8px 0 0; font-size: 14px; color: var(--muted); }
+.auth__form { margin-top: 8px; }
+.auth__form .banner { margin-top: 20px; }
+.auth__submit { width: 100%; justify-content: center; margin-top: 24px; height: 44px; }
+.auth__foot { margin: 20px 0 0; text-align: center; font-size: 13px; color: var(--muted); }
+.pw { position: relative; }
+.pw .input { padding-right: 44px; }
+.pw .icon-btn { position: absolute; right: 4px; top: 4px; }
+
+@media (max-width: 767px) {
+  .banner--page { padding: 10px 16px; }
+  .banner { flex-wrap: wrap; }
+  .banner__actions { width: 100%; padding-left: 28px; }
+  /* Dialoge werden mobil zum Bottom-Sheet, wie die Fundstelle */
+  .backdrop { place-items: end stretch; padding: 0; }
+  .dialog { max-width: none; border-radius: 20px 20px 0 0; }
+  .dialog__foot { flex-direction: column-reverse; padding-bottom: calc(20px + env(safe-area-inset-bottom)); }
+  .dialog__foot .btn { width: 100%; justify-content: center; height: 44px; }
+  .src-row { grid-template-columns: auto minmax(0, 1fr) auto; }
+  .src-row .src-status { grid-column: 2; grid-row: 2; }
+  .src-row__actions { grid-column: 3; grid-row: 1 / span 2; }
+  .auth { place-items: start stretch; padding: 0; }
+  .auth__card { max-width: none; min-height: 100dvh; border-radius: 0; border: 0; box-shadow: none; background: transparent; }
+  .auth__body { padding: 32px 20px; }
+  /* Toasts mobil: siehe Abschnitt „Toast · klein“ unten */
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spinner, .typing i, .progress--indeterminate > i { animation: none; }
+  .toast.is-entering, .toast--error.is-entering,
+  .toast-region .toast.is-entering, .toast-region .toast--error.is-entering { animation: toast-fade .2s ease both; }
+  .toast.is-leaving, .toast-region .toast.is-leaving { animation: toast-fade .15s ease reverse both; }
+  @keyframes toast-fade { from { opacity: 0; } to { opacity: 1; } }
+}
+
+</style>
+<style>
+/* Nur für diese Referenzseite – nicht ins Produkt übernehmen */
+.ref__toc { margin: 24px 0 8px; display: flex; flex-wrap: wrap; gap: 8px; }
+.ref__toc a { height: 32px; padding: 0 12px; display: inline-flex; align-items: center; border-radius: 999px; background: var(--surface); border: 1px solid var(--border); font-size: 13px; font-weight: 700; text-decoration: none; }
+.ref__toc a:hover { background: var(--surface-2); }
+.ref__sec { margin-top: 56px; scroll-margin-top: 80px; }
+.ref__h { margin: 0; font-size: 24px; font-weight: 800; letter-spacing: -0.01em; }
+.ref__sub { margin: 28px 0 0; font-size: 14px; font-weight: 800; color: var(--muted); text-transform: uppercase; letter-spacing: .08em; }
+.ref__where { margin: 8px 0 0; max-width: 760px; font-size: 14px; line-height: 1.6; color: var(--muted); }
+.ref__stage { margin-top: 16px; border-radius: var(--radius-lg); overflow: hidden; border: 1px dashed #d6d2ea; background: #ffffff80; }
+.ref__stage > .backdrop, .ref__cols > .backdrop { position: relative; inset: auto; z-index: auto; min-height: 360px; }
+.ref__stage--plain { padding: 20px; }
+.ref__stage--flush { background: var(--bg); }
+.ref__cols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.ref__cols:not(.ref__stage--plain) { gap: 0; }
+.ref__cols--menus { grid-template-columns: repeat(2, max-content); gap: 40px; }
+.ref__ws { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 24px; min-height: 420px; }
+.ref__label { margin: 0 0 8px; font-size: 12px; font-weight: 800; color: var(--muted); text-transform: uppercase; letter-spacing: .08em; }
+.ref__notes { margin: 14px 0 0; padding-left: 18px; max-width: 760px; font-size: 13px; line-height: 1.6; color: var(--muted); }
+.ref__notes b { color: var(--ink); }
+.ref code { font-size: 12px; background: var(--surface-2); padding: 1px 5px; border-radius: 4px; color: var(--ink); }
+.ref__toasts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px 32px; }
+.ref__toasts .toast { max-width: 420px; }
+.ref__toasts .toast__timer > i { animation: none; transform: scaleX(.62); }
+.ref__mobile { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 32px; align-items: start; margin-top: 16px; }
+.ref__phone {
+  position: relative; width: 393px; height: 764px; overflow: hidden; border-radius: 36px;
+  background: var(--bg); border: 8px solid var(--ink); box-shadow: 0 24px 60px #14123a40, 0 8px 40px #6d4cff2e;
+  display: flex; flex-direction: column;
+}
+.ref__phone .topbar { position: relative; padding: 0 16px; }
+.ref__phone .account span { display: none; }
+.ref__phone .segmented { display: flex; margin: 12px 16px; padding: 4px; gap: 4px; background: #ffffffcc; border: 1px solid var(--border); border-radius: 12px; }
+.ref__phone .segmented button { flex: 1; height: 36px; border: 0; border-radius: 9px; background: none; font: inherit; font-size: 14px; font-weight: 700; color: var(--muted); }
+.ref__phone .segmented button[aria-selected="true"] { background: var(--ink); color: #fff; }
+.ref__phone .card { flex: 1; min-height: 0; border-radius: 0; border: 0; box-shadow: none; display: flex; flex-direction: column; }
+.ref__phone .chat__log { padding: 16px; }
+.ref__phone .msg-user { max-width: 88%; }
+.ref__phone .composer { padding: 12px 16px; }
+.ref__phone .toast-region { position: absolute; z-index: 5; bottom: calc(8px + var(--toast-offset, 65px)); }
+/* Mobile Toast-Regeln für die Vorschau auf großen Bildschirmen */
+  .ref__phone .toast-region {
+    left: 8px; right: 8px; width: auto; transform: none; gap: 6px;
+    bottom: calc(8px + var(--toast-offset, 65px) + env(safe-area-inset-bottom));
+  }
+  .ref__phone .toast-region .toast {
+    gap: 10px; padding: 10px 4px 10px 12px; border-radius: 12px; font-size: 13px;
+    touch-action: pan-x; user-select: none; -webkit-user-select: none;
+  }
+  .ref__phone .toast-region .toast__icon { width: 22px; height: 22px; }
+  .ref__phone .toast-region .toast__title { font-size: 14px; }
+  .ref__phone .toast-region .toast__text { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .ref__phone .toast-region .toast__action { height: 36px; padding: 0 8px; }
+  .ref__phone .toast-region .toast__close { width: 36px; height: 36px; }
+  .ref__phone .toast-region .toast.is-entering { animation: toast-in-sm .3s cubic-bezier(.22, 1, .36, 1) both; }
+  .ref__phone .toast-region .toast--error.is-entering { animation: toast-in-sm .3s cubic-bezier(.22, 1, .36, 1) both, toast-nudge .28s .3s ease-in-out 1; }
+  .ref__phone .toast-region .toast.is-leaving { animation: toast-out-sm .2s cubic-bezier(.4, 0, 1, 1) both; }
+  .ref__phone .toast-region .toast.is-dragging { animation: none; transition: none; }
+  .ref__phone .toast-region .toast.is-settling { transition: transform .2s cubic-bezier(.22, 1, .36, 1), opacity .2s; }
+.ref__phone .toast[data-static] .toast__timer > i { animation: none; transform: scaleX(.62); }
+.ref__side { display: flex; flex-direction: column; gap: 4px; }
+.ref__side .ref__demo { margin-top: 0; }
+@media (max-width: 767px) {
+  .ref__mobile { grid-template-columns: minmax(0, 1fr); }
+  .ref__phone { display: none; }
+}
+.ref__demo { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+@media (max-width: 767px) {
+  .ref__toasts { grid-template-columns: minmax(0, 1fr); }
+  .ref__cols, .ref__ws { grid-template-columns: minmax(0, 1fr); }
+  .ref__cols--menus { grid-template-columns: minmax(0, 1fr); gap: 20px; }
+  .ref__stage > .backdrop, .ref__cols > .backdrop { min-height: 0; padding-top: 80px; }
+}
+</style>
+</head>
+<body>
+<header class="topbar">
+  <div class="topbar__left">
+    <a class="brand" href="uebersicht.html"><span class="brand__mark" aria-hidden="true"></span>Notizbücher</a>
+    <span class="crumb">/ <strong>Zustände</strong></span>
+  </div>
+  <div class="topbar__right">
+    <div class="account"><div class="avatar">P</div><span>Prüfkonto</span></div>
+    <button class="logout" type="button">Abmelden</button>
+  </div>
+</header>
+
+<main class="page ref">
+  <div class="page__head">
+    <div>
+      <h1 class="page__title">Zustände</h1>
+      <p class="page__lead">Referenz für Upload, Quellenstatus, Fehler, Hinweise, Leerzustände, Umbenennen, Löschen und Toasts. Alle Klassen stehen in styles.css.</p>
+    </div>
+  </div>
+
+  <nav class="ref__toc" aria-label="Inhalt">
+    <a href="#upload">1 Upload</a><a href="#status">2 Quellenstatus</a><a href="#fehler">3 Fehler</a><a href="#hinweis">4 Hinweise</a><a href="#leer">5 Leerzustände</a><a href="#verwalten">6 Umbenennen &amp; Löschen</a><a href="#toasts">7 Toasts</a><a href="anmelden.html">8 Anmeldung ↗</a>
+  </nav>
+
+  <!-- ===================== 1 UPLOAD ===================== -->
+  <section class="ref__sec" id="upload">
+    <h2 class="ref__h">1 · Upload-Fortschritt</h2>
+    <p class="ref__where">Öffnet über „+ PDF“ in der Quellen-Karte oder „Neues Notizbuch“. Dateien lassen sich auch direkt auf die Quellen-Karte ziehen (<code>.dropzone.is-over</code>). Nach dem Hochladen läuft die Verarbeitung weiter; der Dialog darf geschlossen werden.</p>
+    <div class="ref__stage">
+      <div class="backdrop">
+        <div class="dialog dialog--wide" role="dialog" aria-modal="true" aria-labelledby="up-t">
+          <div class="dialog__body">
+            <h3 class="dialog__title" id="up-t">PDFs hinzufügen</h3>
+            <p class="dialog__text">Zu <strong>Deutsche Bahn</strong></p>
+            <div class="dropzone" style="margin-top:16px">
+              <div class="dropzone__icon"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2"><path d="M10 13V3M6 7l4-4 4 4M3 13v3a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-3"/></svg></div>
+              <strong>PDFs hierher ziehen</strong>
+              <p>oder <button class="btn btn--link" type="button">Dateien auswählen</button></p>
+            </div>
+            <ul class="upload-list" style="margin-top:16px">
+              <li class="upload-item">
+                <div class="upload-item__file">PDF</div>
+                <div>
+                  <div class="upload-item__top"><span>DB_Nachhaltigkeit_2024.pdf</span><span>64 %</span></div>
+                  <div class="progress" role="progressbar" aria-valuenow="64" aria-valuemin="0" aria-valuemax="100" aria-label="Upload DB_Nachhaltigkeit_2024.pdf"><i style="--p:64%"></i></div>
+                  <div class="upload-item__msg">Wird hochgeladen · 11,2 von 17,5 MB</div>
+                </div>
+                <button class="icon-btn" aria-label="Upload abbrechen"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>
+              </li>
+              <li class="upload-item">
+                <div class="upload-item__file">PDF</div>
+                <div>
+                  <div class="upload-item__top"><span>DB_Konzernlagebericht.pdf</span><span class="src-status src-status--processing"><span class="spinner"></span>Wird verarbeitet</span></div>
+                  <div class="progress progress--indeterminate" aria-label="Wird verarbeitet"><i></i></div>
+                  <div class="upload-item__msg">Text wird erkannt. Das kann bei großen PDFs einige Minuten dauern.</div>
+                </div>
+                <span></span>
+              </li>
+              <li class="upload-item">
+                <div class="upload-item__file">PDF</div>
+                <div>
+                  <div class="upload-item__top"><span>DB_Faktenbuch.pdf</span><span class="src-status src-status--ready"><svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2"><path d="m3 8 3 3 7-7"/></svg>Bereit</span></div>
+                  <div class="upload-item__msg">86 Seiten</div>
+                </div>
+                <span></span>
+              </li>
+              <li class="upload-item is-error">
+                <div class="upload-item__file">PDF</div>
+                <div>
+                  <div class="upload-item__top"><span>Scan_Vertrag_alt.pdf</span><span class="src-status src-status--error"><svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"><circle cx="8" cy="8" r="6.5"/><path d="M8 4.5v4M8 11v.5"/></svg>Fehler</span></div>
+                  <div class="upload-item__msg">Upload unterbrochen. Prüfe die Verbindung und versuche es erneut.</div>
+                </div>
+                <button class="btn btn--ghost btn--sm" type="button">Erneut versuchen</button>
+              </li>
+            </ul>
+          </div>
+          <div class="dialog__foot">
+            <button class="btn btn--primary" type="button">Fertig</button>
+          </div>
+        </div>
+      </div>
+    </div>
+    <ul class="ref__notes">
+      <li>Phasen pro Datei: <b>Wird hochgeladen</b> (Fortschritt in %) → <b>Wird verarbeitet</b> (unbestimmter Balken) → <b>Bereit</b> oder <b>Fehler</b>.</li>
+      <li>Abgelehnte Dateien (kein PDF, zu groß) erscheinen sofort als Fehlerzeile mit Grund, ohne Balken.</li>
+    </ul>
+  </section>
+
+  <!-- ===================== 2 QUELLENSTATUS ===================== -->
+  <section class="ref__sec" id="status">
+    <h2 class="ref__h">2 · Quellenstatus und „Erneut verarbeiten“</h2>
+    <p class="ref__where">Status sitzt an der Quelle selbst: im Tab der Quellen-Karte, in der Liste „Quellen verwalten“ und im PDF-Bereich, solange die gewählte Quelle nicht bereit ist. Die Quellenfarbe bekommt eine PDF erst, wenn sie bereit ist.</p>
+
+    <div class="ref__stage ref__stage--plain">
+      <section class="card" aria-label="Quellen">
+        <div class="spectrum"></div>
+        <div class="card__head">
+          <div class="sources__tabs" role="tablist" aria-label="Quellen">
+            <h3 class="card__title" style="margin-right:6px">Quellen</h3>
+            <button class="src-tab" role="tab" aria-selected="false" style="--c:var(--src-1)">DB_IB24_d_web_01.pdf</button>
+            <button class="src-tab is-processing" role="tab" aria-selected="true"><span class="spinner"></span>DB_Konzernlagebericht.pdf</button>
+            <button class="src-tab is-error" role="tab" aria-selected="false"><svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" style="width:14px;height:14px"><circle cx="8" cy="8" r="6.5"/><path d="M8 4.5v4M8 11v.5"/></svg>Scan_Vertrag_alt.pdf</button>
+            <button class="src-tab src-tab--add">+ PDF</button>
+          </div>
+          <div class="card__tools">
+            <button class="icon-btn" aria-label="Quellen verwalten"><svg viewBox="0 0 16 16" fill="currentColor"><circle cx="3" cy="8" r="1.5"/><circle cx="8" cy="8" r="1.5"/><circle cx="13" cy="8" r="1.5"/></svg></button>
+          </div>
+        </div>
+        <div class="viewer" style="min-height:260px">
+          <div class="empty">
+            <span class="spinner" style="width:28px;height:28px;border-width:3px;color:var(--glow-blue)"></span>
+            <h4 class="empty__title">DB_Konzernlagebericht.pdf wird verarbeitet</h4>
+            <p class="empty__text">Seite 84 von 318. Sobald das PDF bereit ist, erscheint es hier und fließt in die Antworten ein.</p>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <div class="ref__stage ref__stage--plain">
+      <section class="card" aria-label="Quellen verwalten" style="max-width:640px">
+        <div class="card__head"><h3 class="card__title">Quellen verwalten</h3><span class="status">4 PDFs</span></div>
+        <div style="padding:4px 20px 8px">
+          <ul class="src-list">
+            <li class="src-row">
+              <i class="dot" style="--c:var(--src-1)"></i>
+              <div><div class="src-row__name">DB_IB24_d_web_01.pdf</div><div class="src-row__meta">318 Seiten · 24,1 MB</div></div>
+              <span class="src-status src-status--ready"><svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2"><path d="m3 8 3 3 7-7"/></svg>Bereit</span>
+              <div class="src-row__actions"><button class="icon-btn" aria-label="Optionen für DB_IB24_d_web_01.pdf"><svg viewBox="0 0 16 16" fill="currentColor"><circle cx="3" cy="8" r="1.5"/><circle cx="8" cy="8" r="1.5"/><circle cx="13" cy="8" r="1.5"/></svg></button></div>
+            </li>
+            <li class="src-row">
+              <i class="dot" style="--c:var(--border)"></i>
+              <div><div class="src-row__name">DB_Konzernlagebericht.pdf</div><div class="src-row__meta">Seite 84 von 318</div></div>
+              <span class="src-status src-status--processing"><span class="spinner"></span>Wird verarbeitet</span>
+              <div class="src-row__actions"><button class="icon-btn" aria-label="Optionen für DB_Konzernlagebericht.pdf"><svg viewBox="0 0 16 16" fill="currentColor"><circle cx="3" cy="8" r="1.5"/><circle cx="8" cy="8" r="1.5"/><circle cx="13" cy="8" r="1.5"/></svg></button></div>
+            </li>
+            <li class="src-row">
+              <i class="dot" style="--c:var(--border)"></i>
+              <div><div class="src-row__name">DB_Faktenbuch_2024.pdf</div><div class="src-row__meta">Wartet auf Verarbeitung</div></div>
+              <span class="src-status src-status--queued"><svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"><circle cx="8" cy="8" r="6.5"/><path d="M8 5v3l2 1.5"/></svg>In Warteschlange</span>
+              <div class="src-row__actions"><button class="icon-btn" aria-label="Optionen für DB_Faktenbuch_2024.pdf"><svg viewBox="0 0 16 16" fill="currentColor"><circle cx="3" cy="8" r="1.5"/><circle cx="8" cy="8" r="1.5"/><circle cx="13" cy="8" r="1.5"/></svg></button></div>
+            </li>
+            <li class="src-row">
+              <i class="dot" style="--c:var(--border)"></i>
+              <div><div class="src-row__name">Scan_Vertrag_alt.pdf</div><div class="src-row__meta src-row__meta--error">Kein lesbarer Text gefunden. Gescannte Seiten brauchen Texterkennung.</div></div>
+              <span class="src-status src-status--error"><svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"><circle cx="8" cy="8" r="6.5"/><path d="M8 4.5v4M8 11v.5"/></svg>Fehler</span>
+              <div class="src-row__actions"><button class="btn btn--ghost btn--sm" type="button">Erneut verarbeiten</button></div>
+            </li>
+          </ul>
+        </div>
+      </section>
+    </div>
+    <ul class="ref__notes">
+      <li>Status-Werte: <code>queued</code> · <code>processing</code> · <code>ready</code> · <code>error</code> → Klassen <code>.src-status--queued|processing|ready|error</code>, im Tab <code>.is-processing</code> / <code>.is-error</code>.</li>
+      <li>„Erneut verarbeiten“ steht nur bei Fehler als sichtbarer Knopf; bei bereiten Quellen liegt es im ⋯-Menü (siehe 6). Nach Klick wechselt die Zeile sofort auf „In Warteschlange“.</li>
+      <li>Der Fehlertext nennt die Ursache und was hilft. Er kommt aus dem Backend; der Text hier ist ein Beispiel.</li>
+    </ul>
+  </section>
+
+  <!-- ===================== 3 FEHLER ===================== -->
+  <section class="ref__sec" id="fehler">
+    <h2 class="ref__h">3 · Fehlerbanner</h2>
+    <p class="ref__where">Drei Ebenen: Seitenbanner unter der Kopfleiste für Probleme, die alles betreffen; Banner in der Karte für ein Problem im Bereich; Fehler direkt in der Antwort, wenn eine einzelne Frage scheitert. Fehler sind dunkles Karmin mit Icon, nie Koralle – damit sie nicht wie Quelle 2 aussehen.</p>
+
+    <div class="ref__stage ref__stage--flush">
+      <div class="banner banner--error banner--page" role="alert">
+        <svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"><circle cx="8" cy="8" r="6.5"/><path d="M8 4.5v4M8 11v.5"/></svg>
+        <div class="banner__text"><strong>Keine Verbindung zum Server.</strong>Fragen und Uploads sind gerade nicht möglich.</div>
+        <div class="banner__actions"><button class="btn btn--sm" type="button">Erneut versuchen</button></div>
+      </div>
+      <div style="height:80px;display:grid;place-items:center;color:var(--muted);font-size:13px;font-weight:600">… Seite darunter bleibt sichtbar</div>
+    </div>
+
+    <div class="ref__stage ref__stage--plain ref__cols">
+      <div class="banner banner--warning" role="status">
+        <svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 2 1.5 13.5h13L8 2Z"/><path d="M8 6.5v3M8 11.5v.5"/></svg>
+        <div class="banner__text"><strong>1 Quelle konnte nicht verarbeitet werden.</strong>Antworten berücksichtigen Scan_Vertrag_alt.pdf nicht.</div>
+        <div class="banner__actions"><button class="btn btn--sm" type="button">Ansehen</button><button class="icon-btn" aria-label="Schließen"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 4l8 8M12 4l-8 8"/></svg></button></div>
+      </div>
+      <div class="banner banner--error" role="alert">
+        <svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"><circle cx="8" cy="8" r="6.5"/><path d="M8 4.5v4M8 11v.5"/></svg>
+        <div class="banner__text"><strong>PDF konnte nicht geladen werden.</strong>Die Seite lässt sich gerade nicht anzeigen.</div>
+        <div class="banner__actions"><button class="btn btn--sm" type="button">Neu laden</button></div>
+      </div>
+    </div>
+
+    <div class="ref__stage ref__stage--plain">
+      <section class="card" aria-label="Chat" style="max-width:560px">
+        <div class="card__body chat__log">
+          <div class="msg-user">Wie hoch war der Umsatz im Fernverkehr 2024?</div>
+          <div class="msg-ai msg-ai--error" role="alert">
+            <div class="msg-ai__bar"></div>
+            <div>
+              <p><strong>Die Antwort konnte nicht erstellt werden.</strong> Der Dienst hat nicht rechtzeitig reagiert.</p>
+              <button class="btn btn--ghost btn--sm" type="button" style="margin-top:8px">Erneut fragen</button>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+    <ul class="ref__notes">
+      <li>Seitenbanner: <code>.banner.banner--error.banner--page</code> direkt nach <code>.topbar</code>, volle Breite, bleibt bis das Problem behoben ist.</li>
+      <li>Karten-Banner: <code>.banner--warning</code> / <code>.banner--error</code> oben im Kartenkörper, mit 16 px Abstand.</li>
+      <li>Fehlgeschlagene Antwort ersetzt die KI-Antwort an ihrer Stelle; die Frage bleibt stehen.</li>
+    </ul>
+  </section>
+
+  <!-- ===================== 4 HINWEISE ===================== -->
+  <section class="ref__sec" id="hinweis">
+    <h2 class="ref__h">4 · Hinweisleiste</h2>
+    <p class="ref__where">Schmale Leiste direkt über dem Eingabefeld. Sie sagt, womit die nächste Antwort rechnet – und verschwindet, sobald es nichts mehr zu sagen gibt.</p>
+    <div class="ref__stage ref__stage--plain ref__cols">
+      <section class="card" aria-label="Chat">
+        <div class="card__head"><h3 class="card__title">Chat</h3><span class="status"><span class="dots"><i style="background:var(--src-1)"></i><i style="background:var(--border)"></i></span>1 von 2 Quellen bereit</span></div>
+        <div class="card__body chat__log" style="min-height:150px">
+          <div class="msg-user">Welche Ziele nennt der Lagebericht?</div>
+          <div class="msg-ai">
+            <div class="msg-ai__bar"></div>
+            <div><span class="typing" aria-label="Antwort wird erstellt"><i></i><i></i><i></i></span></div>
+          </div>
+        </div>
+        <div class="hint" role="status">
+          <span class="spinner"></span>
+          <span class="hint__text">DB_Konzernlagebericht.pdf wird noch verarbeitet. Antworten nutzen bisher 1 von 2 Quellen.</span>
+        </div>
+        <form class="composer" onsubmit="return false">
+          <input class="input" placeholder="Frage zu allen Quellen …" aria-label="Frage">
+          <button class="btn btn--primary" type="submit" disabled>Fragen</button>
+        </form>
+      </section>
+      <section class="card" aria-label="Chat">
+        <div class="card__head"><h3 class="card__title">Chat</h3><span class="status">Keine Quelle bereit</span></div>
+        <div class="card__body chat__log" style="min-height:150px"></div>
+        <div class="hint hint--warning" role="status">
+          <svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 2 1.5 13.5h13L8 2Z"/><path d="M8 6.5v3M8 11.5v.5"/></svg>
+          <span class="hint__text">Füge zuerst ein PDF hinzu, dann kannst du Fragen stellen.</span>
+          <button class="btn btn--link" type="button" style="font-size:13px">PDF hinzufügen</button>
+        </div>
+        <form class="composer" onsubmit="return false">
+          <input class="input" placeholder="Frage zu allen Quellen …" aria-label="Frage" disabled>
+          <button class="btn btn--primary" type="submit" disabled>Fragen</button>
+        </form>
+      </section>
+    </div>
+    <ul class="ref__notes">
+      <li>Während eine Antwort läuft: Tippen-Punkte an der Stelle der Antwort, „Fragen“ ist gesperrt.</li>
+      <li>Im Kopf passt sich die Statuszeile an („1 von 2 Quellen bereit“); Punkte nicht bereiter Quellen sind grau.</li>
+    </ul>
+  </section>
+
+  <!-- ===================== 5 LEER ===================== -->
+  <section class="ref__sec" id="leer">
+    <h2 class="ref__h">5 · Leerzustände</h2>
+    <p class="ref__where">Jede leere Fläche sagt, was hierher gehört, und bietet den einen nächsten Schritt.</p>
+
+    <h3 class="ref__sub">Übersicht ohne Notizbücher</h3>
+    <div class="ref__stage ref__stage--plain">
+      <div class="card"><div class="empty empty--page">
+        <div class="empty__art" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
+        <h4 class="empty__title">Noch kein Notizbuch</h4>
+        <p class="empty__text">Ein Notizbuch sammelt PDFs zu einem Thema. Danach kannst du Fragen dazu stellen und siehst zu jeder Antwort die Fundstelle.</p>
+        <div class="empty__actions"><button class="btn btn--primary" type="button"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M8 3v10M3 8h10"/></svg>Neues Notizbuch</button></div>
+      </div></div>
+    </div>
+
+    <h3 class="ref__sub">Suche ohne Treffer</h3>
+    <div class="ref__stage ref__stage--plain">
+      <div class="empty" style="padding:32px 24px">
+        <div class="empty__art empty__art--mono" aria-hidden="true"><i></i><i></i><i></i></div>
+        <h4 class="empty__title">Kein Notizbuch zu „Siemens“</h4>
+        <p class="empty__text">Prüfe die Schreibweise oder suche nach einem anderen Begriff.</p>
+        <div class="empty__actions"><button class="btn btn--ghost" type="button">Suche zurücksetzen</button></div>
+      </div>
+    </div>
+
+    <h3 class="ref__sub">Neues Notizbuch ohne Quellen</h3>
+    <div class="ref__stage ref__stage--plain">
+      <div class="ref__ws">
+        <section class="card" aria-label="Chat">
+          <div class="spectrum" style="--spectrum:var(--border)"></div>
+          <div class="card__head"><h3 class="card__title">Chat</h3><span class="status">Keine Quellen</span></div>
+          <div class="empty">
+            <div class="empty__art empty__art--mono" aria-hidden="true"><i></i><i></i><i></i></div>
+            <h4 class="empty__title">Fragen kommen nach den PDFs</h4>
+            <p class="empty__text">Sobald ein PDF bereit ist, kannst du hier fragen. Jede Antwort zeigt, aus welcher Quelle sie stammt.</p>
+          </div>
+          <form class="composer" onsubmit="return false">
+            <input class="input" placeholder="Frage zu allen Quellen …" aria-label="Frage" disabled>
+            <button class="btn btn--primary" type="submit" disabled>Fragen</button>
+          </form>
+        </section>
+        <section class="card" aria-label="Quellen">
+          <div class="spectrum" style="--spectrum:var(--border)"></div>
+          <div class="card__head"><h3 class="card__title">Quellen</h3></div>
+          <div class="viewer" style="align-items:stretch">
+            <div class="dropzone" style="flex:1;justify-content:center">
+              <div class="dropzone__icon"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2"><path d="M10 13V3M6 7l4-4 4 4M3 13v3a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-3"/></svg></div>
+              <strong>Erstes PDF hinzufügen</strong>
+              <p>Hierher ziehen oder auswählen. Mehrere Dateien gehen auf einmal.</p>
+              <button class="btn btn--primary" type="button" style="margin-top:8px">PDFs auswählen</button>
+            </div>
+          </div>
+        </section>
+      </div>
+    </div>
+
+    <h3 class="ref__sub">Chat mit Quellen, noch keine Frage</h3>
+    <div class="ref__stage ref__stage--plain">
+      <section class="card" aria-label="Chat" style="max-width:560px">
+        <div class="spectrum"></div>
+        <div class="card__head"><h3 class="card__title">Chat</h3><span class="status"><span class="dots"><i style="background:var(--src-1)"></i><i style="background:var(--src-2)"></i></span>2 Quellen bereit</span></div>
+        <div class="empty" style="min-height:220px">
+          <div class="empty__art" aria-hidden="true"><i></i><i></i></div>
+          <h4 class="empty__title">Frag deine Quellen</h4>
+          <p class="empty__text">Zum Beispiel: „Welche Ziele nennt der Bericht für 2025?“ Zu jeder Antwort siehst du die Fundstelle im PDF.</p>
+        </div>
+        <form class="composer" onsubmit="return false">
+          <input class="input" placeholder="Frage zu allen Quellen …" aria-label="Frage">
+          <button class="btn btn--primary" type="submit">Fragen</button>
+        </form>
+      </section>
+    </div>
+    <ul class="ref__notes">
+      <li>Bunte Balken (<code>.empty__art</code>) nur, wenn Quellen da sind oder gleich kommen; graue (<code>.empty__art--mono</code>) bei „nichts gefunden“ und „noch nichts möglich“.</li>
+      <li>Ein leeres Notizbuch hat einen grauen Spektrum-Streifen; er färbt sich mit der ersten bereiten Quelle.</li>
+    </ul>
+  </section>
+
+  <!-- ===================== 6 VERWALTEN ===================== -->
+  <section class="ref__sec" id="verwalten">
+    <h2 class="ref__h">6 · Umbenennen und Löschen</h2>
+    <p class="ref__where">Über das ⋯-Menü auf der Notizbuch-Karte und an jeder Quelle. Umbenennen im Dialog, Löschen immer mit Bestätigung. Mobil werden Dialoge zum Bottom-Sheet, wie die Fundstelle.</p>
+    <div class="ref__stage ref__stage--plain ref__cols ref__cols--menus">
+      <div>
+        <p class="ref__label">Menü Notizbuch</p>
+        <div class="menu" role="menu">
+          <button class="menu__item" role="menuitem"><svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 2.5 13.5 5 6 12.5H3.5V10L11 2.5Z"/></svg>Umbenennen</button>
+          <button class="menu__item" role="menuitem"><svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 3v10M3 8h10"/></svg>PDFs hinzufügen</button>
+          <div class="menu__sep" role="separator"></div>
+          <button class="menu__item menu__item--danger" role="menuitem"><svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.6 8.5h5.8l.6-8.5"/></svg>Notizbuch löschen</button>
+        </div>
+      </div>
+      <div>
+        <p class="ref__label">Menü Quelle</p>
+        <div class="menu" role="menu">
+          <button class="menu__item" role="menuitem"><svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 2.5 13.5 5 6 12.5H3.5V10L11 2.5Z"/></svg>Umbenennen</button>
+          <button class="menu__item" role="menuitem"><svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"><path d="M13 8a5 5 0 1 1-1.5-3.5M13 3v2.5h-2.5"/></svg>Erneut verarbeiten</button>
+          <button class="menu__item" role="menuitem"><svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 2v8M5 7l3 3 3-3M3 13h10"/></svg>Herunterladen</button>
+          <div class="menu__sep" role="separator"></div>
+          <button class="menu__item menu__item--danger" role="menuitem"><svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.6 8.5h5.8l.6-8.5"/></svg>Aus Notizbuch entfernen</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="ref__stage ref__cols">
+      <div class="backdrop">
+        <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="rn-t">
+          <form onsubmit="return false">
+            <div class="dialog__body">
+              <h3 class="dialog__title" id="rn-t">Notizbuch umbenennen</h3>
+              <label class="field">
+                <span class="field__label">Name</span>
+                <input class="input" value="Deutsche Bahn · Berichte 2024" autofocus>
+              </label>
+            </div>
+            <div class="dialog__foot">
+              <button class="btn btn--ghost" type="button">Abbrechen</button>
+              <button class="btn btn--primary" type="submit">Speichern</button>
+            </div>
+          </form>
+        </div>
+      </div>
+      <div class="backdrop">
+        <div class="dialog" role="alertdialog" aria-modal="true" aria-labelledby="del-t" aria-describedby="del-d">
+          <div class="dialog__body">
+            <div class="dialog__icon dialog__icon--danger"><svg width="20" height="20" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.6 8.5h5.8l.6-8.5"/></svg></div>
+            <h3 class="dialog__title" id="del-t">„Deutsche Bahn“ löschen?</h3>
+            <p class="dialog__text" id="del-d">Die <strong>2 PDFs</strong> und der gesamte Chat werden gelöscht. Das lässt sich nicht rückgängig machen.</p>
+          </div>
+          <div class="dialog__foot">
+            <button class="btn btn--ghost" type="button">Abbrechen</button>
+            <button class="btn btn--danger" type="button">Endgültig löschen</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="ref__stage ref__stage--plain ref__cols">
+      <div class="backdrop" style="min-height:0;padding:0;background:none">
+        <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="rn2-t">
+          <div class="dialog__body">
+            <h3 class="dialog__title" id="rn2-t">Notizbuch umbenennen</h3>
+            <label class="field">
+              <span class="field__label">Name</span>
+              <input class="input is-invalid" value="" aria-invalid="true" aria-describedby="rn2-e">
+              <span class="field__error" id="rn2-e"><svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" style="width:14px;height:14px"><circle cx="8" cy="8" r="6.5"/><path d="M8 4.5v4M8 11v.5"/></svg>Bitte gib einen Namen ein.</span>
+            </label>
+          </div>
+          <div class="dialog__foot">
+            <button class="btn btn--ghost" type="button">Abbrechen</button>
+            <button class="btn btn--primary" type="button">Speichern</button>
+          </div>
+        </div>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:10px;align-items:flex-start;justify-content:center">
+        <p class="ref__label">Bestätigung danach (Toast, 4 s)</p>
+        <div class="toast toast--success" role="status">
+          <span class="toast__icon" aria-hidden="true"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m3.5 8.5 3 3 6-6.5"/></svg></span>
+          <div class="toast__body"><p class="toast__title">Notizbuch umbenannt</p><p class="toast__text">„Deutsche Bahn · Berichte 2024“</p></div>
+          <div class="toast__actions"><button class="toast__close" type="button" aria-label="Schließen"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m4 4 8 8M12 4l-8 8"/></svg></button></div>
+          <div class="toast__timer" aria-hidden="true"><i></i></div>
+        </div><div class="toast" role="status">
+          <span class="toast__icon" aria-hidden="true"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M8 7v5.5M8 3.5v.01"/></svg></span>
+          <div class="toast__body"><p class="toast__title">Notizbuch gelöscht</p></div>
+          <div class="toast__actions"><button class="toast__close" type="button" aria-label="Schließen"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m4 4 8 8M12 4l-8 8"/></svg></button></div>
+          <div class="toast__timer" aria-hidden="true"><i></i></div>
+        </div><div class="toast toast--success" role="status">
+          <span class="toast__icon" aria-hidden="true"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m3.5 8.5 3 3 6-6.5"/></svg></span>
+          <div class="toast__body"><p class="toast__title">Scan_Vertrag_alt.pdf entfernt</p></div>
+          <div class="toast__actions"><button class="toast__action" type="button">Rückgängig</button><button class="toast__close" type="button" aria-label="Schließen"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m4 4 8 8M12 4l-8 8"/></svg></button></div>
+          <div class="toast__timer" aria-hidden="true"><i></i></div>
+        </div>
+      </div>
+    </div>
+    <ul class="ref__notes">
+      <li>Quelle entfernen nutzt denselben Dialog: Titel „Scan_Vertrag_alt.pdf entfernen?“, Text „Antworten nutzen dieses PDF danach nicht mehr. Der bisherige Chat bleibt.“, Knopf „Entfernen“.</li>
+      <li>Toasts: Aufbau, Typen und Verhalten siehe <a href="#toasts">7 · Toasts</a>.</li>
+      <li>Fokus: Beim Öffnen liegt er im Namensfeld bzw. auf „Abbrechen“; Esc schließt; danach zurück auf den ⋯-Knopf.</li>
+    </ul>
+  </section>
+
+  <!-- ===================== 7 TOASTS ===================== -->
+  <section class="ref__sec" id="toasts">
+    <h2 class="ref__h">7 · Toasts</h2>
+    <p class="ref__where">Kurze Rückmeldung nach einer Aktion. Gleiten unten mittig herein, mobil volle Breite über dem Eingabefeld (Vorschau weiter unten). Der Typ steckt in Icon-Badge, Kante links und Restzeit-Leiste – nie nur in der Farbe. Dauerhafte Probleme (z. B. PDF nicht lesbar) gehören als Banner bzw. Quellenstatus in die Karte; der Toast meldet nur, dass es passiert ist.</p>
+    <div class="ref__stage ref__stage--plain">
+      <div class="ref__toasts"><div><p class="ref__label">Erfolg · 4 s</p><div style="display:flex;flex-direction:column;gap:8px"><div class="toast toast--success" role="status">
+          <span class="toast__icon" aria-hidden="true"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m3.5 8.5 3 3 6-6.5"/></svg></span>
+          <div class="toast__body"><p class="toast__title">Notizbuch gespeichert</p><p class="toast__text">„Deutsche Bahn · Berichte 2024“</p></div>
+          <div class="toast__actions"><button class="toast__close" type="button" aria-label="Schließen"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m4 4 8 8M12 4l-8 8"/></svg></button></div>
+          <div class="toast__timer" aria-hidden="true"><i></i></div>
+        </div><div class="toast toast--success" role="status">
+          <span class="toast__icon" aria-hidden="true"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m3.5 8.5 3 3 6-6.5"/></svg></span>
+          <div class="toast__body"><p class="toast__title">3 PDFs hinzugefügt</p><p class="toast__text">Werden jetzt verarbeitet – du kannst schon fragen.</p></div>
+          <div class="toast__actions"><button class="toast__close" type="button" aria-label="Schließen"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m4 4 8 8M12 4l-8 8"/></svg></button></div>
+          <div class="toast__timer" aria-hidden="true"><i></i></div>
+        </div><div class="toast toast--success" role="status">
+          <span class="toast__icon" aria-hidden="true"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m3.5 8.5 3 3 6-6.5"/></svg></span>
+          <div class="toast__body"><p class="toast__title">Scan_Vertrag_alt.pdf entfernt</p></div>
+          <div class="toast__actions"><button class="toast__action" type="button">Rückgängig</button><button class="toast__close" type="button" aria-label="Schließen"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m4 4 8 8M12 4l-8 8"/></svg></button></div>
+          <div class="toast__timer" aria-hidden="true"><i></i></div>
+        </div></div></div><div><p class="ref__label">Warnung · 6 s</p><div style="display:flex;flex-direction:column;gap:8px"><div class="toast toast--warning" role="status">
+          <span class="toast__icon" aria-hidden="true"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M8 3.5v5.5M8 12.5v.01"/></svg></span>
+          <div class="toast__body"><p class="toast__title">Antwort ohne eine Quelle</p><p class="toast__text">Scan_Vertrag_alt.pdf ist nicht lesbar und wurde nicht berücksichtigt.</p></div>
+          <div class="toast__actions"><button class="toast__action" type="button">Ansehen</button><button class="toast__close" type="button" aria-label="Schließen"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m4 4 8 8M12 4l-8 8"/></svg></button></div>
+          <div class="toast__timer" aria-hidden="true"><i></i></div>
+        </div><div class="toast toast--warning" role="status">
+          <span class="toast__icon" aria-hidden="true"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M8 3.5v5.5M8 12.5v.01"/></svg></span>
+          <div class="toast__body"><p class="toast__title">2 Dateien übersprungen</p><p class="toast__text">Es werden nur PDFs unterstützt.</p></div>
+          <div class="toast__actions"><button class="toast__close" type="button" aria-label="Schließen"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m4 4 8 8M12 4l-8 8"/></svg></button></div>
+          <div class="toast__timer" aria-hidden="true"><i></i></div>
+        </div></div></div><div><p class="ref__label">Fehler · bleibt bis geschlossen</p><div style="display:flex;flex-direction:column;gap:8px"><div class="toast toast--error" role="alert">
+          <span class="toast__icon" aria-hidden="true"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="m4.5 4.5 7 7M11.5 4.5l-7 7"/></svg></span>
+          <div class="toast__body"><p class="toast__title">Speichern fehlgeschlagen</p><p class="toast__text">Bitte prüfe deine Verbindung.</p></div>
+          <div class="toast__actions"><button class="toast__action" type="button">Erneut versuchen</button><button class="toast__close" type="button" aria-label="Schließen"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m4 4 8 8M12 4l-8 8"/></svg></button></div>
+          
+        </div><div class="toast toast--error" role="alert">
+          <span class="toast__icon" aria-hidden="true"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="m4.5 4.5 7 7M11.5 4.5l-7 7"/></svg></span>
+          <div class="toast__body"><p class="toast__title">Upload abgebrochen</p><p class="toast__text">DB_Faktenbuch.pdf konnte nicht hochgeladen werden.</p></div>
+          <div class="toast__actions"><button class="toast__action" type="button">Erneut</button><button class="toast__close" type="button" aria-label="Schließen"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m4 4 8 8M12 4l-8 8"/></svg></button></div>
+          
+        </div></div></div><div><p class="ref__label">Neutral · 4 s</p><div style="display:flex;flex-direction:column;gap:8px"><div class="toast" role="status">
+          <span class="toast__icon" aria-hidden="true"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M8 7v5.5M8 3.5v.01"/></svg></span>
+          <div class="toast__body"><p class="toast__title">Link kopiert</p></div>
+          <div class="toast__actions"><button class="toast__close" type="button" aria-label="Schließen"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m4 4 8 8M12 4l-8 8"/></svg></button></div>
+          <div class="toast__timer" aria-hidden="true"><i></i></div>
+        </div><div class="toast" role="status">
+          <span class="toast__icon" aria-hidden="true"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M8 7v5.5M8 3.5v.01"/></svg></span>
+          <div class="toast__body"><p class="toast__title">Notizbuch gelöscht</p></div>
+          <div class="toast__actions"><button class="toast__close" type="button" aria-label="Schließen"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m4 4 8 8M12 4l-8 8"/></svg></button></div>
+          <div class="toast__timer" aria-hidden="true"><i></i></div>
+        </div></div></div></div>
+      <p class="ref__label" style="margin-top:28px">Live ausprobieren</p>
+      <div class="ref__demo">
+        <button class="btn btn--ghost btn--sm" type="button" data-demo="success">Erfolg</button>
+        <button class="btn btn--ghost btn--sm" type="button" data-demo="warning">Warnung</button>
+        <button class="btn btn--ghost btn--sm" type="button" data-demo="error">Fehler</button>
+        <button class="btn btn--ghost btn--sm" type="button" data-demo="info">Neutral</button>
+        <button class="btn btn--ghost btn--sm" type="button" data-demo="burst">Vier auf einmal</button>
+      </div>
+    </div>
+    <p class="ref__sub">Mobil · 393 × 764</p>
+    <p class="ref__where">Unter 768 px laufen Toasts über die volle Breite (8 px Rand) und sitzen 8 px über dem Eingabefeld. Texte kürzen sich auf zwei Zeilen, Knöpfe haben 36 px Tippfläche. Sie gleiten kürzer und ohne Überschwingen herein und lassen sich nach unten oder zur Seite wegwischen.</p>
+    <div class="ref__mobile">
+      <div class="ref__phone" id="phone">
+        <header class="topbar">
+          <div class="topbar__left"><a class="brand" href="uebersicht.html"><span class="brand__mark" aria-hidden="true"></span></a><span class="crumb">/ <strong>Deutsche Bahn</strong></span></div>
+          <div class="topbar__right"><div class="account"><div class="avatar">P</div></div></div>
+        </header>
+        <div class="segmented" role="tablist"><button role="tab" aria-selected="true" type="button">Chat</button><button role="tab" aria-selected="false" type="button">Quellen · 2</button></div>
+        <section class="card" aria-label="Chat (Vorschau)">
+          <div class="card__body chat__log">
+            <div class="msg-user">Welche Bereiche nennt der Bericht 2024 für die Vergütung von Führungskräften?</div>
+            <div class="msg-ai"><div class="msg-ai__bar"></div><div><p>Die Vergütung richtet sich nach fünf Bereichen. Dazu zählen <strong>Kunde, Qualität, Mitarbeitende, Wirtschaftlichkeit und Nachhaltigkeit</strong>.<span class="fn" data-fn="1">1</span></p><button class="cite" type="button">DB_IB24_d_web_01.pdf · S. 220</button></div></div>
+            <div class="msg-user">Und was kommt für die einzelne Führungskraft dazu?</div>
+          </div>
+          <form class="composer" id="phone-composer" onsubmit="return false">
+            <label class="sr-only" for="pq">Frage</label>
+            <input class="input" id="pq" placeholder="Frage zu allen Quellen …" autocomplete="off">
+            <button class="btn btn--primary" type="submit">Fragen</button>
+          </form>
+        </section>
+        <div class="toast-region" id="phone-region" aria-live="polite">
+          <div data-static class="toast toast--warning" role="status"><span class="toast__icon" aria-hidden="true"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M8 3.5v5.5M8 12.5v.01"/></svg></span><div class="toast__body"><p class="toast__title">Antwort ohne eine Quelle</p><p class="toast__text">Scan_Vertrag_alt.pdf ist nicht lesbar und wurde nicht berücksichtigt.</p></div><div class="toast__actions"><button class="toast__action" type="button">Ansehen</button><button class="toast__close" type="button" aria-label="Schließen"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m4 4 8 8M12 4l-8 8"/></svg></button></div><div class="toast__timer" aria-hidden="true"><i></i></div></div>
+          <div data-static class="toast toast--success" role="status"><span class="toast__icon" aria-hidden="true"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m3.5 8.5 3 3 6-6.5"/></svg></span><div class="toast__body"><p class="toast__title">3 PDFs hinzugefügt</p><p class="toast__text">Werden jetzt verarbeitet – du kannst schon fragen.</p></div><div class="toast__actions"><button class="toast__close" type="button" aria-label="Schließen"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m4 4 8 8M12 4l-8 8"/></svg></button></div><div class="toast__timer" aria-hidden="true"><i></i></div></div>
+        </div>
+      </div>
+      <div class="ref__side">
+        <p class="ref__label">Im Handy ausprobieren</p>
+        <div class="ref__demo">
+          <button class="btn btn--ghost btn--sm" type="button" data-demo="success" data-target="phone">Erfolg</button>
+          <button class="btn btn--ghost btn--sm" type="button" data-demo="warning" data-target="phone">Warnung</button>
+          <button class="btn btn--ghost btn--sm" type="button" data-demo="error" data-target="phone">Fehler</button>
+          <button class="btn btn--ghost btn--sm" type="button" data-demo="info" data-target="phone">Neutral</button>
+          <button class="btn btn--ghost btn--sm" type="button" data-demo="burst" data-target="phone">Vier auf einmal</button>
+        </div>
+        <ul class="ref__notes">
+          <li><b>Position:</b> <code>bottom: 8px + --toast-offset + safe-area</code>. Die App setzt <code>--toast-offset</code> auf die Höhe dessen, was gerade unten liegt: Eingabefeld (Chat, Standard 65 px), Fuß des Bottom-Sheets, „Zurück zur Antwort“ (Sheet im Vollbild, 72 px) oder 0 in der Quellen-Ansicht. Am besten per <code>ResizeObserver</code>, dann passt es auch bei geöffneter Tastatur.</li>
+          <li><b>Stapel:</b> höchstens 2 sichtbar, damit der Chat lesbar bleibt; der dritte schiebt den ältesten raus.</li>
+          <li><b>Bewegung:</b> 0,3 s von unten, ohne Skalierung und Überschwingen; raus 0,2 s nach unten. Fehler ruckeln einmal kurz.</li>
+          <li><b>Wischen:</b> ab 48 px nach unten oder 80 px zur Seite schließt der Toast, sonst federt er zurück. Wischen pausiert den Timer. Der ×-Knopf bleibt für Screenreader und Tastatur.</li>
+          <li>Klassen sind dieselben wie am Desktop; die Anpassung steckt komplett im Media Query <code>(max-width: 767px)</code> in styles.css.</li>
+        </ul>
+      </div>
+    </div>
+    <ul class="ref__notes">
+      <li><b>Aufbau:</b> <code>.toast</code> + <code>.toast--success</code> / <code>--warning</code> / <code>--error</code> (ohne Modifier = neutral). Darin <code>.toast__icon</code>, <code>.toast__body</code> mit <code>.toast__title</code> und optional <code>.toast__text</code>, <code>.toast__actions</code> mit höchstens einer <code>.toast__action</code> und <code>.toast__close</code>, dann <code>.toast__timer</code>.</li>
+      <li><b>Dauer:</b> Erfolg und neutral 4 s, Warnung 6 s (<code>--toast-duration</code>). Fehler haben keinen Timer und bleiben, bis man schließt oder die Aktion nutzt. Hover oder Fokus pausiert den Timer; das Schließen hängt am <code>animationend</code> der Leiste.</li>
+      <li><b>Bewegung:</b> Einblenden mit <code>.is-entering</code> (gleitet von unten, leichtes Überschwingen; Fehler ruckeln einmal kurz), Ausblenden mit <code>.is-leaving</code>, danach aus dem DOM entfernen. Bei <code>prefers-reduced-motion</code> nur Überblenden.</li>
+      <li><b>Stapel:</b> Neuester unten, am Desktop höchstens 3 gleichzeitig, mobil 2; ein weiterer schiebt den ältesten raus.</li>
+      <li><b>Barrierefreiheit:</b> Region bleibt dauerhaft im DOM. Erfolg/Warnung/neutral <code>role="status"</code>, Fehler <code>role="alert"</code>. Fokus wird nicht in den Toast verschoben; die Aktion ist per Tab erreichbar.</li>
+      <li><b>Texte:</b> Titel sagt, was passiert ist (≤ 40 Zeichen), Zusatz nur wenn er hilft. Fehlertexte aus dem Backend bei Bedarf kürzen.</li>
+    </ul>
+  </section>
+</main>
+<div class="toast-region" id="toast-region" aria-live="polite"></div>
+
+
+<script>
+/* Referenz-Logik für Toasts – in Angular als ToastService + Signal-Liste nachbauen */
+(function () {
+  const pageRegion = document.getElementById('toast-region');
+  const phoneRegion = document.getElementById('phone-region');
+  const small = matchMedia('(max-width: 767px)');
+  const ICON = {"success": "<svg viewBox=\"0 0 16 16\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"m3.5 8.5 3 3 6-6.5\"/></svg>", "warning": "<svg viewBox=\"0 0 16 16\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.6\" stroke-linecap=\"round\"><path d=\"M8 3.5v5.5M8 12.5v.01\"/></svg>", "error": "<svg viewBox=\"0 0 16 16\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.6\" stroke-linecap=\"round\"><path d=\"m4.5 4.5 7 7M11.5 4.5l-7 7\"/></svg>", "info": "<svg viewBox=\"0 0 16 16\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.6\" stroke-linecap=\"round\"><path d=\"M8 7v5.5M8 3.5v.01\"/></svg>"};
+  const CLOSE = "<button class=\"toast__close\" type=\"button\" aria-label=\"Schlie\u00dfen\"><svg viewBox=\"0 0 16 16\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\"><path d=\"m4 4 8 8M12 4l-8 8\"/></svg></button>";
+  const DUR = { success: 4000, info: 4000, warning: 6000, error: 0 };
+  const isCompact = (region) => region === phoneRegion || small.matches;
+
+  function dismiss(el, how) {
+    if (el.classList.contains('is-leaving')) return;
+    if (how) { // weggewischt: aus der aktuellen Lage weiter rausschieben
+      el.classList.add('is-settling');
+      el.style.transform = how; el.style.opacity = '0';
+      setTimeout(() => el.remove(), 200);
+      el.classList.add('is-leaving');
+      return;
+    }
+    el.classList.remove('is-entering'); el.classList.add('is-leaving');
+    el.addEventListener('animationend', () => el.remove(), { once: true });
+  }
+
+  function enableSwipe(el, region) {
+    let x0, y0, dx = 0, dy = 0, id = null;
+    const timer = el.querySelector('.toast__timer > i');
+    el.addEventListener('pointerdown', (e) => {
+      if (!isCompact(region) || e.target.closest('button')) return;
+      id = e.pointerId; x0 = e.clientX; y0 = e.clientY; dx = dy = 0;
+      el.setPointerCapture(id); el.classList.remove('is-settling', 'is-entering'); el.classList.add('is-dragging');
+      if (timer) timer.style.animationPlayState = 'paused';
+    });
+    el.addEventListener('pointermove', (e) => {
+      if (e.pointerId !== id) return;
+      dx = e.clientX - x0; dy = Math.max(0, e.clientY - y0);
+      const horiz = Math.abs(dx) > dy;
+      el.style.transform = horiz ? `translateX(${dx}px)` : `translateY(${dy}px)`;
+      el.style.opacity = String(1 - Math.min(0.6, (horiz ? Math.abs(dx) / 240 : dy / 120)));
+    });
+    const end = (e) => {
+      if (e.pointerId !== id) return;
+      id = null; el.classList.remove('is-dragging');
+      if (dy > 48 && dy >= Math.abs(dx)) return dismiss(el, 'translateY(calc(100% + 16px))');
+      if (Math.abs(dx) > 80) return dismiss(el, `translateX(${dx > 0 ? 110 : -110}%)`);
+      el.classList.add('is-settling'); el.style.transform = ''; el.style.opacity = '';
+      if (timer) timer.style.animationPlayState = '';
+    };
+    el.addEventListener('pointerup', end); el.addEventListener('pointercancel', end);
+  }
+
+  function wire(el, region) {
+    el.querySelector('.toast__close').onclick = () => dismiss(el);
+    const a = el.querySelector('.toast__action'); if (a) a.onclick = () => dismiss(el);
+    const t = el.querySelector('.toast__timer > i'); if (t) t.addEventListener('animationend', () => dismiss(el));
+    el.addEventListener('animationend', (e) => { if (e.target === el && /^toast-in/.test(e.animationName)) el.classList.remove('is-entering'); });
+    enableSwipe(el, region);
+  }
+
+  function toast({ type = 'info', title, text, action }, region = pageRegion) {
+    const el = document.createElement('div');
+    el.className = 'toast is-entering' + (type !== 'info' ? ' toast--' + type : '');
+    el.setAttribute('role', type === 'error' ? 'alert' : 'status');
+    const d = DUR[type];
+    if (d) el.style.setProperty('--toast-duration', d + 'ms');
+    el.innerHTML = '<span class="toast__icon" aria-hidden="true">' + ICON[type] + '</span>' +
+      '<div class="toast__body"><p class="toast__title"></p>' + (text ? '<p class="toast__text"></p>' : '') + '</div>' +
+      '<div class="toast__actions">' + (action ? '<button class="toast__action" type="button"></button>' : '') + CLOSE + '</div>' +
+      (d ? '<div class="toast__timer" aria-hidden="true"><i></i></div>' : '');
+    el.querySelector('.toast__title').textContent = title;
+    if (text) el.querySelector('.toast__text').textContent = text;
+    if (action) el.querySelector('.toast__action').textContent = action;
+    wire(el, region);
+    region.appendChild(el);
+    const max = isCompact(region) ? 2 : 3;
+    const live = [...region.querySelectorAll('.toast:not(.is-leaving)')];
+    live.slice(0, Math.max(0, live.length - max)).forEach((x) => dismiss(x));
+  }
+
+  // Abstand über dem Eingabefeld folgt dessen Höhe
+  const composer = document.getElementById('phone-composer');
+  if (composer && phoneRegion) new ResizeObserver(() => phoneRegion.style.setProperty('--toast-offset', composer.offsetHeight + 'px')).observe(composer);
+  // Vorschau-Toasts im Handy sind live (Wischen, Schließen, Timer)
+  if (phoneRegion) phoneRegion.querySelectorAll('.toast').forEach((el) => wire(el, phoneRegion));
+
+  const DEMO = {
+    success: { type: 'success', title: 'Notizbuch gespeichert', text: '„Deutsche Bahn · Berichte 2024“' },
+    warning: { type: 'warning', title: 'Antwort ohne eine Quelle', text: 'Scan_Vertrag_alt.pdf ist nicht lesbar und wurde nicht berücksichtigt.', action: 'Ansehen' },
+    error:   { type: 'error', title: 'Speichern fehlgeschlagen', text: 'Bitte prüfe deine Verbindung.', action: 'Erneut versuchen' },
+    info:    { type: 'info', title: 'Link kopiert' }
+  };
+  document.querySelectorAll('[data-demo]').forEach((b) => b.addEventListener('click', () => {
+    const region = b.dataset.target === 'phone' && !small.matches ? phoneRegion : pageRegion;
+    const k = b.dataset.demo;
+    if (k === 'burst') ['success', 'warning', 'error', 'info'].forEach((t, i) => setTimeout(() => toast(DEMO[t], region), i * 220));
+    else toast(DEMO[k], region);
+  }));
+  window.toast = toast;
+})();
+</script>
+</body>
+</html>

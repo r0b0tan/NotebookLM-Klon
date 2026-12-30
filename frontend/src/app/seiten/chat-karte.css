@@ -1,0 +1,48 @@
+/* `display: contents`: Die Karte ist in der Referenz unmittelbares Kind des
+ * Rasters `.workspace` und bekommt von dort ihre Hoehe. Ein Wirtskasten
+ * dazwischen waere das Rasterkind, und die Karte haette nur die Hoehe ihres
+ * Inhalts -- `.card.is-collapsed .card__head { height: 100% }` liefe dann ins
+ * Leere, und die eingeklappte Leiste waere so hoch wie ihr Titel statt so hoch
+ * wie die Karte. Nachgemessen: 101 statt 726 Pixel.
+ */
+:host {
+  display: contents;
+}
+
+/* Fast alles steht global in `styles.css`, woertlich aus der Referenz.
+ * Hier nur, was dort nicht stehen kann, weil die Referenz diesen Fall nicht
+ * zeigt.
+ */
+
+/* Die eingeklappte Karte ist 64 Pixel breit. Der Leerzustand gehoert dann
+ * ebenso weg wie Kartenkoerper und Eingabe -- die Referenz blendet jene ueber
+ * `.card.is-collapsed .card__body, .card__extra` aus, kennt aber keine
+ * eingeklappte Karte mit Leerzustand. Ohne diese Zeile stuenden Ueberschrift
+ * und Fliesstext in einer Leiste von 64 Pixeln.
+ */
+.card.is-collapsed app-leer {
+  display: none;
+}
+
+/* Die Belegziffer ist eine Schaltflaeche, in der Referenz ein `<span>`.
+ *
+ * Das ist Absicht: Die Referenz haengt ihren Klick per JavaScript an das
+ * `<span>`; mit der Tastatur ist sie damit nicht erreichbar und eine
+ * Vorlesehilfe nennt sie nicht als bedienbar. Ein `<button>` bringt beides
+ * mit.
+ *
+ * Er bringt aber auch die Ausstattung des Browsers mit, und die steht nicht
+ * in `styles.css`, weil die Referenz sie nie braucht: gemessen ein zwei Pixel
+ * breiter schwarzer Rahmen (`outset`) und 1px/6px Innenabstand. Fuer `.cite`
+ * und `.src-tab` raeumt die Referenz das selbst weg (`border: 0`), fuer `.fn`
+ * nicht. Also hier.
+ *
+ * Nicht `font: inherit` -- das ueberschriebe die 10 Pixel und das Gewicht 800
+ * aus `styles.css`, weil Komponentenregeln spaeter kommen.
+ */
+.fn {
+  border: 0;
+  padding: 0;
+  text-align: start;
+  cursor: pointer;
+}

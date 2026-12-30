@@ -2400,3 +2400,450 @@ leerem Canvas nicht wieder bei der Komponente gesucht wird.
    ein grüner Test aus dem falschen Grund grün, und hinter dem zweiten Mal lag
    ein echter Leistungsfehler — jeder Klick auf einen Beleg lud das ganze PDF
    neu.
+## F-40 — `routerLink` sieht sich `defaultPrevented` nicht an
+
+**Status: behoben am 2026-12-29, mit Regressionstest.** Gefunden beim Bau der
+Uebersichtskarten (E-35, Paket 1) -- nicht durch Hinsehen, sondern weil im
+Testlauf sechs unbehandelte Zusagen auftauchten.
+
+**Symptom:** `ng test` war gruen, meldete nebenbei aber sechsmal
+
+```
+NG04002: Cannot match any routes. URL Segment: 'notizbuecher/a'
+```
+
+**Ursache:** Die Notizbuch-Karte ist ein `<a routerLink>`. In ihr sitzt das
+⋯-Menue. Ein Klick auf „Umbenennen" rief den Handler, der den Dialog oeffnet --
+und blubberte danach weiter bis zum Anker. `RouterLink` prueft beim
+Klick **nicht**, ob das Ereignis schon verarbeitet wurde: Ein
+`preventDefault()` im Menuepunkt haelt den Browser davon ab, dem `href` zu
+folgen, aber nicht Angular davon, zu navigieren. Die Anwendung tat also beides
+zugleich -- Dialog auf *und* ins Notizbuch gesprungen.
+
+**Warum es fast durchgerutscht waere:** Kaputt war nichts. Der Dialog oeffnete
+sich wie erwartet; die Navigation lief daneben her und scheiterte in den Tests
+nur deshalb sichtbar, weil die Testroute `notizbuecher/a` nicht existiert. In
+der echten Anwendung existiert sie -- dort waere es keine Fehlermeldung
+gewesen, sondern ein Dialog ueber der falschen Seite.
+
+**Lehre:** `stopPropagation()` ist bei einem Bedienelement **innerhalb** eines
+`routerLink` nicht optional, und `preventDefault()` ersetzt es nicht. Die
+beiden halten verschiedene Dinge auf. Geprueft wird es jetzt daran, dass die
+Route nach einem Menueklick unveraendert bleibt; die Gegenprobe ohne
+`stopPropagation()` meldet `expected '/notizbuecher/a' to be '/'`.
+
+**Und die allgemeinere Lehre:** Die Meldungen standen in einem gruenen Lauf.
+Wer „gruen" liest und die Ausgabe nicht, uebersieht genau diese Sorte Fehler.
+
+## F-41 — Zwei Pruefungen, die nichts mehr pruefen konnten
+
+**Status: beide behoben am 2026-12-29.** Ebenfalls aus Paket 1 (E-35). Zwei
+verschiedene Stellen, dieselbe Form von Fehler -- und beide waren gruen.
+
+**Erstens: eine Fokusfalle, die nie zuschnappte.** Der Dialog sammelt seine
+fokussierbaren Elemente ein, um Tab im Dialog zu halten. Gefiltert wurde dabei
+auf `el.offsetParent !== null`, um Unsichtbares auszusortieren. Ausserhalb
+eines echten Browsers macht jsdom aber kein Layout: `offsetParent` ist dort
+immer `null`. Die Liste war also **immer leer**, die Falle wirkungslos -- und
+weil eine leere Liste keinen Fehler wirft, fiel nichts auf. Sichtbar wurde es
+erst, als zwei Tests die Falle tatsaechlich auf die Probe stellten.
+Zusaetzlich gilt: Auch im Browser hat ein `position: fixed`-Element kein
+`offsetParent`, der Filter war also selbst dort falsch. Er ist ersatzlos weg.
+
+**Zweitens: eine Ueberbreiten-Pruefung, die auf null zurueckfiel.** Der
+Browsertest mass, ob auf schmalen Geraeten etwas seitlich hinausragt:
+
+```js
+const haupt = document.querySelector('main');
+return haupt ? haupt.scrollWidth - haupt.clientWidth : 0;
+```
+
+Seit die Notizbuch-Seite kein `<main>` mehr hat, griff der `: 0`-Zweig. Die
+Pruefung meldete „keine Ueberbreite", weil sie nichts mehr gefunden hatte.
+Jetzt liefert sie `null`, und der Test sichert ausdruecklich zu, dass das
+Element gefunden wurde.
+
+**Lehre:** Ein Vorgabewert an der Stelle, an der etwas fehlen koennte, macht
+aus einem Fehler eine bestandene Pruefung. Wenn ein Selektor ins Leere greift,
+muss der Test **rot** werden, nicht gleichgueltig gruen -- dasselbe Muster wie
+bei pytest und `ng test`, wo ein Lauf ohne Tests Exit 0 meldet (F-28, und der
+`testMatch`-Hinweis in `CLAUDE.md`). Die Frage lautet nicht „besteht die
+Pruefung?", sondern „kann sie ueberhaupt fehlschlagen?".
+
+## F-42 — Ein Klick auf eine gesperrte Schaltflaeche prueft gar nichts
+
+**Status: Test behoben am 2026-12-30, bevor er eingecheckt war.** Gefunden in
+einem **neuen** Test aus Paket 2 (E-35), und zwar nur, weil zu jedem neuen Test
+eine Gegenprobe gehoert.
+
+**Symptom:** Der Seitenwechsler der Quellenkarte hat eine Grenze: Seite 1 ist
+die erste, die letzte ist die letzte. Zwei Tests sicherten das zu, beide gruen.
+Dann wurde die Grenze in `blaettern` versuchsweise entfernt -- und **kein Test
+fiel um**.
+
+**Ursache:** Die Tests klickten auf die Schaltflaeche, die am Rand `disabled`
+ist. Ein Klick auf ein gesperrtes Element erreicht den Handler nicht. Geprueft
+war damit, dass das `disabled`-Attribut gesetzt wird; die Grenze dahinter war
+nie beteiligt. Beide Zusicherungen waeren auch gruen geblieben, wenn
+`blaettern` die Seite auf 0 oder 999 gesetzt haette.
+
+**Warum das mehr ist als ein Testfehler:** Die Seite kommt seit Paket 2 von
+aussen in den Betrachter (`model`). Die Sperre in der Oberflaeche ist damit
+nicht mehr die einzige Tuer: Wer die Methode aufruft, umgeht sie. Genau diesen
+Weg hat der Test nicht abgedeckt.
+
+**Lehre:** Die gesperrte Schaltflaeche und die Grenze dahinter sind **zwei**
+Zusicherungen. Die erste prueft man am Attribut, die zweite am Aufruf -- nicht
+am Klick. Und allgemeiner: Ein neuer Test ist erst fertig, wenn er einmal rot
+war. Die Gegenprobe meldet jetzt `expected 'Seite 0 / 2' to be 'Seite 1 / 2'`.
+
+Dasselbe Muster wie F-41, nur andersherum: Dort fiel eine Pruefung ins Leere,
+weil ihr Selektor nichts fand; hier, weil ihr Klick nichts ausloeste.
+
+## F-43 — Der Abgleich mass alles ausser dem Layout
+
+**Status: behoben am 2026-12-30.** Aus Paket 2 (E-35).
+
+**Symptom:** Der Stilabgleich der Notizbuch-Ansicht gegen die Referenz meldete
+ueber vier Aufloesungen und 27 Elemente **null Abweichungen**. Die eingeklappte
+Karte war trotzdem falsch: Ihre Kopfleiste war 101 Pixel hoch statt 726 -- der
+senkrechte Titel klebte oben statt die Leiste zu fuellen.
+
+**Ursache, zweifach.**
+
+Im Code: Die beiden neuen Karten hatten kein `:host { display: contents }`.
+Damit war der Wirtskasten das Rasterkind, und die Karte darin bekam nur die
+Hoehe ihres Inhalts. `.card.is-collapsed .card__head { height: 100% }` lief
+gegen einen Elternteil ohne feste Hoehe und blieb wirkungslos. Dass diese Regel
+noetig ist, stand seit Paket 1 im Kopf von `styles.css` -- aufgeschrieben und
+trotzdem vergessen.
+
+In der Messung: Der Abgleich verglich bewusst keine Geometrie. Breiten und
+Hoehen haengen am Inhalt, und die App zeigt echte Daten, die Referenz
+erfundene. Nur ist eine Hoehe, die aus einer **Regel** stammt, keine Frage des
+Inhalts. Der Ausschluss war zu grob und machte den Abgleich blind fuer genau
+die Art Fehler, fuer die er da ist.
+
+**Gefunden hat es erst der zweite Abgleich** -- der, der Zustaende vergleicht
+und dafuer in *beiden* Seiten dieselbe Schaltflaeche drueckt. Die Referenz
+bringt ihr eigenes JavaScript mit; der eingeklappte Zustand liess sich deshalb
+auf beiden Seiten wirklich herstellen, statt nur behauptet zu werden.
+
+**Lehre:** Wer Geometrie aus einem Stilabgleich ausschliesst, prueft die
+Gestaltung und nicht das Layout. Entweder misst man die Masse, die aus Regeln
+folgen, mit -- oder man stellt den Zustand auf beiden Seiten her und vergleicht
+ihn dort. Hier gilt beides.
+
+**Eine zweite Luecke derselben Messung** fiel im Bild auf, nicht in den Zahlen:
+Die Belegziffer ist eine Schaltflaeche, in der Referenz ein `<span>`. Der
+Browser gab ihr einen zwei Pixel breiten schwarzen Rahmen, den niemand
+zurueckgesetzt hatte -- `styles.css` tut es fuer `.cite` und `.src-tab`, fuer
+`.fn` nicht, weil die Referenz dort nie eine Schaltflaeche hat. Die Messung sah
+es nicht, weil `border-*` nicht in der Eigenschaftsliste stand. Sie steht
+jetzt drin.
+
+## F-44 — Escape traf zwei Schichten auf einmal
+
+**Status: behoben am 2026-12-30.** Aus Paket 3 (E-35).
+
+**Symptom, zweimal derselbe Tastendruck.** Im Dialog „Quellen verwalten“ oeffnet
+das ⋯ ein Menue. Escape schloss nicht das Menue, sondern Menue **und** Dialog --
+der Nutzer wollte eine Zeile zurueck und stand wieder in der Karte. Und als der
+Dialog „Umbenennen“ ueber dem Verwalten-Dialog lag, raeumte ein Escape **beide**
+ab, obwohl nur der obere gemeint war.
+
+**Ursache.** `Dialog` horchte auf `keydown.escape` am Dokument und meldete
+`schliessen`, ohne sich anzusehen, was sonst noch offen ist. Jede Instanz hoerte
+dieselbe Taste, also reagierten alle. Das Menue wiederum horcht selbst, und beide
+Zuhoerer feuerten beim selben Ereignis.
+
+**Behebung.** Ein Stapel auf Modulebene: Jeder Dialog traegt sich im
+Konstruktor ein und in `ngOnDestroy` wieder aus; auf Escape reagiert nur der
+oberste. Steht in ihm ein offenes `.menu`, gibt er die Taste ab -- das Menue
+schliesst sich, der Dialog bleibt.
+
+**Gefunden hat es der Abgleich, nicht die Tests.** Beides sind Zustaende, die
+nur entstehen, wenn man die Oberflaeche wirklich bedient: zwei Dialoge
+uebereinander, ein Menue darin. Die Unit-Tests pruefen Dialoge einzeln, und
+einzeln war jeder richtig.
+
+**Lehre:** Wer am Dokument horcht, hoert auch das, was einem anderen gilt. Ein
+Modal braucht eine Antwort auf die Frage „bin ich ueberhaupt dran?“ -- sonst ist
+jede weitere Schicht ein Fehler, den erst der Nutzer bemerkt. Beide Faelle haben
+jetzt einen Test und eine bestaetigte Gegenprobe.
+
+## F-45 — Eine Gegenprobe, die nichts unterschied
+
+**Status: behoben am 2026-12-30.** Aus Paket 3 (E-35).
+
+**Symptom:** Uploads laufen nacheinander, nicht parallel -- das Backend liest
+jede Datei ganz in den Speicher. Dafuer hat `Uploads` eine Sperre
+(`sendetGerade`). Zur Gegenprobe wurde sie entfernt. **Die Tests blieben
+gruen.**
+
+**Ursache.** Meine drei „nacheinander“-Tests gaben dem Dienst eine Liste und
+sahen nach, dass die Dateien in der richtigen Reihenfolge ankommen. Die
+Reihenfolge kam aber gar nicht von der Sperre, sondern davon, dass `weiter()`
+sich nach jedem fertigen Upload selbst erneut aufruft. Die Sperre schuetzt einen
+anderen Fall: einen **zweiten Anstoss von aussen**, waehrend schon gesendet
+wird. Genau den hatte kein Test.
+
+**Behebung.** Zwei Tests, die unterscheiden: ein zweites `annehmen` waehrend ein
+Upload laeuft, und ein `erneut` mitten im Lauf. Danach wurde die Gegenprobe rot.
+
+**Lehre:** Eine Gegenprobe prueft nicht den Code, sondern die Tests. Bleibt sie
+gruen, ist nicht der Code in Ordnung, sondern die Zusicherung leer. Und sie muss
+den Fall treffen, den die entfernte Zeile wirklich abdeckt -- eine Sperre gegen
+Gleichzeitigkeit zeigt sich nur dort, wo zwei Anstoesse zusammenkommen.
+
+**Zweiter Fall derselben Art, im selben Paket.** Ein Lauf meldete „225 passed“
+und daneben „1 error“: eine unbehandelte Abweisung aus
+`upload-weg.spec.ts`. Das Testdoppel bekam ihre Antwort als
+`Promise.reject(...)` **zugewiesen** -- die Abweisung entstand also lange bevor
+der Test sie abwartete, und Node sah sie als unbehandelt. Vitest sagt dazu
+woertlich, der Lauf koenne falsch gruen sein. Das Doppel liefert seine Antwort
+jetzt als Erzeuger, nicht als fertige Zusage. Wer nur auf die Zahl vor „passed“
+sieht, uebersieht diese Zeile.
+
+## F-46 — Zehn gemeldete Abweichungen, von denen keine eine war
+
+**Status: behoben am 2026-12-30.** Aus Paket 3 (E-35).
+
+**Symptom:** Der Stilabgleich von Paket 3 gegen `zustaende.html` meldete im
+ersten Lauf zehn Abweichungen. Keine davon lag am Produkt. Jede einzelne war
+ein Fehler der Messung -- und zwar fuenf verschiedene:
+
+1. **Verschiedene Zustaende.** Der Leerzustand „wird verarbeitet“ war „in der
+   App nicht gefunden“, weil im Betrachter eine *bereite* Quelle stand und
+   folglich ein PDF -- den Zustand gab es dort nicht. Ebenso verglich die
+   Upload-Zeile eine fertige gegen eine abbrechbare, und der Knopf „Erneut
+   verarbeiten“ fehlte, weil die einzige gescheiterte Quelle einen dauerhaften
+   Fehler hatte und deshalb richtigerweise keinen bekam.
+2. **Ein Rest aus dem vorigen Lauf.** Der zweite Durchgang lud dieselbe Datei
+   noch einmal hoch, bekam eine Dublettenmeldung und mass den Fehlerzustand
+   statt des Fortschritts -- rote Schrift, kein Balken, fuenf Meldungen auf
+   einmal.
+3. **Ein Zustand, der sich nicht hielt.** „Wird verarbeitet“ liess sich nicht
+   einmal setzen und dann vergleichen: Der Waechter im Backend stempelt eine
+   stehengebliebene Verarbeitung auf `ingestion_interrupted` um. Der Abgleich
+   setzt ihn jetzt unmittelbar vor dem Lauf.
+4. **Ein Selektor, der etwas anderes traf.** `.input` war nicht das Namensfeld
+   im Dialog, sondern das Frageeingabefeld der Chatkarte dahinter. Gemessen
+   wurde der Unterschied zwischen fokussiert und nicht fokussiert.
+5. **Eine Geometrie, die sich dreht.** Der Spinner mass 28 Pixel gegen 34 --
+   dasselbe Element. `getBoundingClientRect` liefert das achsenparallele
+   umschliessende Rechteck, und das waechst mit dem Drehwinkel bis auf das
+   1,41-Fache. Gemessen wird jetzt `offsetHeight`.
+
+**Die einzige echte Abweichung fand sich erst danach:** `.src-list` hatte in der
+App einen eigenen `margin-top`, die Referenz gibt der Liste gar keinen Abstand,
+sondern stellt sie in einen Rahmen mit `padding: 4px 20px 8px`. Jetzt tut es die
+App genauso -- die geteilte Klasse bleibt damit woertlich die der Referenz.
+
+**Lehre:** Ein Abgleich, der viel meldet, ist erst einmal ein Verdacht gegen den
+Abgleich. Bevor eine Zeile Produktionscode faellt, gehoert jede Meldung
+auseinandergenommen: Steht links und rechts derselbe Zustand? Trifft der
+Selektor, was er soll? Haelt der Zustand bis zur Messung? Und misst die
+Eigenschaft ueberhaupt etwas, das vom Layout kommt? Die Messliste aus F-43 ist
+richtig -- sie kostet nur jedes Mal diese Arbeit. Was auf beiden Seiten
+bauartbedingt nicht gleich sein *kann*, steht jetzt mit Begruendung und
+gemessener Zahl im Skript; stillschweigend ausgeschlossen wird nichts.
+
+**Nachtrag, am selben Tag.** Noch eine Falle derselben Messung: Die vier
+Referenzseiten **betten eine eigene Kopie von `styles.css` ein** statt sie zu
+verknuepfen -- ihr Kopf sagt das („Fuer die Vorschau ist styles.css hier
+eingebettet"). Kommt in `design-reference/styles.css` ein Abschnitt dazu, haben
+die Seiten ihn also nicht, und ein Abgleich gegen sie misst die alte Fassung.
+Aufgefallen ist es am Abschnitt „Scrollbars": `document.styleSheets` lieferte
+genau ein Blatt mit `href: null`. Wer einen neuen Abschnitt gegen die Referenz
+prueft, laedt `styles.css` dort nach -- oder vergleicht gegen eine Seite, deren
+Kopie nachgezogen wurde.
+
+## F-47 — Ein freundlicheres Double als die Wirklichkeit
+
+**Status: behoben am 2026-12-30.** Aus Paket 4 (E-35).
+
+**Symptom:** Auf der neuen Anmeldeseite stand nach einem Fehlversuch
+
+> **Anmeldung fehlgeschlagen.**
+> Anmeldung fehlgeschlagen. E-Mail oder Passwort stimmt nicht.
+
+Die Ueberschrift zweimal, einmal fett und einmal im Fliesstext. Elf Unit-Tests
+zur Anmeldeseite waren gruen, darunter einer, der ausdruecklich das Banner
+prueft.
+
+**Ursache, zwei Haelften.** Die erste: `Auth.anmelden` wirft seit E-17 die
+Meldung `"Anmeldung fehlgeschlagen. E-Mail oder Passwort stimmt nicht."` --
+Ueberschrift und Grund in einem Satz, weil die alte Oberflaeche nur eine Zeile
+hatte. Das neue Banner der Referenz hat zwei Felder, `titel` und `text`; die
+Seite setzte den Titel fest und reichte die ganze Dienstmeldung als Text durch.
+
+Die zweite Haelfte ist die interessante: Das `AuthDouble` im Test warf
+`new Error('E-Mail oder Passwort stimmt nicht.')` -- den Text, den ich beim
+Schreiben des Tests fuer richtig *hielt*, nicht den, den der Dienst wirklich
+wirft. Der Test prueft `toContain` auf beide Teile und war damit gruen, waehrend
+die Anwendung die Ueberschrift doppelt zeigte. Das Double war freundlicher als
+die Wirklichkeit.
+
+**Warum der Stilabgleich es zuerst verdeckte.** Der erste Lauf des Abgleichs
+meldete null Abweichungen am Banner. Dabei lief das Backend auf Port 8001,
+waehrend der Entwicklungsserver `/api` auf 8000 weiterleitet -- die Anmeldung
+scheiterte also an der Verbindung und zeigte eine *andere*, kuerzere Meldung,
+die zufaellig genauso hoch umbrach wie die der Referenz. Erst mit laufendem
+Backend standen dort 89 statt 68 Pixel.
+
+**Behebung.** Die Meldung heisst jetzt `ANMELDUNG_FEHLGESCHLAGEN` und steht
+exportiert in `auth.ts` -- nur der Grund, ohne Ueberschrift. Der Test benutzt
+dieselbe Konstante statt eines ausgedachten Texts und grenzt nach oben ab:
+jeder der beiden Saetze **genau einmal** im Banner. In `auth.spec.ts` kommt
+dazu, dass die Dienstmeldung die Ueberschrift *nicht* enthaelt. Gegenprobe: Mit
+dem alten Text faellt beides (zwei Tests rot), mit dem neuen ist es gruen.
+
+**Lehre:** Ein Double, dessen Werte man sich beim Testschreiben ausdenkt, prueft
+die eigene Vorstellung. Wo der Wortlaut selbst die Zusicherung ist, gehoert er
+in eine Konstante, die Produktionscode und Test teilen -- sonst beschreibt der
+Test eine Anwendung, die es nicht gibt. Das ist F-09 noch einmal, von der
+anderen Seite: dort log das Double ueber sein Verhalten, hier ueber seine Daten.
+Und: `toContain` grenzt nur nach unten ab. „Der Satz steht da" ist auch erfuellt,
+wenn er zweimal dasteht.
+
+## F-48 — Dieselben Tests, mal gruen, mal acht rot
+
+**Status: behoben am 2026-12-30.** Aus Paket 4 (E-35).
+
+**Symptom:** Nach den neuen Unit-Tests zur Anmeldeseite schlug etwa jeder
+dritte Lauf von `ng test` fehl -- immer dieselben acht Faelle, immer in
+`auth.spec.ts`, immer mit der Beschwerde, der Supabase-Client sei nicht das
+erwartete Double. Nichts am Code dazwischen hatte sich geaendert.
+
+**Ursache:** `@angular/build:unit-test` setzt die Option `isolate`
+**standardmaessig auf `false`**. Alle Testdateien eines Arbeiters teilen sich
+dann eine Modulregistrierung. `auth.spec.ts` ersetzt `@supabase/supabase-js`
+per `vi.mock`; `anmeldung.spec.ts` zieht ueber die echte `Auth` dasselbe Modul
+herein, ohne es zu ersetzen. Wer zuerst laed, gewinnt -- und die Reihenfolge
+haengt daran, welcher Arbeiter wann fertig wird. Gefunden durch Hin- und
+Herschieben der drei neuen Dateien: ohne sie zwanzig gruene Laeufe, mit ihnen
+die Schwankung.
+
+**Behebung:** `"isolate": true` in `angular.json`. Der Lauf dauert dadurch
+6,6 statt 4,0 Sekunden; ueber acht Laeufe hintereinander blieb er stabil bei
+265 gruenen Tests.
+
+**Lehre:** Ein Lauf, der *manchmal* gruen ist, ist rot. Und die Voreinstellung
+eines Werkzeugs ist eine Entscheidung, auch wenn niemand sie getroffen hat:
+`isolate: false` ist schnell, solange keine Datei globale Module ersetzt --
+sobald eine es tut, haengt das Ergebnis an der Laufreihenfolge. Der Hinweis
+steht jetzt in `CLAUDE.md`, damit die naechste Schwankung nicht wieder bei
+null anfaengt.
+
+## F-49 — Eine Gegenprobe, die sich selbst aufhob
+
+**Status: behoben am 2026-12-30.** Beim Nachruesten der Tests zu Paket 4.
+
+**Symptom:** Zwei frisch geschriebene Tests zur Wischgeste waren gruen -- und
+blieben gruen, als ich zur Gegenprobe erst die Begrenzung auf Griff und Kopf
+und dann die Schwelle von 40 Pixeln aus dem Produktionscode nahm. Zwei
+Zusicherungen, die sich mit abgeschaltetem Schutz genauso verhielten wie mit.
+
+**Ursache:** Beide Tests wischten **hin und zurueck** und sahen erst danach
+nach:
+
+```ts
+wischen(fixture, '.sheet__head', 400, 361);   // 39 Pixel nach oben
+wischen(fixture, '.sheet__head', 400, 439);   // 39 Pixel nach unten
+expect(blase(fixture)).toMatchObject({ offen: true, voll: false });
+```
+
+Mit abgeschalteter Schwelle vergroesserte der erste Wisch die Blase und der
+zweite verkleinerte sie wieder. Unterm Strich stand derselbe Zustand da wie
+ohne jede Wirkung. Der Test prueft also nicht „nichts ist passiert", sondern
+„am Ende ist es wieder wie vorher" -- und das ist etwas ganz anderes.
+
+Dass die Gegenprobe gruen blieb, habe ich zunaechst der Ersetzung angelastet
+und nach einem Tippfehler im Muster gesucht. Erst eine absichtlich falsche
+Erwartung (`offen: 'ZEIGMIR'`) zeigte im Diff, dass der Zustand wirklich
+unveraendert war -- die Ersetzung hatte gegriffen, der Test war blind.
+
+**Behebung:** Nach **jedem** Schritt nachsehen, mit einer Meldung, die sagt,
+welcher Schritt gemeint ist. Dann faellt der erste Wisch sofort auf.
+
+**Lehre:** F-45 sagt, eine Gegenprobe muss etwas unterscheiden. Hier kommt die
+Ergaenzung dazu: Zwei gegenlaeufige Schritte in einer Pruefung heben einander
+auf. Wo eine Zusicherung lautet „das bewegt nichts", gehoert hinter jede
+einzelne Bewegung eine Erhebung -- nicht eine am Schluss. Und wenn eine
+Gegenprobe wider Erwarten gruen bleibt, ist die erste Frage nicht „hat meine
+Aenderung gegriffen?", sondern „was sieht der Test ueberhaupt?". Eine
+absichtlich falsche Erwartung beantwortet das in einem Lauf.
+
+**Zwei weitere Luecken derselben Art**, gefunden beim Nachruesten und hier
+vermerkt, damit die naechste Pruefrunde sie nicht fuer neu haelt:
+
+- Ein Test am breiten Fenster („ein Wisch bewegt dort gar nichts") liess sich
+  **gar nicht** zum Scheitern bringen: Die Klasse `is-full` haengt ohnehin an
+  `alsSheet() && voll()`, die Sperre in `wischStart` ist Guertel zum
+  Hosentraeger. Ein Test, der nichts unterscheiden *kann*, ist geloescht
+  statt geschrieben worden.
+- „Eine leere Frage wird nicht gestellt" wird an **zwei** Stellen verhindert
+  (`kannFragen()` in der Chatkarte und `!inhalt` in der Ansicht). Die
+  Gegenprobe faellt erst, wenn beide fallen. Das ist in Ordnung -- aber es
+  gehoert gemessen und nicht vermutet, sonst haelt man eine doppelte
+  Absicherung fuer einen blinden Test.
+
+---
+
+## F-50 — Eine Komponente, deren Leben an einer CSS-Regel haengt, die es nicht gab
+
+**Status: behoben am 2026-12-30.** Beim ersten Browserlauf nach den drei
+Toast-Paketen von E-35.
+
+**Symptom:** 333 Unit-Tests gruen, `tsc` sauber, Prettier sauber -- und der
+erste Browserlauf meldete vier Fehlschlaege, alle als Zeitueberschreitung,
+drei davon auf dem schmalen Geraet. Die Laufzeit stieg von 50 Sekunden auf
+2,4 Minuten. Im Seitenabzug stand der Dialog „PDFs hinzufuegen" offen, und
+unten lag ein Toast „Notizbuch angelegt" -- nach 30 Sekunden, obwohl er nach
+vier gehen sollte. Playwright wartete auf die Taste „Fertig", die darunter
+lag.
+
+**Ursache:** Abschnitt 7 des Referenzblattes war nie ins Produkt gewandert.
+Die Komponente war 1:1 nach der Referenz gebaut -- Markup, Klassennamen,
+Testkennungen --, aber `frontend/src/styles.css` hatte noch die alten
+Toast-Regeln von der geloeschten Hinweisleiste. Gezaehlt: `.toast__timer`
+null statt drei Vorkommen, `toast--success` null statt eins, `--toast-offset`
+null statt zwei, und alle Animationen fehlten.
+
+Entscheidend war `.toast__timer > i`:
+
+```css
+animation: toast-timer var(--toast-duration, 4s) linear forwards;
+```
+
+Daran haengt `(animationend)`, und daran haengt das Schliessen. Ohne die Regel
+feuert nie ein `animationend` -- **kein Toast ging je von allein weg**. Sie
+stapelten sich und legten sich ueber die Bedienelemente darunter.
+
+Warum kein Test das sah: Die Unit-Tests laufen in jsdom, und jsdom kennt weder
+Stilblaetter noch Animationen. Sie taeuschen das Ereignis vor
+(`i.dispatchEvent(new Event('animationend'))`) und pruefen damit den Handler,
+nicht die Kopplung. Der Handler war in Ordnung. Fehlte das, was ihn aufruft.
+
+**Behebung:** Beide Abschnitte woertlich uebernommen -- „Toast" und „Toast ·
+klein" --, dazu die vier Zeilen fuer reduzierte Bewegung, und die zwei alten
+Zeilen aus der Mobilabfrage entfernt. Danach 21 von 21 gruen, Laufzeit wieder
+55 Sekunden.
+
+**Lehre, und sie ist die teurere von zweien:**
+
+1. **Wo der Lebenszyklus einer Komponente an einer CSS-Regel haengt, ist sie
+   ohne Browserlauf nicht geprueft.** Ein vorgetaeuschtes `animationend` ist
+   eine Annahme ueber das Blatt, kein Beleg. Die Browserpruefung dazu steht
+   jetzt in `notizbuch.spec.ts` („ein PDF ohne Text sagt, woran es lag") und
+   wartet darauf, dass der Toast **von allein** geht -- nimmt man die
+   Animationszeile weg, ist sie rot.
+2. **Beim Uebernehmen einer Referenz ist das Blatt so sehr Teil der Lieferung
+   wie das Markup.** Drei Pakete lang habe ich Klassennamen gesetzt, die es
+   nirgends gab. Ein Abzaehlen der Klassen gegen die Referenz -- zwoelf
+   Namen, zwei Spalten -- haette das in einer Minute gezeigt.
+
+Verwandt mit F-03 (ein ungezeichnetes Canvas misst als tiefschwarz): In beiden
+Faellen meldete die Pruefung Erfolg, weil sie an der Stelle, wo nichts war,
+gar nicht hinsah.

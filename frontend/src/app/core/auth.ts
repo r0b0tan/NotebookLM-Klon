@@ -4,6 +4,14 @@ import { createClient } from '@supabase/supabase-js';
 
 import type { PublicConfig } from './api-model';
 
+/** Was dem Nutzer zu einem gescheiterten Anmeldeversuch gesagt wird.
+ *
+ * Nur der Grund, ohne Ueberschrift: Die setzt das Banner im Formular. Stand
+ * sie hier noch einmal, las der Nutzer „Anmeldung fehlgeschlagen." zweimal
+ * untereinander -- siehe F-47.
+ */
+export const ANMELDUNG_FEHLGESCHLAGEN = 'E-Mail oder Passwort stimmt nicht.';
+
 /**
  * Anmeldung ueber Supabase.
  *
@@ -22,9 +30,20 @@ import type { PublicConfig } from './api-model';
 export class Auth {
   private client: SupabaseClient | null = null;
   private readonly sitzung = signal<Session | null>(null);
+
+  /** Ob die gerade endende Sitzung auf Wunsch des Nutzers endet.
+   *
+   * Wer auf „Abmelden“ drueckt, soll nicht zusaetzlich erklaert bekommen,
+   * dass seine Sitzung abgelaufen sei, und beim naechsten Anmelden auch nicht
+   * ungefragt dorthin zurueckspringen, wo er aufgehoert hat. Ein Sitzungsende
+   * ohne dieses Zeichen kommt von aussen -- abgelaufen, widerrufen oder in
+   * einem anderen Fenster beendet -- und nur das meldet `Sitzungsende`.
+   */
+  private readonly absichtlich = signal(false);
   private bereitPromise: Promise<void> | null = null;
 
   readonly angemeldet = computed(() => this.sitzung() !== null);
+  readonly abmeldungAbsichtlich = this.absichtlich.asReadonly();
   readonly email = computed(() => this.sitzung()?.user.email ?? null);
 
   /** Laedt die Konfiguration und stellt eine vorhandene Sitzung wieder her. */
@@ -45,9 +64,9 @@ export class Auth {
     });
 
     const { data } = await this.client.auth.getSession();
-    this.sitzung.set(data.session);
+    this.setzen(data.session);
     this.client.auth.onAuthStateChange((_ereignis, sitzung) => {
-      this.sitzung.set(sitzung);
+      this.setzen(sitzung);
     });
   }
 
@@ -60,21 +79,32 @@ export class Auth {
     if (error) {
       // Absichtlich unspezifisch: Ob die Adresse existiert, geht niemanden
       // etwas an, der sie nicht kennt.
-      throw new Error('Anmeldung fehlgeschlagen. E-Mail oder Passwort stimmt nicht.');
+      throw new Error(ANMELDUNG_FEHLGESCHLAGEN);
     }
-    this.sitzung.set(data.session);
+    this.setzen(data.session);
   }
 
   async abmelden(): Promise<void> {
+    // Vor dem Abmelden gesetzt, nicht danach: Das Ende der Sitzung meldet
+    // Supabase selbst, und zwar moeglicherweise schon aus `signOut()` heraus.
+    this.absichtlich.set(true);
     await this.client?.auth.signOut();
-    this.sitzung.set(null);
+    this.setzen(null);
+  }
+
+  /** Eine neue Sitzung loescht das Zeichen der absichtlichen Abmeldung. */
+  private setzen(sitzung: Session | null): void {
+    if (sitzung) {
+      this.absichtlich.set(false);
+    }
+    this.sitzung.set(sitzung);
   }
 
   /** Das aktuelle Zugriffstoken, bei Bedarf erneuert. */
   async token(): Promise<string | null> {
     await this.bereit();
     const { data } = await this.client!.auth.getSession();
-    this.sitzung.set(data.session);
+    this.setzen(data.session);
     return data.session?.access_token ?? null;
   }
 }

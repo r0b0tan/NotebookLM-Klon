@@ -1,0 +1,76 @@
+/* `display: contents`: Die Karte ist in der Referenz unmittelbares Kind des
+ * Rasters `.workspace` und bekommt von dort ihre Hoehe. Ein Wirtskasten
+ * dazwischen waere das Rasterkind, und die Karte haette nur die Hoehe ihres
+ * Inhalts -- `.card.is-collapsed .card__head { height: 100% }` liefe dann ins
+ * Leere, und die eingeklappte Leiste waere so hoch wie ihr Titel statt so hoch
+ * wie die Karte. Nachgemessen: 101 statt 726 Pixel.
+ */
+:host {
+  display: contents;
+}
+
+/* `.card`, `.sources__tabs`, `.src-tab`, `.pager`, `.viewer` und `.dropzone`
+ * stehen global in `styles.css`, woertlich aus der Referenz. Hier nur, was die
+ * Referenz nicht zeigen kann.
+ */
+
+/* Die eingeklappte Karte ist 64 Pixel breit. `.card__body` und `.card__extra`
+ * blendet die Referenz dort aus; der Betrachter traegt diese Klassen nicht,
+ * weil er eine eigene Komponente ist. Ohne diese Zeile staende ein PDF in
+ * einer Leiste von 64 Pixeln.
+ */
+.card.is-collapsed app-pdf-viewer,
+.card.is-collapsed app-banner {
+  display: none;
+}
+
+/* Die Karte als Ablageziel.
+ *
+ * Die Referenz kennt nur `.dropzone.is-over` -- und die Ablageflaeche gibt es
+ * nur, solange das Notizbuch leer ist. Zieht jemand eine Datei auf eine Karte,
+ * die schon Quellen hat, gaebe es ohne diese Regel keinerlei Rueckmeldung, und
+ * das Ablegen waere ein Sprung ins Dunkle. Dieselben beiden Angaben wie bei
+ * `.dropzone.is-over`, damit es nicht nach einem zweiten Entwurf aussieht.
+ */
+.card.is-over {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 6%, #fff);
+}
+
+/* „Quellen verwalten“ auf schmalen Geraeten.
+
+   Es steht dort in `.sources__tabs`, weil `styles.css` `.card__tools` unter
+   768 Pixeln ausblendet -- so von Christoph entschieden. Die Leiste scrollt
+   aber waagerecht (`overflow-x: auto`), und ein mitscrollender Knopf waere bei
+   vielen Quellen aus dem Bild. `position: sticky` haelt ihn am rechten Rand;
+   `flex: none` verhindert, dass er sich zwischen den Reitern zusammendruecken
+   laesst. Der Farbverlauf ist der Kartenhintergrund und verdeckt den Reiter,
+   der sonst unter dem Knopf durchscheint. */
+.quellen-verwalten--mobil {
+  position: sticky;
+  right: 0;
+  flex: none;
+  background: linear-gradient(90deg, transparent, var(--surface) 8px);
+  padding-left: 8px;
+  box-sizing: content-box;
+}
+
+/* Die Blase ist bei uns die Quellenkarte selbst -- dieselbe Betrachter-
+   Instanz, kein zweiter Canvas (so entschieden, siehe F-39). Drei Angaben der
+   Karte gewinnen dabei gegen die der Blase, weil `.workspace .card` in
+   `styles.css` zwei Klassen weit ist und `.sheet` nur eine: die abgerundete
+   Oberkante, der Schatten und `overflow`. In der Referenz liegt die Blase
+   ausserhalb von `.workspace`, dort stellt sich die Frage nicht. Hier mit den
+   Werten der Referenz zurueckgeholt -- gemessen, nicht geraten: der Abgleich
+   hat genau diese drei gemeldet. */
+@media (max-width: 767px) {
+  .card.sheet {
+    border-radius: 20px 20px 0 0;
+    box-shadow: var(--shadow-sheet);
+    overflow: visible;
+  }
+
+  .card.sheet.is-full {
+    border-radius: 0;
+  }
+}

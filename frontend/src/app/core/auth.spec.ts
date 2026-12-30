@@ -187,9 +187,9 @@ describe('Auth', () => {
       const a = auth();
       const lauf = a.anmelden('gibtsnicht@example.org', 'falsch');
 
-      await expect(lauf).rejects.toThrow(
-        'Anmeldung fehlgeschlagen. E-Mail oder Passwort stimmt nicht.',
-      );
+      await expect(lauf).rejects.toThrow('E-Mail oder Passwort stimmt nicht.');
+      // Nicht noch einmal die Ueberschrift: Die steht im Banner (F-47).
+      await expect(lauf).rejects.not.toThrow(/Anmeldung fehlgeschlagen/);
       // Nach oben abgegrenzt: Eine Meldung, die die Adresse oder den
       // Originaltext durchreicht, erlaubt das Abklappern von Adressen.
       await expect(lauf).rejects.not.toThrow(/gibtsnicht@example\.org/);
@@ -216,6 +216,34 @@ describe('Auth', () => {
       expect(client.abgemeldet).toHaveBeenCalledTimes(1);
       expect(a.angemeldet()).toBe(false);
       expect(a.email()).toBeNull();
+    });
+
+    it('kennzeichnet die Abmeldung als gewollt', async () => {
+      // Daran unterscheidet `Sitzungsende` einen Knopfdruck von einer
+      // abgelaufenen Sitzung. Ohne das Zeichen bekaeme jeder, der sich
+      // abmeldet, den Hinweis "Die Sitzung ist abgelaufen" -- und beim
+      // naechsten Anmelden ein `weiter` zurueck ins alte Notizbuch.
+      client.sitzung = sitzungMit('pruefer1@example.org');
+      const a = auth();
+      await a.bereit();
+      expect(a.abmeldungAbsichtlich()).toBe(false);
+
+      await a.abmelden();
+
+      expect(a.abmeldungAbsichtlich()).toBe(true);
+    });
+
+    it('nimmt das Kennzeichen mit der naechsten Sitzung zurueck', async () => {
+      // Sonst bliebe die naechste, wirklich abgelaufene Sitzung stumm.
+      client.sitzung = sitzungMit('pruefer1@example.org');
+      const a = auth();
+      await a.bereit();
+      await a.abmelden();
+      expect(a.abmeldungAbsichtlich()).toBe(true);
+
+      await a.anmelden('pruefer1@example.org', 'geheim');
+
+      expect(a.abmeldungAbsichtlich()).toBe(false);
     });
   });
 

@@ -1,0 +1,16 @@
+/* Das Banner ist Teil des Flusses seines Elternelements -- in der Karte ein
+   Geschwister des Kartenkoerpers, auf der Seite der Nachbar der Kopfleiste.
+   Ein eigener Kasten dazwischen braechte `.banner--page` um seine volle
+   Breite und das Kartenbanner um seinen Abstand. */
+:host {
+  display: contents;
+}
+
+/* Ohne Aktionen faellt der Kasten weg.
+   `.banner` ist ein Flex-Container mit `gap: 12px`; ein leeres
+   `.banner__actions` ist zwar null Pixel breit, bekaeme aber trotzdem seine
+   zwoelf Pixel Abstand zugeteilt. Der Text staende dann enger, als die
+   Referenz ihn zeigt. */
+.banner__actions:empty {
+  display: none;
+}

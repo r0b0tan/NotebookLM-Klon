@@ -67,6 +67,15 @@ class PublicConfig(BaseModel):
     #: aus einer Shell in die naechste gewandert, wie schon bei F-13. Die
     #: Instanz wird deshalb selbst gefragt.
     llm_provider: str
+    #: Obergrenzen des Uploads, damit die Oberflaeche eine zu grosse oder zu
+    #: lange Datei nennen kann, statt sie erst hochzuladen und dann abzuweisen.
+    #:
+    #: Sie werden hier *genannt* und nicht im Frontend gewusst: Die Pruefung
+    #: bleibt im Backend, wo sie hingehoert. Stuenden die Zahlen zusaetzlich im
+    #: Bundle, waeren es zwei Wahrheiten, von denen eine veraltet, ohne dass es
+    #: auffaellt -- derselbe Fall wie der QA-Katalog in F-38.
+    max_upload_bytes: int
+    max_pages_per_pdf: int
 
 
 @app.get("/api/config", response_model=PublicConfig, tags=["meta"])
@@ -75,6 +84,8 @@ def public_config(settings: Annotated[Settings, Depends(get_settings)]) -> Publi
         supabase_url=settings.supabase_url,
         supabase_anon_key=settings.supabase_anon_key,
         llm_provider="fake" if settings.use_fake_models else settings.llm_provider,
+        max_upload_bytes=settings.max_upload_bytes,
+        max_pages_per_pdf=settings.max_pages_per_pdf,
     )
 
 

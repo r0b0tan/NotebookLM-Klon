@@ -1,0 +1,560 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Deutsche Bahn · Notizbücher</title>
+<!-- Für die Vorschau ist styles.css hier eingebettet.
+     Im Projekt ersetzen durch: <link rel="stylesheet" href="styles.css"> -->
+<style>
+/* ==========================================================
+   Notizbücher · Spectrum Glow
+   Gemeinsames Stylesheet für Übersicht und Notizbuch-Ansicht
+   ========================================================== */
+@import url("https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap");
+
+/* ---------- Tokens ---------- */
+:root {
+  --ink: #14123A;          /* Kopfleiste, Text, Nutzer-Blasen */
+  --ink-2: #221F55;
+  --bg: #FAFAFF;           /* Seitengrund unter dem Schimmer */
+  --surface: #FFFFFF;      /* Karten */
+  --surface-2: #F4F3FA;    /* Eingaben, PDF-Hintergrund, Hover */
+  --border: #E6E4F0;
+  --muted: #5E5B84;        /* etwas dunkler als im Entwurf, für Kontrast AA */
+
+  /* Quellenfarben: jede Quelle bekommt eine eigene */
+  --src-1: #6D4CFF;        /* Violett */
+  --src-2: #FF6B5A;        /* Koralle */
+  --src-3: #0EA5A4;        /* Petrol */
+  --src-4: #F5A524;        /* Bernstein */
+  --src-5: #2F80ED;        /* Blau */
+  --accent: var(--src-1);
+  --accent-text: #FFFFFF;
+
+  /* Schimmer: nur Blau und Lila, nie Quellenfarbe 2 */
+  --glow-blue: #4F6BFF;
+  --glow-violet: #8B5CF6;
+  --glow:
+    radial-gradient(60% 55% at 0% 0%,   #4f6bff38 0%, #4f6bff00 70%),
+    radial-gradient(55% 60% at 100% 100%, #8b5cf638 0%, #8b5cf600 70%),
+    radial-gradient(45% 40% at 100% 0%, #8b5cf61f 0%, #8b5cf600 70%),
+    radial-gradient(45% 45% at 0% 100%, #4f6bff1f 0%, #4f6bff00 70%);
+
+  --radius-lg: 14px;
+  --radius-md: 10px;
+  --radius-sm: 6px;
+  --shadow: 0 1px 2px #4f6bff14, 0 12px 32px #6d4cff1f;
+  --shadow-sheet: 0 -8px 40px #14123a33;
+
+  --font: "Manrope", system-ui, sans-serif;
+  --header-h: 56px;
+}
+
+/* ---------- Basis ---------- */
+*, *::before, *::after { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body {
+  font-family: var(--font);
+  color: var(--ink);
+  background-color: var(--bg);
+  background-image: var(--glow);
+  background-attachment: fixed;
+  background-repeat: no-repeat;
+  background-size: 100% 100%;
+  -webkit-font-smoothing: antialiased;
+}
+button { font: inherit; color: inherit; cursor: pointer; }
+a { color: inherit; }
+:focus { outline: none; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: var(--radius-sm); }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* ---------- Kopfleiste ---------- */
+.topbar {
+  height: var(--header-h);
+  padding: 0 24px;
+  display: flex; align-items: center; justify-content: space-between; gap: 16px;
+  background: var(--ink); color: #fff;
+  position: sticky; top: 0; z-index: 20;
+}
+.topbar__left { display: flex; align-items: center; gap: 14px; min-width: 0; }
+.brand { display: flex; align-items: center; gap: 10px; text-decoration: none; font-weight: 800; font-size: 15px; }
+.brand__mark { width: 28px; height: 28px; border-radius: 8px; background: #fff; display: grid; place-items: center; }
+.brand__mark::after { content: ""; width: 12px; height: 12px; border-radius: 3px; background: linear-gradient(135deg, var(--src-1) 50%, var(--src-2) 50%); }
+.crumb { font-size: 14px; color: #ffffff80; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.crumb strong { color: #fff; font-weight: 600; }
+.topbar__right { display: flex; align-items: center; gap: 16px; font-size: 14px; }
+.account { display: flex; align-items: center; gap: 8px; font-weight: 600; }
+.avatar { width: 32px; height: 32px; border-radius: 50%; background: #ffffff26; display: grid; place-items: center; font-weight: 800; }
+.logout { background: none; border: 0; color: #ffffffa0; font-weight: 600; padding: 6px 0; }
+.logout:hover { color: #fff; }
+
+/* ---------- Knöpfe, Eingaben ---------- */
+.btn {
+  height: 40px; padding: 0 18px; border-radius: var(--radius-md); border: 0;
+  display: inline-flex; align-items: center; gap: 8px;
+  font-size: 14px; font-weight: 700; white-space: nowrap;
+}
+.btn--primary { background: var(--accent); color: var(--accent-text); }
+.btn--primary:hover { background: var(--ink); }
+.btn--ghost { background: var(--surface); border: 1px solid var(--border); color: var(--ink); }
+.btn--ghost:hover { background: var(--surface-2); }
+.icon-btn {
+  width: 32px; height: 32px; border-radius: 8px; border: 0; background: none;
+  display: grid; place-items: center; color: var(--muted);
+}
+.icon-btn:hover { background: var(--surface-2); color: var(--ink); }
+.icon-btn svg { width: 16px; height: 16px; }
+.input {
+  height: 40px; width: 100%; padding: 0 12px;
+  border-radius: var(--radius-md); border: 1px solid var(--border); background: var(--surface-2);
+  font: inherit; font-size: 14px; color: var(--ink);
+}
+.input::placeholder { color: var(--muted); }
+.input:focus-visible { outline: 2px solid var(--accent); outline-offset: 0; background: #fff; }
+
+/* ---------- Karte ---------- */
+.card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow);
+  overflow: hidden;
+  display: flex; flex-direction: column; min-height: 0;
+}
+/* Spektrum-Streifen: Farben der Quellen. Per Inline-Style überschreibbar:
+   style="--spectrum: linear-gradient(90deg, var(--src-1) 0 50%, var(--src-2) 50% 100%)" */
+.spectrum { height: 4px; flex: none; background: var(--spectrum, linear-gradient(90deg, var(--src-1) 0 50%, var(--src-2) 50% 100%)); }
+.card__head {
+  flex: none; min-height: 56px; padding: 10px 12px 10px 20px;
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  border-bottom: 1px solid var(--border);
+}
+.card__title { margin: 0; font-size: 16px; font-weight: 800; }
+.card__tools { display: flex; gap: 2px; }
+.status { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; color: var(--muted); }
+.dots { display: inline-flex; }
+.dots i { width: 8px; height: 8px; border-radius: 50%; border: 2px solid #fff; margin-left: -3px; }
+.dots i:first-child { margin-left: 0; }
+
+/* ---------- Übersicht ---------- */
+.page { max-width: 1120px; margin: 0 auto; padding: 48px 24px 64px; }
+.page__head { display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; flex-wrap: wrap; }
+.page__title { margin: 0; font-size: 40px; line-height: 1.1; font-weight: 800; letter-spacing: -0.02em; }
+.page__lead { margin: 8px 0 0; font-size: 15px; color: var(--muted); }
+.toolbar { margin: 32px 0 20px; display: flex; gap: 12px; }
+.toolbar .search { position: relative; flex: 1; max-width: 420px; }
+.toolbar .search svg { position: absolute; left: 12px; top: 12px; width: 16px; height: 16px; color: var(--muted); }
+.toolbar .search .input { padding-left: 36px; background: var(--surface); }
+.select { height: 40px; padding: 0 12px; border-radius: var(--radius-md); border: 1px solid var(--border); background: var(--surface); font: inherit; font-size: 14px; font-weight: 600; color: var(--ink); }
+
+.grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; }
+.nb-card { text-decoration: none; color: inherit; transition: transform .15s ease, box-shadow .15s ease; }
+.nb-card:hover { transform: translateY(-2px); box-shadow: 0 1px 2px #4f6bff14, 0 18px 40px #6d4cff2e; }
+.nb-card__body { padding: 20px; display: flex; flex-direction: column; gap: 14px; flex: 1; }
+.nb-card__top { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+.nb-card__name { margin: 0; font-size: 18px; font-weight: 800; }
+.nb-card__meta { margin: 4px 0 0; font-size: 13px; color: var(--muted); font-weight: 600; }
+.nb-card__files { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 600; }
+.nb-card__files li { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.nb-card__files li span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nb-card__files .more { color: var(--muted); }
+.dot { width: 8px; height: 8px; border-radius: 50%; flex: none; background: var(--c, var(--src-1)); }
+.nb-card--new {
+  border: 2px dashed #c9c5e6; background: #ffffffb3; box-shadow: none;
+  align-items: center; justify-content: center; text-align: center; padding: 32px; min-height: 220px;
+}
+.nb-card--new strong { font-size: 16px; color: var(--accent); }
+.nb-card--new p { margin: 6px 0 0; font-size: 13px; color: var(--muted); }
+
+/* ---------- Notizbuch-Ansicht ---------- */
+.workspace {
+  height: calc(100dvh - var(--header-h));
+  padding: 24px;
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+  gap: 24px;
+}
+/* Eingeklappte Karte wird zur schmalen Leiste */
+.workspace[data-collapsed="chat"]    { grid-template-columns: 64px minmax(0, 1fr); }
+.workspace[data-collapsed="sources"] { grid-template-columns: minmax(0, 1fr) 64px; }
+.card.is-collapsed .card__head { flex-direction: column; border: 0; padding: 12px 0; height: 100%; justify-content: flex-start; }
+.card.is-collapsed .card__title { writing-mode: vertical-rl; transform: rotate(180deg); font-size: 14px; }
+.card.is-collapsed .card__body, .card.is-collapsed .card__extra, .card.is-collapsed .status, .card.is-collapsed [data-action="fullscreen"] { display: none; }
+.card.is-collapsed [data-action="collapse"] svg { transform: rotate(180deg); }
+
+/* Vollbild für eine Karte */
+.card.is-fullscreen {
+  position: fixed; inset: 12px; z-index: 50; border-radius: var(--radius-lg);
+}
+body.has-fullscreen::after { content: ""; position: fixed; inset: 0; background: #14123a59; z-index: 40; }
+
+/* Chat */
+.chat__log { flex: 1; overflow-y: auto; padding: 20px; display: flex; flex-direction: column; gap: 20px; }
+.msg-user {
+  align-self: flex-end; max-width: 82%;
+  background: var(--ink); color: #fff;
+  border-radius: var(--radius-lg) var(--radius-lg) 6px var(--radius-lg);
+  padding: 12px 16px; font-size: 14px; line-height: 1.6; font-weight: 500;
+}
+.msg-ai { display: flex; gap: 12px; font-size: 14px; line-height: 1.65; }
+.msg-ai__bar { width: 4px; border-radius: 4px; flex: none; background: var(--spectrum, var(--src-1)); }
+.msg-ai p { margin: 0; }
+.fn {
+  display: inline-grid; place-items: center; width: 18px; height: 18px; margin-left: 4px;
+  border-radius: 50%; font-size: 10px; font-weight: 800; vertical-align: 2px;
+  background: color-mix(in srgb, var(--c, var(--src-1)) 15%, transparent); color: var(--c, var(--src-1));
+}
+.fn.is-active { background: var(--c, var(--src-1)); color: #fff; }
+.cite {
+  margin-top: 8px; display: inline-flex; align-items: center; gap: 6px;
+  height: 28px; padding: 0 10px; border-radius: 999px; border: 0;
+  font-size: 12px; font-weight: 700;
+  background: color-mix(in srgb, var(--c, var(--src-1)) 10%, transparent); color: var(--c, var(--src-1));
+}
+.cite::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.cite:hover { background: color-mix(in srgb, var(--c, var(--src-1)) 18%, transparent); }
+.cite.is-active { background: var(--c, var(--src-1)); color: #fff; }
+.cite.is-active::before { background: #fff; }
+.composer { flex: none; padding: 16px; border-top: 1px solid var(--border); display: flex; gap: 8px; }
+
+/* Quellen */
+.sources__tabs { display: flex; align-items: center; gap: 8px; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.src-tab {
+  height: 32px; padding: 0 12px; border-radius: var(--radius-md); border: 0; flex: none;
+  display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 700;
+  background: color-mix(in srgb, var(--c) 10%, transparent); color: var(--c);
+}
+.src-tab::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.src-tab[aria-selected="true"] { background: var(--c); color: #fff; }
+.src-tab--add { background: none; border: 1px solid var(--border); color: var(--muted); }
+.src-tab--add::before { display: none; }
+.pager {
+  flex: none; height: 44px; padding: 0 12px; display: flex; align-items: center; justify-content: space-between;
+  background: var(--surface-2); border-bottom: 1px solid var(--border); font-size: 12px; font-weight: 700; color: var(--muted);
+}
+.pager b { color: var(--ink); }
+.viewer { flex: 1; min-height: 0; overflow: auto; background: var(--surface-2); padding: 24px; display: flex; gap: 20px; align-items: flex-start; }
+.pdf-page {
+  flex: 1; max-width: 720px; margin: 0 auto; background: #fff; border: 1px solid var(--border); border-radius: var(--radius-md);
+  padding: 36px 40px; font-size: 13px; line-height: 1.75; color: #14123acc;
+}
+.pdf-page__kicker { margin: 0; font-size: 10px; font-weight: 800; letter-spacing: .15em; text-transform: uppercase; color: var(--muted); }
+.pdf-page h2 { margin: 8px 0 16px; font-size: 22px; line-height: 1.25; font-weight: 800; color: var(--ink); }
+.pdf-page h3 { margin: 20px 0 6px; font-size: 14px; font-weight: 800; color: var(--ink); }
+.pdf-page p { margin: 0 0 10px; }
+.hl {
+  background: color-mix(in srgb, var(--c, var(--src-1)) 14%, transparent);
+  border-bottom: 2px solid var(--c, var(--src-1));
+  border-radius: var(--radius-sm); padding: 0 3px; color: var(--ink);
+}
+.hl.is-active { background: color-mix(in srgb, var(--c, var(--src-1)) 26%, transparent); }
+.hl sup { color: var(--c, var(--src-1)); font-weight: 800; margin-left: 2px; }
+.minimap {
+  width: 88px; flex: none; position: sticky; top: 0;
+  background: #fff; border: 1px solid var(--border); border-radius: var(--radius-md);
+  padding: 12px; display: flex; flex-direction: column; gap: 6px;
+}
+.minimap i { height: 4px; border-radius: 4px; background: var(--border); }
+.minimap i.hit { height: 6px; background: color-mix(in srgb, var(--src-1) 55%, transparent); }
+
+/* Mobil-Elemente, am Desktop ausgeblendet */
+.segmented, .sheet, .back-to-answer { display: none; }
+
+/* ---------- Tablet ---------- */
+@media (max-width: 1024px) {
+  .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .workspace { padding: 16px; gap: 16px; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .minimap { display: none; }
+}
+
+/* ---------- Mobil ---------- */
+@media (max-width: 767px) {
+  .topbar { padding: 0 16px; }
+  .account span, .logout-label { display: none; }
+  .page { padding: 28px 16px 48px; }
+  .page__title { font-size: 30px; }
+  .page__head .btn { width: 100%; justify-content: center; }
+  .toolbar { flex-direction: column; }
+  .toolbar .search { max-width: none; }
+  .grid { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+
+  /* Ein Bereich zur Zeit: Chat oder Quellen, Umschalter oben */
+  .workspace { display: flex; flex-direction: column; padding: 0; gap: 0; height: calc(100dvh - var(--header-h)); }
+  .workspace .card { border-radius: 0; border: 0; box-shadow: none; flex: 1; }
+  .workspace .spectrum { display: none; }
+  .card__tools { display: none; }
+  .workspace[data-view="chat"] #sources,
+  .workspace[data-view="sources"] #chat { display: none; }
+  .segmented {
+    display: flex; margin: 12px 16px; padding: 4px; gap: 4px; flex: none;
+    background: #ffffffcc; border: 1px solid var(--border); border-radius: 12px;
+  }
+  .segmented button {
+    flex: 1; height: 36px; border: 0; border-radius: 9px; background: none;
+    font-size: 14px; font-weight: 700; color: var(--muted);
+  }
+  .segmented button[aria-selected="true"] { background: var(--ink); color: #fff; }
+  .chat__log { padding: 16px; }
+  .msg-user { max-width: 88%; }
+  .composer { padding: 12px 16px calc(12px + env(safe-area-inset-bottom)); }
+  .viewer { padding: 12px; }
+  .pdf-page { padding: 24px 20px; }
+
+  /* Fundstelle als Bottom-Sheet */
+  .sheet {
+    display: flex; flex-direction: column;
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 60;
+    height: 66dvh; background: #fff;
+    border-radius: 20px 20px 0 0; box-shadow: var(--shadow-sheet);
+    transform: translateY(105%); transition: transform .28s cubic-bezier(.2,.8,.2,1), height .28s ease, border-radius .28s ease;
+  }
+  .sheet.is-open { transform: translateY(0); }
+  .sheet.is-full { height: 100dvh; border-radius: 0; }
+  .sheet__grip { width: 40px; height: 5px; border-radius: 5px; background: var(--border); margin: 10px auto 4px; border: 0; padding: 0; }
+  .sheet__head { display: flex; align-items: center; gap: 8px; padding: 6px 12px 10px 16px; border-bottom: 1px solid var(--border); }
+  .sheet__file { flex: 1; min-width: 0; font-size: 13px; font-weight: 800; display: flex; align-items: center; gap: 8px; }
+  .sheet__file span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .sheet__page { font-size: 12px; font-weight: 700; color: var(--muted); white-space: nowrap; }
+  .sheet__body { flex: 1; overflow: auto; background: var(--surface-2); padding: 12px; }
+  .sheet__foot { display: flex; align-items: center; justify-content: space-between; padding: 10px 16px calc(10px + env(safe-area-inset-bottom)); border-top: 1px solid var(--border); font-size: 13px; font-weight: 700; }
+  .scrim { position: fixed; inset: 0; background: #14123a66; z-index: 55; opacity: 0; pointer-events: none; transition: opacity .2s; }
+  .scrim.is-on { opacity: 1; pointer-events: auto; }
+  .back-to-answer {
+    position: fixed; left: 50%; bottom: calc(20px + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 70;
+    height: 44px; padding: 0 18px; border: 0; border-radius: 999px; background: var(--ink); color: #fff;
+    font-size: 14px; font-weight: 700; box-shadow: var(--shadow); align-items: center; gap: 8px;
+  }
+  .sheet.is-full ~ .back-to-answer { display: inline-flex; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * { transition: none !important; }
+}
+
+</style>
+</head>
+<body>
+<header class="topbar">
+  <div class="topbar__left">
+    <a class="brand" href="uebersicht.html"><span class="brand__mark" aria-hidden="true"></span>Notizbücher</a>
+    <span class="crumb">/ <strong>Deutsche Bahn</strong></span>
+  </div>
+  <div class="topbar__right">
+    <div class="account"><div class="avatar">P</div><span>Prüfkonto</span></div>
+    <button class="logout" type="button">Abmelden</button>
+  </div>
+</header>
+
+<main class="workspace" id="workspace" data-view="chat">
+  <!-- Nur mobil: Umschalter -->
+  <div class="segmented" role="tablist" aria-label="Bereich">
+    <button role="tab" aria-selected="true" data-view-btn="chat">Chat</button>
+    <button role="tab" aria-selected="false" data-view-btn="sources">Quellen 2</button>
+  </div>
+
+  <!-- Chat -->
+  <section class="card" id="chat" aria-label="Chat">
+    <div class="spectrum"></div>
+    <div class="card__head">
+      <h2 class="card__title">Chat</h2>
+      <span class="status"><span class="dots"><i style="background:var(--src-1)"></i><i style="background:var(--src-2)"></i></span>2 Quellen bereit</span>
+      <div class="card__tools">
+        <button class="icon-btn" data-action="collapse" data-target="chat" aria-label="Chat einklappen">
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"><path d="M10 3 5 8l5 5"/></svg></button>
+        <button class="icon-btn" data-action="fullscreen" data-target="chat" aria-label="Chat im Vollbild">
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4"/></svg></button>
+      </div>
+    </div>
+    <div class="card__body chat__log" id="log">
+      <div class="msg-user">Welche Bereiche nennt der Bericht 2024 für die Vergütung von Führungskräften?</div>
+      <div class="msg-ai">
+        <div class="msg-ai__bar"></div>
+        <div>
+          <p>Die Vergütung richtet sich nach fünf Bereichen. Dazu zählen <strong>Kunde, Qualität, Mitarbeitende, Wirtschaftlichkeit und Nachhaltigkeit</strong>.<span class="fn" data-fn="1">1</span></p>
+          <button class="cite" data-cite="1" data-src="1" data-page="220">DB_IB24_d_web_01.pdf · S. 220</button>
+        </div>
+      </div>
+      <div class="msg-user">Und was kommt für die einzelne Führungskraft dazu?</div>
+      <div class="msg-ai">
+        <div class="msg-ai__bar"></div>
+        <div>
+          <p>Hinzu kommt ein <strong>ressortspezifisches Ziel</strong>. Die persönlichen Ziele werden regelmäßig mit den Führungskräften vereinbart.<span class="fn is-active" data-fn="2">2</span></p>
+          <button class="cite is-active" data-cite="2" data-src="1" data-page="220">DB_IB24_d_web_01.pdf · S. 220</button>
+        </div>
+      </div>
+    </div>
+    <form class="card__extra composer" onsubmit="return false">
+      <label class="sr-only" for="q">Frage</label>
+      <input class="input" id="q" placeholder="Frage zu allen Quellen …" autocomplete="off">
+      <button class="btn btn--primary" type="submit">Fragen</button>
+    </form>
+  </section>
+
+  <!-- Quellen -->
+  <section class="card" id="sources" aria-label="Quellen">
+    <div class="spectrum"></div>
+    <div class="card__head">
+      <div class="sources__tabs" role="tablist" aria-label="Quellen">
+        <h2 class="card__title" style="margin-right:6px">Quellen</h2>
+        <button class="src-tab card__extra" role="tab" aria-selected="true" style="--c:var(--src-1)">DB_IB24_d_web_01.pdf</button>
+        <button class="src-tab card__extra" role="tab" aria-selected="false" style="--c:var(--src-2)">DB_GB25_web_01.pdf</button>
+        <button class="src-tab src-tab--add card__extra">+ PDF</button>
+      </div>
+      <div class="card__tools">
+        <button class="icon-btn" data-action="collapse" data-target="sources" aria-label="Quellen einklappen">
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 3l5 5-5 5"/></svg></button>
+        <button class="icon-btn" data-action="fullscreen" data-target="sources" aria-label="Quellen im Vollbild">
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4"/></svg></button>
+      </div>
+    </div>
+    <div class="card__body pager">
+      <button class="icon-btn" aria-label="Vorherige Seite">‹</button>
+      <span>Seite <b>220</b> / 318</span>
+      <button class="icon-btn" aria-label="Nächste Seite">›</button>
+    </div>
+    <div class="card__body viewer">
+      <article class="pdf-page" id="page">
+        <p class="pdf-page__kicker">DB-Konzern · 2024</p>
+        <h2>Vergütung der Führungskräfte</h2>
+        <h3>Konzernweite Vergütungssystematik</h3>
+        <p>Die Vergütungsmethodik für den Vorstand bildet die Grundlage für eine einheitliche Regelung zur Erfolgsbeteiligung im Konzern.</p>
+        <p>Seit dem Geschäftsjahr 2024 gilt eine vergleichbare Systematik auch für weitere Führungsebenen. <span class="hl" data-hl="1">Für leitende Angestellte berücksichtigt sie die Bereiche Kunde, Qualität, Mitarbeitende, Wirtschaftlichkeit und Nachhaltigkeit.<sup>1</sup></span></p>
+        <p><span class="hl is-active" data-hl="2">Hinzu kommt jeweils ein ressortspezifisches Ziel.<sup>2</sup></span> Damit sollen sich alle Bereiche am langfristigen Erfolg des Unternehmens orientieren.</p>
+        <h3>Persönliche Ziele</h3>
+        <p><span class="hl is-active" data-hl="2">Die Führungskräfte vereinbaren ihre persönlichen Ziele in einem regelmäßigen Prozess.<sup>2</sup></span> Die Beurteilung der individuellen Leistung fließt in die Erfolgsbeteiligung ein.</p>
+      </article>
+      <div class="minimap" aria-hidden="true">
+        <i style="width:70%"></i><i></i><i style="width:85%"></i><i class="hit"></i><i></i><i class="hit"></i><i style="width:60%"></i><i></i><i class="hit" style="width:85%"></i><i></i><i style="width:50%"></i>
+      </div>
+    </div>
+  </section>
+</main>
+
+<!-- Nur mobil: Fundstelle als Bottom-Sheet -->
+<div class="scrim" id="scrim"></div>
+<aside class="sheet" id="sheet" aria-label="Fundstelle" aria-hidden="true">
+  <button class="sheet__grip" id="grip" aria-label="Größe ändern"></button>
+  <div class="sheet__head">
+    <div class="sheet__file"><i class="dot" style="--c:var(--src-1)"></i><span>DB_IB24_d_web_01.pdf</span></div>
+    <span class="sheet__page">S. 220 / 318</span>
+    <button class="icon-btn" id="sheetFull" aria-label="Vollbild">
+      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4"/></svg></button>
+    <button class="icon-btn" id="sheetClose" aria-label="Schließen">
+      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3l10 10M13 3 3 13"/></svg></button>
+  </div>
+  <div class="sheet__body" id="sheetBody"></div>
+  <div class="sheet__foot">
+    <button class="icon-btn" id="prevHit" aria-label="Vorherige Fundstelle">‹</button>
+    <span id="hitLabel">Fundstelle 2 von 2</span>
+    <button class="icon-btn" id="nextHit" aria-label="Nächste Fundstelle">›</button>
+  </div>
+</aside>
+<button class="back-to-answer" id="backToAnswer"><span class="fn is-active" id="backFn" style="margin:0">2</span>Zurück zur Antwort</button>
+
+<script>
+(function () {
+  const ws = document.getElementById('workspace');
+  const mq = window.matchMedia('(max-width: 767px)');
+
+  /* Desktop: Einklappen und Vollbild je Karte */
+  document.querySelectorAll('[data-action]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const id = btn.dataset.target, card = document.getElementById(id);
+      if (btn.dataset.action === 'collapse') {
+        const on = ws.dataset.collapsed === id;
+        document.querySelectorAll('.workspace > .card').forEach(c => c.classList.remove('is-collapsed'));
+        if (on) { delete ws.dataset.collapsed; }
+        else { ws.dataset.collapsed = id; card.classList.add('is-collapsed'); }
+      } else {
+        const on = card.classList.toggle('is-fullscreen');
+        document.body.classList.toggle('has-fullscreen', on);
+      }
+    });
+  });
+  document.addEventListener('keydown', e => {
+    if (e.key !== 'Escape') return;
+    document.querySelectorAll('.is-fullscreen').forEach(c => c.classList.remove('is-fullscreen'));
+    document.body.classList.remove('has-fullscreen');
+    closeSheet();
+  });
+
+  /* Mobil: Umschalter Chat / Quellen */
+  document.querySelectorAll('[data-view-btn]').forEach(b => b.addEventListener('click', () => setView(b.dataset.viewBtn)));
+  function setView(v) {
+    ws.dataset.view = v;
+    document.querySelectorAll('[data-view-btn]').forEach(b => b.setAttribute('aria-selected', b.dataset.viewBtn === v));
+  }
+
+  /* Quelle aktivieren: Chip, Fußnote und Markierung gemeinsam */
+  function activate(n) {
+    document.querySelectorAll('.cite').forEach(c => c.classList.toggle('is-active', c.dataset.cite === n));
+    document.querySelectorAll('.fn[data-fn]').forEach(f => f.classList.toggle('is-active', f.dataset.fn === n));
+    document.querySelectorAll('.hl').forEach(h => h.classList.toggle('is-active', h.dataset.hl === n));
+  }
+
+  /* Bottom-Sheet */
+  const sheet = document.getElementById('sheet'), scrim = document.getElementById('scrim');
+  const hits = ['1', '2']; let current = '2', lastChip = null;
+  function openSheet(n) {
+    current = n;
+    const body = document.getElementById('sheetBody');
+    body.innerHTML = '';
+    const clone = document.getElementById('page').cloneNode(true);
+    clone.removeAttribute('id');
+    body.appendChild(clone);
+    document.getElementById('hitLabel').textContent = 'Fundstelle ' + n + ' von ' + hits.length;
+    document.getElementById('backFn').textContent = n;
+    sheet.classList.add('is-open'); sheet.classList.remove('is-full');
+    sheet.setAttribute('aria-hidden', 'false'); scrim.classList.add('is-on');
+    requestAnimationFrame(() => {
+      const t = body.querySelector('.hl[data-hl="' + n + '"]');
+      if (t) body.scrollTo({ top: t.offsetTop - 24, behavior: 'smooth' });
+    });
+  }
+  function closeSheet() {
+    sheet.classList.remove('is-open', 'is-full');
+    sheet.setAttribute('aria-hidden', 'true'); scrim.classList.remove('is-on');
+    if (lastChip) lastChip.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  }
+  function step(d) {
+    const i = (hits.indexOf(current) + d + hits.length) % hits.length;
+    activate(hits[i]); openSheet(hits[i]);
+  }
+
+  document.querySelectorAll('.cite').forEach(chip => chip.addEventListener('click', () => {
+    activate(chip.dataset.cite); lastChip = chip;
+    if (mq.matches) openSheet(chip.dataset.cite);
+    else {
+      const t = document.querySelector('#page .hl[data-hl="' + chip.dataset.cite + '"]');
+      if (t) t.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    }
+  }));
+  document.querySelectorAll('.fn[data-fn]').forEach(f => f.addEventListener('click', () => {
+    document.querySelector('.cite[data-cite="' + f.dataset.fn + '"]').click();
+  }));
+  scrim.addEventListener('click', closeSheet);
+  document.getElementById('sheetClose').addEventListener('click', closeSheet);
+  document.getElementById('sheetFull').addEventListener('click', () => sheet.classList.toggle('is-full'));
+  document.getElementById('grip').addEventListener('click', () => sheet.classList.toggle('is-full'));
+  document.getElementById('backToAnswer').addEventListener('click', closeSheet);
+  document.getElementById('prevHit').addEventListener('click', () => step(-1));
+  document.getElementById('nextHit').addEventListener('click', () => step(1));
+
+  /* Wischen am Griff: hoch = Vollbild, runter = verkleinern / schließen */
+  let y0 = null;
+  sheet.addEventListener('touchstart', e => { if (e.target.closest('.sheet__grip, .sheet__head')) y0 = e.touches[0].clientY; }, { passive: true });
+  sheet.addEventListener('touchend', e => {
+    if (y0 === null) return;
+    const dy = e.changedTouches[0].clientY - y0; y0 = null;
+    if (dy < -40) sheet.classList.add('is-full');
+    else if (dy > 40) sheet.classList.contains('is-full') ? sheet.classList.remove('is-full') : closeSheet();
+  });
+
+  mq.addEventListener('change', () => { closeSheet(); setView('chat'); });
+})();
+</script>
+
+</body>
+</html>

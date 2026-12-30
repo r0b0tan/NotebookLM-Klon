@@ -68,7 +68,44 @@ def test_der_endpunkt_gibt_nur_oeffentliche_werte_heraus(klient):
     antwort = klient("openai").get("/api/config")
 
     daten = antwort.json()
-    assert set(daten) == {"supabase_url", "supabase_anon_key", "llm_provider"}
+    assert set(daten) == {
+        "supabase_url",
+        "supabase_anon_key",
+        "llm_provider",
+        "max_upload_bytes",
+        "max_pages_per_pdf",
+    }
     # Die Gegenprobe auf den Rohtext, nicht nur auf die Schluessel: Ein
     # zusaetzliches Feld faellt oben auf, ein falsch belegtes hier.
     assert SERVICE_KEY not in antwort.text
+
+
+class TestGenannteGrenzen:
+    """Die Oberflaeche soll eine zu grosse Datei nennen koennen, bevor sie sie
+    hochlaedt. Dafuer muss sie die Grenze erfahren -- und zwar die, die
+    tatsaechlich gilt.
+
+    Stuende die Zahl stattdessen im Frontend, waeren es zwei Wahrheiten, von
+    denen eine veraltet, ohne dass es auffaellt: genau der Fall aus F-38.
+    Deshalb wird hier nicht gegen 26214400 geprueft, sondern dagegen, dass der
+    Endpunkt den *eingestellten* Wert durchreicht.
+    """
+
+    def test_die_gemeldeten_grenzen_sind_die_eingestellten(self, klient, monkeypatch):
+        monkeypatch.setenv("MAX_UPLOAD_BYTES", "12345678")
+        monkeypatch.setenv("MAX_PAGES_PER_PDF", "123")
+
+        daten = klient("fake").get("/api/config").json()
+
+        assert daten["max_upload_bytes"] == 12345678
+        assert daten["max_pages_per_pdf"] == 123
+
+    def test_ohne_eigene_einstellung_gilt_der_vorgabewert(self, klient):
+        """Damit ein fehlender Umgebungswert nicht als 0 durchgereicht wird --
+        die Oberflaeche wuerde dann jede Datei als zu gross abweisen."""
+        daten = klient("fake").get("/api/config").json()
+
+        assert daten["max_upload_bytes"] == Settings.model_fields["max_upload_bytes"].default
+        assert (
+            daten["max_pages_per_pdf"] == Settings.model_fields["max_pages_per_pdf"].default
+        )

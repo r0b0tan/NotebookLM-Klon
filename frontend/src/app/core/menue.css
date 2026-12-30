@@ -1,0 +1,19 @@
+/* `.menu`, `.menu__item`, `.menu__sep` und `.icon-btn` stehen in
+ * `styles.css`, woertlich aus der Referenz.
+ *
+ * Was dort fehlt, ist die Lage: Die Referenz zeigt das Menue freistehend auf
+ * einer Musterseite, nie an seinem Auslöser. Diese Regeln sind deshalb eine
+ * Ergaenzung und keine Abweichung -- und sie stehen hier statt im globalen
+ * Blatt, damit dieses woertlich bleibt.
+ */
+:host {
+  position: relative;
+  display: inline-flex;
+}
+
+.menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  z-index: 30;
+}

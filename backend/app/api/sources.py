@@ -23,7 +23,8 @@ from typing import Annotated
 
 from fastapi import APIRouter, BackgroundTasks, Depends, File, UploadFile, status
 from fastapi.exceptions import HTTPException
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
+from storage3.types import URLOptions
 
 from app.auth import CurrentUserDep
 from app.config import Settings, get_settings
@@ -77,6 +78,39 @@ class SourceOut(BaseModel):
 class SignedUrl(BaseModel):
     url: str
     expires_in: int
+
+
+#: Dieselbe Obergrenze wie die Pruefung in der Tabelle
+#: (``check (length(btrim(filename)) between 1 and 300)``) und wie der
+#: Zuschnitt beim Upload. Laufen die Zahlen auseinander, lehnt die Datenbank
+#: ab, was die API durchgewunken hat -- und der Nutzer bekommt dafuer einen 500.
+MAX_FILENAME_CHARS = 300
+
+
+class SourceRename(BaseModel):
+    # Laenge und Leerraum prueft der Handler, nicht Pydantic -- dieselbe
+    # Begruendung wie bei `NotebookIn`: eine Fehlerform fuer die Oberflaeche.
+    filename: str = Field(min_length=1)
+
+    @property
+    def gepruefter_name(self) -> str:
+        """Trimmt zuerst, prueft danach -- in dieser Reihenfolge.
+
+        Ein Name aus lauter Leerzeichen hat eine gueltige Rohlaenge und ist
+        nach dem Trimmen leer. Wer nur die Rohlaenge prueft, laesst ihn durch
+        und die Tabelle lehnt ihn mit ``23514`` ab: Die Ausnahme kommt dann von
+        unten, wo sie niemand erwartet. Siehe F-38.
+        """
+        name = self.filename.strip()
+        if not name:
+            raise api_error(ErrorCode.FILENAME_EMPTY, status.HTTP_422_UNPROCESSABLE_ENTITY)
+        if len(name) > MAX_FILENAME_CHARS:
+            raise api_error(
+                ErrorCode.FILENAME_TOO_LONG,
+                status.HTTP_422_UNPROCESSABLE_ENTITY,
+                limit=MAX_FILENAME_CHARS,
+            )
+        return name
 
 
 def _owned_notebook_id(notebook_id: str, user: CurrentUserDep, settings: Settings) -> str:
@@ -411,7 +445,7 @@ async def upload_source(
                 {
                     "id": source_id,
                     "notebook_id": notebook_id,
-                    "filename": (file.filename or "dokument.pdf")[:300],
+                    "filename": (file.filename or "dokument.pdf")[:MAX_FILENAME_CHARS],
                     "storage_path": storage_path,
                     "content_hash": inhalts_hash,
                     "byte_size": len(data),
@@ -524,23 +558,107 @@ def reingest_source(
     return frisch.data[0]
 
 
-@router.get("/sources/{source_id}/file", response_model=SignedUrl)
-def source_file_url(source_id: str, user: CurrentUserDep, settings: SettingsDep) -> dict:
-    """Kurzlebige Signed URL auf das PDF.
+@router.patch("/sources/{source_id}", response_model=SourceOut)
+def rename_source(
+    source_id: str,
+    daten: SourceRename,
+    user: CurrentUserDep,
+    settings: SettingsDep,
+) -> dict:
+    """Benennt eine Quelle um.
 
-    Bewusst mit dem Nutzer-Client erzeugt: so entscheidet zusaetzlich die
-    Storage-Policy, ob die Datei ausgeliefert werden darf. Haette die
-    Zeilenpruefung oben eine Luecke, griffe hier noch die zweite Schicht.
+    Geaendert wird allein der angezeigte Name. Der Pfad im Storage enthaelt ihn
+    nicht (er besteht aus Nutzer-, Notizbuch- und Quellen-UUID), es bricht also
+    nichts und es wird nichts verschoben.
+
+    Bestehende Zitate behalten ihren mitgeschriebenen Dateinamen -- bewusst,
+    siehe die Migration zum Zitat-Schnappschuss: Ein Zitat ist ein historischer
+    Beleg und kein Zeiger auf den jeweils aktuellen Stand. Eine alte Antwort
+    nennt die Quelle also weiter so, wie sie damals hiess.
+
+    Die Zugehoerigkeit entscheidet RLS ueber den Nutzer-Client; geschrieben wird
+    danach mit dem Service-Client, weil es auf `sources` keine Schreib-Policy
+    gibt (ADR 0002).
+    """
+    client = user_client(settings, user.token)
+    vorhanden = client.table("sources").select("id").eq("id", source_id).execute()
+    if not vorhanden.data:
+        raise not_found()
+
+    service = service_client(settings)
+    service.table("sources").update({"filename": daten.gepruefter_name}).eq(
+        "id", source_id
+    ).execute()
+
+    frisch = client.table("sources").select(FIELDS).eq("id", source_id).execute()
+    return frisch.data[0]
+
+
+@router.delete("/sources/{source_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_source(source_id: str, user: CurrentUserDep, settings: SettingsDep) -> None:
+    """Entfernt eine Quelle samt Datei.
+
+    Was dabei mitgeht und was bleibt, entscheidet das Schema und nicht dieser
+    Handler: `chunks.source_id` haengt an `on delete cascade`, die Textstellen
+    verschwinden also und fliessen in keine Antwort mehr ein.
+    `citations.source_id` dagegen steht auf `on delete set null`, und das Zitat
+    traegt Dateiname, Seite und Rechtecke selbst -- der bisherige Verlauf
+    bleibt deshalb lesbar. Genau das sagt der Bestaetigungsdialog zu.
+
+    Erst die Datei, dann die Zeile. Andersherum waere die Zeile weg und die
+    Datei bliebe liegen, falls der zweite Schritt scheitert: geloeschte Daten,
+    die nicht geloescht sind, und niemand kaeme mehr an sie heran, um es
+    nachzuholen. In dieser Reihenfolge ist ein Abbruch dazwischen folgenlos
+    wiederholbar -- das Entfernen eines nicht mehr vorhandenen Objekts meldet
+    keinen Fehler.
     """
     client = user_client(settings, user.token)
     result = client.table("sources").select("storage_path").eq("id", source_id).execute()
     if not result.data:
         raise not_found()
 
+    service = service_client(settings)
+    try:
+        service.storage.from_(settings.supabase_storage_bucket).remove(
+            [result.data[0]["storage_path"]]
+        )
+    except Exception:
+        logger.exception("Datei der Quelle %s konnte nicht entfernt werden", source_id)
+        raise api_error(ErrorCode.DELETE_FAILED, status.HTTP_502_BAD_GATEWAY) from None
+
+    service.table("sources").delete().eq("id", source_id).execute()
+
+
+@router.get("/sources/{source_id}/file", response_model=SignedUrl)
+def source_file_url(
+    source_id: str,
+    user: CurrentUserDep,
+    settings: SettingsDep,
+    download: bool = False,
+) -> dict:
+    """Kurzlebige Signed URL auf das PDF.
+
+    Bewusst mit dem Nutzer-Client erzeugt: so entscheidet zusaetzlich die
+    Storage-Policy, ob die Datei ausgeliefert werden darf. Haette die
+    Zeilenpruefung oben eine Luecke, griffe hier noch die zweite Schicht.
+
+    Mit `download=true` traegt die URL ein `Content-Disposition` mit dem
+    Dateinamen. Ohne das laedt der Browser die Datei nicht herunter, sondern
+    zeigt sie an: Das `download`-Attribut eines Links wird bei fremder Herkunft
+    ignoriert, und die Signed URL zeigt auf Supabase, nicht auf diese Anwendung.
+    """
+    client = user_client(settings, user.token)
+    result = (
+        client.table("sources").select("storage_path, filename").eq("id", source_id).execute()
+    )
+    if not result.data:
+        raise not_found()
+
     path = result.data[0]["storage_path"]
+    optionen: URLOptions = {"download": result.data[0]["filename"]} if download else {}
     try:
         signed = client.storage.from_(settings.supabase_storage_bucket).create_signed_url(
-            path, settings.signed_url_ttl_seconds
+            path, settings.signed_url_ttl_seconds, optionen
         )
     except Exception:
         logger.exception("Signed URL konnte nicht erzeugt werden")

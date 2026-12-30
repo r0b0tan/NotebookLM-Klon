@@ -60,7 +60,8 @@
                   "glob": "**/*",
                   "input": "public",
                   "ignore": [
-                    "spike/**"
+                    "spike/**",
+                    "fonts/HERKUNFT.md"
                   ]
                 },
                 {
@@ -102,7 +103,8 @@
             ],
             "setupFiles": [
               "src/test-setup.ts"
-            ]
+            ],
+            "isolate": true
           }
         }
       }

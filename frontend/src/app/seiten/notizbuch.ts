@@ -1,122 +1,34 @@
 import {
   ChangeDetectionStrategy,
   Component,
-  ElementRef,
   computed,
   effect,
   inject,
   input,
   signal,
-  viewChild,
 } from '@angular/core';
-import { FormsModule } from '@angular/forms';
 
 import { Api } from '../core/api';
-import { Hinweise } from '../core/hinweise';
+import { Banner } from '../core/banner';
+import { Dialog, dialogOffen } from '../core/dialog';
+import { Fenster } from '../core/fenster';
+import { Krume } from '../core/krume';
+import { istVerbindungsfehler } from '../core/fehler';
+import { Toasts } from '../core/toasts';
+import { spektrum } from '../core/quellenfarbe';
 import type { ApiCitation, Message, Notebook, Source } from '../core/api-model';
 import type { Citation } from '../pdf/citation';
-import { PdfViewer } from '../pdf/pdf-viewer';
+import { fehlschlagText } from './quellenstatus';
+import { type Wortmeldung, zerlegen } from './wortmeldung';
+import { ChatKarte } from './chat-karte';
+import { QuellenKarte } from './quellen-karte';
+import { QuellenVerwalten } from './quellen-verwalten';
+import { UploadDialog } from './upload-dialog';
+import { Uploads } from './uploads';
 
-/** Ein Stück Antworttext: entweder Fließtext oder eine anklickbare Belegziffer. */
-interface Teil {
-  readonly text: string;
-  readonly beleg: ApiCitation | null;
-}
-
-interface Wortmeldung {
-  readonly id: string;
-  readonly rolle: 'user' | 'assistant';
-  readonly teile: readonly Teil[];
-  readonly belege: readonly ApiCitation[];
-}
-
-/** Zustandstexte der Quellen - dieselbe Sprache wie die Fehlermeldungen. */
-const STATUS_TEXT: Record<string, string> = {
-  pending: 'wartet',
-  processing: 'wird verarbeitet …',
-  ready: 'bereit',
-  failed: 'fehlgeschlagen',
-};
-
-/** Was der Nutzer statt des Phasennamens liest.
- *
- * Die Namen aus dem Backend sind fachlich ('lesen'), nicht fuer Augen
- * bestimmt. Steht eine Phase hier nicht drin, faellt die Anzeige auf den
- * allgemeinen Statustext zurueck -- lieber "wird verarbeitet" als ein
- * technisches Wort aus der Datenbank.
- */
-const PHASE_TEXT: Record<string, string> = {
-  lesen: 'Text wird gelesen',
-  einbetten: 'Textstellen werden eingebettet',
-  speichern: 'Wird gespeichert',
-};
-
-/** Was die Zahlen am Balken zaehlen.
- *
- * Ohne Einheit stuende da "140 von 318" -- und in der naechsten Phase
- * "1280 von 2853", ohne dass erkennbar waere, dass jetzt etwas anderes
- * gezaehlt wird.
- */
-const PHASE_EINHEIT: Record<string, string> = {
-  lesen: 'Seiten',
-  einbetten: 'Textstellen',
-};
-
-/**
- * Status, in denen ueberhaupt noch gearbeitet wird.
- *
- * Der Status entscheidet, ob ein Balken erscheint -- nicht die Frage, ob in
- * der Zeile noch Zahlen stehen. Nach einem harten Abbruch stehen dort naemlich
- * welche: Wird der Serverprozess waehrend des Einlesens erschlagen, etwa vom
- * OOM-Killer, laeuft kein `except` mehr, und `phase` samt Zaehlern bleibt so
- * stehen, wie es zuletzt geschrieben wurde. Das Backend raeumt das beim
- * naechsten Statusabruf mit weg (`ingestion_interrupted`), aber die
- * Oberflaeche darf sich darauf nicht verlassen -- sonst zeigt sie neben einer
- * gescheiterten Quelle einen Balken bei 60 Prozent.
- */
-const IN_ARBEIT = new Set(['pending', 'processing']);
-
-/** Fehler, an denen ein zweiter Versuch nichts aendert.
- *
- * Sie beschreiben eine Eigenschaft des Dokuments, keine Stoerung. Bei ihnen
- * waere "Erneut verarbeiten" ein Versprechen, das die Anwendung nicht halten
- * kann -- der Versuch endete zwangslaeufig mit demselben Code. Dieselbe Liste
- * steht im Backend als DAUERHAFTE_FEHLER und wird dort auch durchgesetzt;
- * hier geht es nur darum, den Knopf gar nicht erst anzubieten.
- */
-const DAUERHAFT = new Set([
-  'not_a_pdf',
-  'file_too_large',
-  'empty_file',
-  'too_many_pages',
-  'pdf_encrypted',
-  'no_extractable_text',
-]);
-
-/** Was statt des Knopfes dasteht: ein naechster Schritt, kein Vorwurf. */
-const AUSWEG: Record<string, string> = {
-  not_a_pdf: 'Bitte eine PDF-Datei hochladen.',
-  file_too_large: 'Bitte eine kleinere Datei hochladen.',
-  empty_file: 'Bitte eine Datei mit Inhalt hochladen.',
-  too_many_pages: 'Bitte ein kürzeres Dokument hochladen.',
-  pdf_encrypted: 'Bitte ein PDF ohne Passwortschutz hochladen.',
-  no_extractable_text: 'Bitte ein PDF mit auslesbarem Text hochladen.',
-};
-
-const FEHLER_TEXT: Record<string, string> = {
-  not_a_pdf: 'Keine PDF-Datei.',
-  file_too_large: 'Datei zu groß.',
-  empty_file: 'Datei ist leer.',
-  too_many_pages: 'Zu viele Seiten.',
-  pdf_unreadable: 'Datei konnte nicht gelesen werden.',
-  pdf_encrypted: 'PDF ist passwortgeschützt.',
-  no_extractable_text: 'Kein auslesbarer Text — gescannte PDFs werden nicht unterstützt.',
-  embedding_failed: 'Konnte nicht durchsuchbar gemacht werden.',
-  ingestion_failed: 'Verarbeitung fehlgeschlagen.',
-  ingestion_interrupted: 'Verarbeitung wurde unterbrochen.',
-  embeddings_outdated: 'Mit einem anderen Modell eingelesen — bitte erneut verarbeiten.',
-  upload_failed: 'Datei konnte nicht gespeichert werden.',
-};
+/** Die beiden Karten der Ansicht. Die Namen sind zugleich ihre Element-IDs
+ * (`#chat`, `#sources`), weil das globale Blatt sie so anspricht. */
+type Bereich = 'chat' | 'sources';
 
 /** Wie lange eine Signed URL wiederverwendet wird.
  *
@@ -167,8 +79,16 @@ const POLL_MAX = 900;
  */
 @Component({
   selector: 'app-notizbuch',
-  imports: [FormsModule, PdfViewer],
+  imports: [Banner, ChatKarte, Dialog, QuellenKarte, QuellenVerwalten, UploadDialog],
+  // Die Warteschlange gehoert diesem Notizbuch, nicht der Anwendung: Zwei
+  // Notizbuecher teilen sich keine Uploads.
+  providers: [Uploads],
   changeDetection: ChangeDetectionStrategy.OnPush,
+  // Esc raeumt eine Schicht ab. Am Host und nicht an `document`, damit der
+  // Horcher mit der Komponente verschwindet -- ein vergessener Horcher auf
+  // `document` wuerde nach dem Verlassen der Seite weiterlaufen. Welche
+  // Schicht gemeint ist, entscheidet `beiEscape()`.
+  host: { '(document:keydown.escape)': 'beiEscape()' },
   templateUrl: './notizbuch.html',
   styleUrl: './notizbuch.css',
 })
@@ -177,31 +97,142 @@ export class Notizbuch {
   readonly id = input.required<string>();
 
   private readonly api = inject(Api);
-  private readonly hinweise = inject(Hinweise);
+  private readonly krume = inject(Krume);
+  private readonly toasts = inject(Toasts);
+  protected readonly uploads = inject(Uploads);
 
   protected readonly notebook = signal<Notebook | null>(null);
   protected readonly sources = signal<readonly Source[]>([]);
   protected readonly verlauf = signal<readonly Wortmeldung[]>([]);
   protected readonly laedt = signal(true);
+  /**
+   * Nur Zustaende, keine Ereignisse.
+   *
+   * Hier steht, was **weiterhin gilt** -- die Liste liess sich nicht laden,
+   * die Verarbeitung steht. Was einmal passiert ist, meldet ein Toast und
+   * nicht dieses Banner: Beides in einem Signal hiess, dass ein geglueckter
+   * Umbenennen-Versuch die Meldung ueber eine nicht geladene Liste
+   * mitloeschte.
+   */
   protected readonly fehler = signal<string | null>(null);
   protected readonly fragt = signal(false);
-  protected readonly laedtHoch = signal(false);
+
+  /** Welcher Dialog offen ist. Hoechstens einer, deshalb kein Stapel. */
+  protected readonly uploadOffen = signal(false);
+  protected readonly verwaltenOffen = signal(false);
+  /** Die Quelle, die gerade umbenannt oder entfernt werden soll. */
+  protected readonly umbenennenZiel = signal<Source | null>(null);
+  protected readonly entfernenZiel = signal<Source | null>(null);
+  protected readonly neuerName = signal('');
+  protected readonly nameLeer = signal(false);
 
   protected readonly pdfUrl = signal<string | null>(null);
+  private readonly fenster = inject(Fenster);
+  protected readonly schmal = this.fenster.schmal;
+
   protected readonly citation = signal<Citation | null>(null);
+
+  /* --- Mobil ------------------------------------------------------------
+   * Auf schmalen Geräten steht ein Bereich zur Zeit da, und die Fundstelle
+   * kommt als Blase über den Chat. */
+
+  /** Welcher Bereich gerade gewählt ist. Steuert `data-view` am Arbeitsbereich
+   * und die Auswahl im Umschalter. */
+  protected readonly ansicht = signal<'chat' | 'sources'>('chat');
+  /** Hat der Nutzer eine Fundstelle aufgeschlagen? */
+  private readonly sheetGewuenscht = signal(false);
+
+  /** Liegt die Fundstelle gerade als Blase über dem Chat?
+   *
+   * Die Breite steht hier **und** im Aufruf, und das sind zwei verschiedene
+   * Fragen. Hier: Wird das Fenster breit, während die Blase steht, muss sie
+   * verschwinden — die Klasse `sheet` in einem breiten Fenster setzt
+   * `styles.css` auf `display: none`, die Quellenkarte wäre schlicht weg.
+   * Dort: Ein Beleg, der am breiten Fenster angeklickt wurde, darf keine
+   * Blase vormerken, die beim Verkleinern von selbst aufspringt und den
+   * Umschalter verdeckt.
+   *
+   * In der Vorlage steht die Frage dagegen **nicht** mehr: Dort war sie
+   * überzählig und machte die Gegenprobe hohl — F-45.
+   */
+  protected readonly sheetOffen = computed(() => this.schmal() && this.sheetGewuenscht());
+  protected readonly sheetVoll = signal(false);
+  /** Zu welcher Wortmeldung gehört die Fundstelle in der Blase? */
+  private readonly sheetWortmeldung = signal<string | null>(null);
+
+  /** Die Blase zeigt die Karte — also darf der Arbeitsbereich sie nicht
+   * ausblenden. `data-view` fällt dafür weg, statt eine eigene Regel
+   * danebenzustellen: Ohne das Attribut greift keine der beiden
+   * Ausblendregeln der Referenz, der Chat füllt die Spalte und die Blase
+   * liegt fest darüber. */
+  protected readonly datenAnsicht = computed(() => (this.sheetOffen() ? null : this.ansicht()));
+
+  /** Die Belege der Antwort, zu der die Blase gehört. */
+  private readonly sheetBelege = computed<readonly ApiCitation[]>(
+    () => this.verlauf().find((w) => w.id === this.sheetWortmeldung())?.belege ?? [],
+  );
+
+  protected readonly fundstelleGesamt = computed(() => this.sheetBelege().length);
+
+  protected readonly fundstelleNummer = computed(() => {
+    const marke = this.aktiverBeleg();
+    const treffer = this.sheetBelege().findIndex(
+      (b) => `${this.sheetWortmeldung()}-${b.marker}` === marke,
+    );
+    return treffer < 0 ? null : treffer + 1;
+  });
   protected readonly aktiverBeleg = signal<string | null>(null);
   /** Quelle, deren Datei im Betrachter steht. */
   protected readonly aktiveQuelle = signal<string | null>(null);
-  protected frage = '';
-
-  private readonly verlaufsbereich = viewChild<ElementRef<HTMLElement>>('verlaufsbereich');
+  protected readonly frage = signal('');
 
   protected readonly bereiteQuellen = computed(
     () => this.sources().filter((q) => q.status === 'ready').length,
   );
   protected readonly kannFragen = computed(() => this.bereiteQuellen() > 0 && !this.fragt());
 
+  /** Welche Karte zur Leiste eingeklappt ist - hoechstens eine.
+   *
+   * Der Wert steht als `data-collapsed` am `.workspace` und entscheidet dort
+   * ueber die Spaltenbreiten; dieselbe Angabe setzt `is-collapsed` an der
+   * betroffenen Karte. Beides aus einem Signal, weil beides immer zusammen
+   * gelten muss: Eine schmale Spalte mit vollem Inhalt waere abgeschnitten,
+   * voller Inhalt in schmaler Spalte unlesbar.
+   */
+  protected readonly eingeklappt = signal<Bereich | null>(null);
+
+  /** Welche Karte im Vollbild steht - ebenfalls hoechstens eine. */
+  protected readonly vollbild = signal<Bereich | null>(null);
+
+  /**
+   * Der Spektrum-Streifen der Karten und der Balken jeder Antwort.
+   *
+   * Dieselbe Rechnung wie auf der Uebersichtskarte, damit ein Notizbuch in der
+   * Liste und in der Ansicht denselben Streifen traegt. Grau, solange keine
+   * Quelle bereit ist - er faerbt sich mit der ersten.
+   */
+  protected readonly spektrum = computed(() => spektrum(this.sources()));
+
+  /**
+   * Quellen, zu denen es etwas zu sagen gibt.
+   *
+   * Bereite Quellen stehen nicht darunter: Ihr Reiter nennt den Namen, die
+   * Statuszeile im Kartenkopf die Zahl. Eine Zeile "bereit" fuer jede fertige
+   * Datei waere eine Liste, die genau dann am laengsten ist, wenn sie am
+   * wenigsten zu melden hat.
+   */
+  protected readonly zuMelden = computed(() => this.sources().filter((q) => q.status !== 'ready'));
+
   constructor() {
+    // Eine frisch angelegte Quelle kommt aus der Warteschlange herein. Sie
+    // gehoert in die Liste und braucht eine Statusabfrage - das Einlesen
+    // laeuft im Backend als Hintergrundaufgabe, und ihr Status ist die
+    // einzige Verbindung dorthin.
+    this.uploads.beiNeuerQuelle = (quelle) => {
+      this.sources.set([...this.sources(), quelle]);
+      void this.verarbeitungAbwarten(quelle.id);
+    };
+
     // Effekt statt Konstruktor: Routen-Eingaben sind im Konstruktor noch nicht
     // gesetzt, `this.id()` liefert dort nichts. Der Effekt laeuft, sobald die
     // Eingabe steht - und erneut, wenn in ein anderes Notizbuch gewechselt
@@ -212,17 +243,40 @@ export class Notizbuch {
       void this.laden(id);
     });
 
-    // Neue Wortmeldungen ans untere Ende scrollen. Ohne das steht nach einer
-    // langen Antwort der Anfang des Verlaufs im Bild und die Antwort darunter
-    // ausserhalb - in einem Bereich mit eigener Hoehe faellt das sofort auf.
-    effect(() => {
-      this.verlauf();
-      this.fragt();
-      const bereich = this.verlaufsbereich()?.nativeElement;
-      if (bereich) {
-        queueMicrotask(() => bereich.scrollTo({ top: bereich.scrollHeight }));
-      }
+    // Der Schleier hinter einer Vollbildkarte. Er haengt am `body`, weil das
+    // globale Blatt ihn dort erzeugt (`body.has-fullscreen::after`) -- eine
+    // Karte kann keinen Schleier ueber ihre eigenen Grenzen hinaus zeichnen.
+    // Die einzige Stelle, an der diese Ansicht ausserhalb ihres eigenen
+    // Markups arbeitet.
+    effect((aufraeumen) => {
+      const an = this.vollbild() !== null;
+      document.body.classList.toggle('has-fullscreen', an);
+      aufraeumen(() => document.body.classList.remove('has-fullscreen'));
     });
+
+    // Der Titel in der Kopfleiste. Beim Verlassen weggeraeumt, sonst stuende
+    // er noch in der Uebersicht.
+    effect((aufraeumen) => {
+      this.krume.setzen(this.notebook()?.title ?? null);
+      aufraeumen(() => this.krume.setzen(null));
+    });
+  }
+
+  /** Einklappen ist ein Umschalter: Derselbe Knopf klappt wieder aus. */
+  protected einklappenUmschalten(bereich: Bereich): void {
+    this.eingeklappt.set(this.eingeklappt() === bereich ? null : bereich);
+    // Eingeklappt und zugleich im Vollbild ergibt keinen Zustand, den jemand
+    // sehen will: ein 64 Pixel breiter Streifen ueber dem halben Bildschirm.
+    if (this.vollbild() === bereich) {
+      this.vollbild.set(null);
+    }
+  }
+
+  protected vollbildUmschalten(bereich: Bereich): void {
+    this.vollbild.set(this.vollbild() === bereich ? null : bereich);
+    if (this.eingeklappt() === bereich) {
+      this.eingeklappt.set(null);
+    }
   }
 
   /** Alles verwerfen, was zum vorherigen Notizbuch gehoerte. */
@@ -252,7 +306,14 @@ export class Notizbuch {
       this.verlauf.set(messages.map((m) => this.zuWortmeldung(m)));
       this.fehler.set(null);
     } catch (fehler) {
-      this.fehler.set(this.text(fehler));
+      // Bei unterbrochener Verbindung steht der Satz schon oben im
+      // Verbindungsbanner. Hier kommt nur dazu, was dort nicht steht:
+      // welche Aufgabe dieser Seite liegengeblieben ist.
+      this.fehler.set(
+        istVerbindungsfehler(fehler)
+          ? 'Das Notizbuch konnte nicht geladen werden.'
+          : this.text(fehler),
+      );
     } finally {
       this.laedt.set(false);
     }
@@ -295,13 +356,17 @@ export class Notizbuch {
    * einer erneuten Dateiauswahl zu geben.
    */
   protected async erneutVerarbeiten(sourceId: string): Promise<void> {
-    this.fehler.set(null);
     try {
       const quelle = await this.api.quelleErneutVerarbeiten(sourceId);
       this.sources.set(this.sources().map((q) => (q.id === sourceId ? quelle : q)));
+      this.toasts.schliessenNach(`erneut-${sourceId}`);
       await this.verarbeitungAbwarten(sourceId);
     } catch (fehler) {
-      this.fehler.set(this.text(fehler));
+      this.toasts.zeigen('Erneutes Verarbeiten fehlgeschlagen', {
+        art: 'fehler',
+        text: this.text(fehler),
+        herkunft: `erneut-${sourceId}`,
+      });
     }
   }
 
@@ -316,23 +381,124 @@ export class Notizbuch {
 
   // --- Quellen -------------------------------------------------------------
 
-  protected async hochladen(ereignis: Event): Promise<void> {
-    const eingabe = ereignis.target as HTMLInputElement;
-    const datei = eingabe.files?.[0];
-    if (!datei) {
+  /**
+   * Nimmt gewaehlte oder gezogene Dateien an.
+   *
+   * Die Groessengrenze kommt vom Backend, nicht aus dem Bundle. Ist sie nicht
+   * zu bekommen, wird **nicht** abgelehnt: Eine geratene Grenze wiese im
+   * Zweifel eine Datei ab, die durchgegangen waere. Dann entscheidet das
+   * Backend, so wie vor Paket 3 auch.
+   */
+  protected async dateienAnnehmen(dateien: File[]): Promise<void> {
+    if (!dateien.length) {
       return;
     }
-    this.laedtHoch.set(true);
-    this.fehler.set(null);
+    this.uploadOffen.set(true);
+    let grenze = Number.POSITIVE_INFINITY;
     try {
-      const quelle = await this.api.quelleHochladen(this.id(), datei);
-      this.sources.set([...this.sources(), quelle]);
-      await this.verarbeitungAbwarten(quelle.id);
+      grenze = (await this.api.grenzen()).max_upload_bytes;
+    } catch {
+      // Absichtlich stumm: Der Upload laeuft trotzdem, und ein Banner ueber
+      // eine nicht abrufbare Konfiguration hilft dem Nutzer hier nicht.
+    }
+    this.uploads.annehmen(this.id(), dateien, grenze);
+  }
+
+  /** Schliesst den Upload-Dialog. Laufendes laeuft weiter. */
+  protected uploadSchliessen(): void {
+    this.uploadOffen.set(false);
+    // Erledigte Zeilen wegraeumen, damit der Dialog beim naechsten Oeffnen
+    // nicht mit dem Protokoll des letzten Mals beginnt.
+    this.uploads.leeren();
+  }
+
+  // --- Umbenennen, Entfernen, Herunterladen --------------------------------
+
+  protected umbenennenOeffnen(quelle: Source): void {
+    this.umbenennenZiel.set(quelle);
+    this.neuerName.set(quelle.filename);
+    this.nameLeer.set(false);
+  }
+
+  protected async umbenennenSpeichern(): Promise<void> {
+    const ziel = this.umbenennenZiel();
+    const name = this.neuerName().trim();
+    if (!ziel) {
+      return;
+    }
+    // Erst trimmen, dann pruefen - dieselbe Reihenfolge wie im Backend und in
+    // der Tabelle. Ein Name aus Leerzeichen ist leer (F-38).
+    if (!name) {
+      this.nameLeer.set(true);
+      return;
+    }
+    this.umbenennenZiel.set(null);
+    try {
+      const neu = await this.api.quelleUmbenennen(ziel.id, name);
+      this.sources.set(this.sources().map((q) => (q.id === neu.id ? neu : q)));
+      this.toasts.schliessenNach('quelle-umbenennen');
+      this.toasts.zeigen('Quelle gespeichert', { art: 'erfolg', text: `„${neu.filename}“` });
     } catch (fehler) {
-      this.fehler.set(this.text(fehler));
-    } finally {
-      this.laedtHoch.set(false);
-      eingabe.value = '';
+      this.toasts.zeigen('Umbenennen fehlgeschlagen', {
+        art: 'fehler',
+        text: this.text(fehler),
+        herkunft: 'quelle-umbenennen',
+      });
+    }
+  }
+
+  protected async entfernenBestaetigen(): Promise<void> {
+    const ziel = this.entfernenZiel();
+    if (!ziel) {
+      return;
+    }
+    this.entfernenZiel.set(null);
+    try {
+      await this.api.quelleEntfernen(ziel.id);
+      this.sources.set(this.sources().filter((q) => q.id !== ziel.id));
+      // Stand die entfernte Quelle im Betrachter, zeigt er jetzt auf eine
+      // Datei, die es nicht mehr gibt.
+      if (this.aktiveQuelle() === ziel.id) {
+        this.aktiveQuelle.set(null);
+        this.pdfUrl.set(null);
+        this.citation.set(null);
+        this.aktiverBeleg.set(null);
+      }
+      this.dateiUrls.delete(ziel.id);
+      this.toasts.schliessenNach('quelle-entfernen');
+      this.toasts.zeigen('Quelle entfernt', { art: 'neutral', text: ziel.filename });
+      this.automatischWaehlen();
+    } catch (fehler) {
+      this.toasts.zeigen('Entfernen fehlgeschlagen', {
+        art: 'fehler',
+        text: this.text(fehler),
+        herkunft: 'quelle-entfernen',
+      });
+    }
+  }
+
+  /**
+   * Laedt die Datei herunter.
+   *
+   * Ueber eine eigens erzeugte Signed URL mit `Content-Disposition`, nicht
+   * ueber die gemerkte des Betrachters: Jene zeigt die Datei an. Der Anker
+   * wird im Code erzeugt und gleich wieder weggeworfen - ein dauerhafter Link
+   * im Markup traege eine URL, die nach fuenf Minuten ablaeuft.
+   */
+  protected async herunterladen(quelle: Source): Promise<void> {
+    try {
+      const { url } = await this.api.dateiUrl(quelle.id, true);
+      const anker = document.createElement('a');
+      anker.href = url;
+      anker.download = quelle.filename;
+      anker.rel = 'noopener';
+      anker.click();
+    } catch (fehler) {
+      this.toasts.zeigen('Herunterladen fehlgeschlagen', {
+        art: 'fehler',
+        text: this.text(fehler),
+        herkunft: `herunterladen-${quelle.id}`,
+      });
     }
   }
 
@@ -381,10 +547,17 @@ export class Notizbuch {
           stillstand = 0;
         }
         if (quelle.status === 'failed') {
-          // Der Status an der Quelle bleibt stehen; der Streifen sagt es
-          // zusaetzlich. Nach einer Minute Wartezeit wechselt sonst nur ein
-          // Wort in der Liste, und genau das wird uebersehen.
-          this.hinweise.melden(this.fehlschlagText(quelle), `quelle-${quelle.id}`);
+          // Warnung, nicht Fehler: Den **Zustand** traegt die Quellenkarte --
+          // der Reiter, der Betrachter und das Banner, das alle betroffenen
+          // Dateien nennt. Der Toast ist nur die Nachricht, dass es gerade
+          // passiert ist, und darf deshalb gehen. Noetig ist er trotzdem:
+          // Nach einer Minute Wartezeit wechselt sonst nur ein Wort in der
+          // Liste, und genau das wird uebersehen.
+          this.toasts.zeigen('Eine Quelle konnte nicht gelesen werden', {
+            art: 'warnung',
+            text: this.fehlschlagText(quelle),
+            herkunft: `quelle-${quelle.id}`,
+          });
           return;
         }
         if (quelle.status === 'ready') {
@@ -409,7 +582,11 @@ export class Notizbuch {
         // nach drei Fehlschlaegen hintereinander aufgeben und es sagen.
         fehlschlaege++;
         if (fehlschlaege >= POLL_FEHLER_MAX) {
-          this.fehler.set(this.text(fehler));
+          // Anders als beim Laden steht hier kein eigener Satz: Der Inhalt
+          // der Seite ist da, nur sein Stand altert. Das Verbindungsbanner
+          // sagt bereits, dass gerade nichts geht, und raeumt sich beim
+          // naechsten geglueckten Aufruf selbst weg.
+          this.fehler.set(istVerbindungsfehler(fehler) ? null : this.text(fehler));
           return;
         }
       }
@@ -420,94 +597,20 @@ export class Notizbuch {
     );
   }
 
-  /** Der Text fuer den Hinweisstreifen: was war, und was nun zu tun ist. */
-  protected fehlschlagText(quelle: Source): string {
-    const code = quelle.error_code ?? '';
-    const grund = FEHLER_TEXT[code] ?? 'Verarbeitung fehlgeschlagen.';
-    const ausweg = AUSWEG[code];
-    const name = quelle.filename;
-    return ausweg ? `${name}: ${grund} ${ausweg}` : `${name}: ${grund}`;
-  }
-
-  /** Ob ein zweiter Versuch ueberhaupt etwas aendern kann. */
-  protected wiederholbar(quelle: Source): boolean {
-    return quelle.status === 'failed' && !DAUERHAFT.has(quelle.error_code ?? '');
-  }
-
-  /** Was statt des Knopfes dasteht, wenn Wiederholen nichts braechte. */
-  protected ausweg(quelle: Source): string | null {
-    return AUSWEG[quelle.error_code ?? ''] ?? null;
-  }
-
-  /**
-   * Die Beschriftung ueber dem Balken, oder null wenn keine Phase laeuft.
+  /** Der Zusatz unter dem Toasttitel: was war, und was nun zu tun ist.
    *
-   * Faellt auf den Statustext zurueck, wenn das Backend eine Phase meldet,
-   * die diese Oberflaeche noch nicht kennt -- nach einem Deploy, bei dem
-   * Backend und Frontend kurz auseinanderstehen.
+   * Die einzige Weiterleitung, die hier bleibt: Seit der Fortschritt in der
+   * Quellen-Karte steht, braucht diese Vorlage die uebrigen Texte nicht mehr.
    */
-  protected phaseText(quelle: Source): string | null {
-    if (!IN_ARBEIT.has(quelle.status) || !quelle.phase) {
-      return null;
-    }
-    return PHASE_TEXT[quelle.phase] ?? STATUS_TEXT[quelle.status] ?? null;
-  }
-
-  /**
-   * Die Zahlen fuer den Balken, oder null wenn es keine gibt.
-   *
-   * Null heisst: keinen Balken zeigen. Das ist der Normalfall vor dem Beginn
-   * einer Phase, beim Speichern (ein Aufruf, nichts zu zaehlen) und bei jedem
-   * Endstatus. Ein Balken ohne Nenner waere geraten, und geraten wird hier
-   * nicht.
-   *
-   * `prozent` erreicht 100 ausschliesslich, wenn die Phase wirklich durch
-   * ist. Sonst stuende bei 2852 von 2853 Chunks gerundet 100 Prozent, und der
-   * Nutzer wartete vor einem vollen Balken.
-   */
-  protected fortschritt(
-    quelle: Source,
-  ): { fertig: number; gesamt: number; prozent: number; einheit: string } | null {
-    const gesamt = quelle.phase_gesamt;
-    const fertig = quelle.phase_fertig;
-    if (
-      !IN_ARBEIT.has(quelle.status) ||
-      !quelle.phase ||
-      gesamt === null ||
-      gesamt <= 0 ||
-      fertig === null
-    ) {
-      return null;
-    }
-    const begrenzt = Math.max(0, Math.min(fertig, gesamt));
-    const prozent = begrenzt >= gesamt ? 100 : Math.min(99, Math.floor((begrenzt / gesamt) * 100));
-    return {
-      fertig: begrenzt,
-      gesamt,
-      prozent,
-      einheit: PHASE_EINHEIT[quelle.phase] ?? 'Schritte',
-    };
-  }
-
-  protected statusText(quelle: Source): string {
-    if (quelle.status === 'failed') {
-      return FEHLER_TEXT[quelle.error_code ?? ''] ?? 'Verarbeitung fehlgeschlagen.';
-    }
-    const text = STATUS_TEXT[quelle.status] ?? quelle.status;
-    return quelle.status === 'ready' && quelle.page_count
-      ? `${text} · ${quelle.page_count} Seiten`
-      : text;
-  }
+  private readonly fehlschlagText = fehlschlagText;
 
   // --- Fragen --------------------------------------------------------------
 
-  protected async fragen(): Promise<void> {
-    const inhalt = this.frage.trim();
+  protected async fragen(inhalt: string): Promise<void> {
     if (!inhalt || !this.kannFragen()) {
       return;
     }
     this.fragt.set(true);
-    this.fehler.set(null);
 
     // Die eigene Frage sofort anzeigen, damit die Oberflaeche nicht fuer die
     // Dauer des Modellaufrufs stumm wirkt. Die endgueltige Fassung kommt
@@ -519,7 +622,7 @@ export class Notizbuch {
       belege: [],
     };
     this.verlauf.set([...this.verlauf(), vorlaeufig]);
-    this.frage = '';
+    this.frage.set('');
 
     try {
       await this.api.fragen(this.id(), inhalt);
@@ -528,10 +631,17 @@ export class Notizbuch {
       // gepflegter Verlauf koennte davon abweichen, ohne dass es auffaellt.
       const messages = await this.api.messages(this.id());
       this.verlauf.set(messages.map((m) => this.zuWortmeldung(m)));
+      // Der zweite Versuch hat geklappt -- die Meldung ueber den ersten darf
+      // nicht stehen bleiben.
+      this.toasts.schliessenNach('frage');
     } catch (fehler) {
       this.verlauf.set(this.verlauf().filter((w) => w.id !== vorlaeufig.id));
-      this.frage = inhalt;
-      this.fehler.set(this.text(fehler));
+      this.frage.set(inhalt);
+      this.toasts.zeigen('Frage fehlgeschlagen', {
+        art: 'fehler',
+        text: this.text(fehler),
+        herkunft: 'frage',
+      });
     } finally {
       this.fragt.set(false);
     }
@@ -567,6 +677,16 @@ export class Notizbuch {
     const notizbuch = this.id();
     this.aktiverBeleg.set(id);
     this.aktiveQuelle.set(beleg.source_id);
+
+    // Auf schmalen Geraeten kommt die Fundstelle als Blase ueber den Chat,
+    // auf breiten scrollt die Markierung in den Blick -- so die Referenz.
+    // Die Blase oeffnet sich hier und nicht erst, wenn das PDF da ist: Sonst
+    // sieht der Nutzer nach dem Tippen eine Weile gar nichts.
+    this.sheetWortmeldung.set(wortmeldungId);
+    if (this.schmal()) {
+      this.sheetVoll.set(false);
+      this.sheetGewuenscht.set(true);
+    }
     try {
       const url = await this.dateiUrl(beleg.source_id);
       if (this.id() !== notizbuch) {
@@ -580,7 +700,11 @@ export class Notizbuch {
         rects: beleg.rects,
       });
     } catch (fehler) {
-      this.fehler.set(this.text(fehler));
+      this.toasts.zeigen('Fundstelle lässt sich nicht öffnen', {
+        art: 'fehler',
+        text: this.text(fehler),
+        herkunft: 'beleg',
+      });
     }
   }
 
@@ -604,41 +728,59 @@ export class Notizbuch {
         this.pdfUrl.set(url);
       }
     } catch (fehler) {
-      this.fehler.set(this.text(fehler));
+      this.toasts.zeigen('Quelle lässt sich nicht öffnen', {
+        art: 'fehler',
+        text: this.text(fehler),
+        herkunft: `quelle-oeffnen-${sourceId}`,
+      });
     }
   }
 
   private text(fehler: unknown): string {
     return fehler instanceof Error ? fehler.message : 'Unerwarteter Fehler.';
   }
-}
 
-/** Zerlegt den Antworttext an den Belegziffern.
- *
- * Nur Ziffern, zu denen es auch einen Beleg gibt, werden anklickbar. Das
- * Backend entfernt erfundene Ziffern bereits - hier wird nicht darauf
- * vertraut, sondern noch einmal abgeglichen. Eine Ziffer ohne Beleg bliebe
- * sonst als toter Verweis stehen.
- */
-export function zerlegen(text: string, belege: readonly ApiCitation[]): readonly Teil[] {
-  const nachNummer = new Map(belege.map((b) => [b.marker, b]));
-  const teile: Teil[] = [];
-  const muster = /\[(\d+)\]/g;
-  let zuletzt = 0;
+  /* --- Mobil ------------------------------------------------------------ */
 
-  for (let treffer = muster.exec(text); treffer; treffer = muster.exec(text)) {
-    const beleg = nachNummer.get(Number(treffer[1]));
-    if (!beleg) {
-      continue;
-    }
-    if (treffer.index > zuletzt) {
-      teile.push({ text: text.slice(zuletzt, treffer.index), beleg: null });
-    }
-    teile.push({ text: treffer[0], beleg });
-    zuletzt = treffer.index + treffer[0].length;
+  protected ansichtWaehlen(bereich: Bereich): void {
+    this.ansicht.set(bereich);
   }
-  if (zuletzt < text.length) {
-    teile.push({ text: text.slice(zuletzt), beleg: null });
+
+  protected sheetSchliessen(): void {
+    this.sheetGewuenscht.set(false);
+    this.sheetVoll.set(false);
   }
-  return teile;
+
+  /** Eine Fundstelle vor oder zurueck, rundherum -- wie in der Referenz. */
+  protected async fundstelleSchritt(richtung: number): Promise<void> {
+    const belege = this.sheetBelege();
+    const wortmeldung = this.sheetWortmeldung();
+    const jetzt = this.fundstelleNummer();
+    if (!wortmeldung || belege.length < 2 || jetzt === null) {
+      return;
+    }
+    const naechste = (jetzt - 1 + richtung + belege.length) % belege.length;
+    await this.belegOeffnen(belege[naechste], wortmeldung);
+  }
+
+  /** Escape raeumt genau eine Schicht ab, und zwar die oberste.
+   *
+   * Von oben nach unten: ein Dialog meldet sich selbst (`core/dialog.ts`),
+   * darunter die Blase der Fundstelle, darunter das Vollbild einer Karte.
+   *
+   * Dass der Dialog hier ueberhaupt vorkommt, ist der Kern von F-44: Vorher
+   * schloss dieselbe Taste das Kartenvollbild **zusaetzlich** zum Dialog --
+   * der Nutzer macht einen Dialog zu und findet die Karte verkleinert vor,
+   * ohne je danach gefragt zu haben.
+   */
+  protected beiEscape(): void {
+    if (dialogOffen()) {
+      return;
+    }
+    if (this.sheetOffen()) {
+      this.sheetSchliessen();
+      return;
+    }
+    this.vollbild.set(null);
+  }
 }

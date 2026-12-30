@@ -1,0 +1,163 @@
+<app-dialog
+  titelId="upload-titel"
+  [weit]="true"
+  pruefname="dialog-upload"
+  (schliessen)="schliessen.emit()"
+>
+  <div class="dialog__body">
+    <h3 class="dialog__title" id="upload-titel">PDFs hinzufügen</h3>
+    <p class="dialog__text">
+      Zu <strong>{{ notizbuch() }}</strong>
+    </p>
+
+    <!--
+      Dieselbe Ablagefläche wie in der Quellen-Karte, nur im Dialog. Das Ziehen
+      hängt am Label, damit ein Klick weiterhin die Dateiauswahl öffnet: Ein
+      <div> mit (click) wäre mit der Tastatur nicht erreichbar.
+    -->
+    <label
+      class="dropzone"
+      style="margin-top: 16px"
+      [class.is-over]="ueber()"
+      data-testid="ablage-dialog"
+      (dragover)="$event.preventDefault(); ueber.set(true)"
+      (dragleave)="ueber.set(false)"
+      (drop)="fallengelassen($event)"
+    >
+      <div class="dropzone__icon">
+        <svg
+          viewBox="0 0 20 20"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          aria-hidden="true"
+        >
+          <path d="M10 13V3M6 7l4-4 4 4M3 13v3a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-3" />
+        </svg>
+      </div>
+      <strong>PDFs hierher ziehen</strong>
+      <p>oder <span class="btn btn--link">Dateien auswählen</span></p>
+      <input
+        class="sr-only"
+        type="file"
+        accept="application/pdf"
+        multiple
+        data-testid="dateien"
+        (change)="gewaehlt($event)"
+      />
+    </label>
+
+    @if (zeilen().length) {
+      <ul class="upload-list" style="margin-top: 16px" data-testid="upload-liste">
+        @for (zeile of zeilen(); track zeile.id) {
+          @let quelle = quelleZu(zeile);
+          @let stand = zustand(zeile, quelle);
+          <li
+            class="upload-item"
+            [class.is-error]="stand === 'fehler'"
+            [attr.data-testid]="'upload-' + zeile.id"
+          >
+            <div class="upload-item__file">PDF</div>
+            <div>
+              <div class="upload-item__top">
+                <span>{{ zeile.name }}</span>
+
+                @switch (stand) {
+                  @case ('sendet') {
+                    <span>{{ prozent(zeile) }} %</span>
+                  }
+                  @case ('wartet') {
+                    <app-statuszeichen status="pending" />
+                  }
+                  @case ('verarbeitet') {
+                    <app-statuszeichen status="processing" />
+                  }
+                  @case ('bereit') {
+                    <app-statuszeichen status="ready" />
+                  }
+                  @default {
+                    <app-statuszeichen status="failed" />
+                  }
+                }
+              </div>
+
+              <!--
+                Der Balken nur, solange er etwas aussagt: beim Senden mit
+                Prozentwert, beim Verarbeiten ohne. Bei einer abgelehnten Datei
+                gibt es nichts zu zeigen - die Referenz nennt diesen Fall
+                ausdrücklich "ohne Balken".
+              -->
+              @if (stand === 'sendet') {
+                <div
+                  class="progress"
+                  role="progressbar"
+                  [attr.aria-valuenow]="prozent(zeile)"
+                  aria-valuemin="0"
+                  aria-valuemax="100"
+                  [attr.aria-label]="'Upload ' + zeile.name"
+                  [attr.data-testid]="'balken-' + zeile.id"
+                >
+                  <i [style.--p.%]="prozent(zeile)"></i>
+                </div>
+              } @else if (stand === 'verarbeitet') {
+                <div
+                  class="progress progress--indeterminate"
+                  aria-label="Wird verarbeitet"
+                  [attr.data-testid]="'balken-' + zeile.id"
+                >
+                  <i></i>
+                </div>
+              }
+
+              <div class="upload-item__msg" [attr.data-testid]="'meldung-' + zeile.id">
+                {{ meldung(zeile, quelle) }}
+              </div>
+            </div>
+
+            @if (stand === 'sendet' || stand === 'wartet') {
+              <button
+                class="icon-btn"
+                type="button"
+                [attr.aria-label]="'Upload ' + zeile.name + ' abbrechen'"
+                [attr.data-testid]="'abbrechen-' + zeile.id"
+                (click)="abbrechen.emit(zeile.id)"
+              >
+                <svg
+                  viewBox="0 0 16 16"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  aria-hidden="true"
+                >
+                  <path d="M4 4l8 8M12 4l-8 8" />
+                </svg>
+              </button>
+            } @else if (zeile.zustand === 'fehler') {
+              <button
+                class="btn btn--ghost btn--sm"
+                type="button"
+                [attr.data-testid]="'erneut-' + zeile.id"
+                (click)="erneut.emit(zeile.id)"
+              >
+                Erneut versuchen
+              </button>
+            } @else {
+              <span></span>
+            }
+          </li>
+        }
+      </ul>
+    }
+  </div>
+
+  <div class="dialog__foot">
+    <button
+      class="btn btn--primary"
+      type="button"
+      data-testid="upload-fertig"
+      (click)="schliessen.emit()"
+    >
+      Fertig
+    </button>
+  </div>
+</app-dialog>

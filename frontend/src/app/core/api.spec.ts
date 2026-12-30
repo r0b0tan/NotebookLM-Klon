@@ -113,35 +113,12 @@ describe('Api', () => {
       expect(abruf.mock.calls[0][1].body).toBe(JSON.stringify({ title: 'Neu' }));
     });
 
-    /**
-     * Der leiseste Fehler in dieser Datei. Bei `FormData` setzt der Browser den
-     * Content-Type selbst -- einschliesslich der `boundary`, die den
-     * Multipart-Koerper ueberhaupt erst zerlegbar macht. Wer ihn hier von Hand
-     * setzt, loescht die Boundary, und jeder Upload scheitert serverseitig,
-     * ohne dass im Browser etwas auffaellt.
+    /* Die beiden Zusicherungen zum Upload -- kein Content-Type von Hand bei
+     * FormData, Datei unter dem Feld `file` mit ihrem Namen -- stehen seit
+     * Paket 3 in `hochladen.spec.ts`. Der Upload laeuft nicht mehr ueber
+     * `fetch`, weil `fetch` keinen Sendefortschritt meldet; die Zusicherungen
+     * sind mitgewandert, nicht weggefallen.
      */
-    it('setzt bei FormData keinen Content-Type', async () => {
-      abruf.mockResolvedValue(jsonAntwort({ id: 's1' }));
-      const datei = new File([new Uint8Array([1, 2, 3])], 'akte.pdf', {
-        type: 'application/pdf',
-      });
-
-      await api.quelleHochladen('nb-1', datei);
-
-      expect(kopfzeilen().has('content-type')).toBe(false);
-      expect(abruf.mock.calls[0][1].body).toBeInstanceOf(FormData);
-    });
-
-    it('legt die Datei unter dem Feld file mit ihrem Namen ab', async () => {
-      abruf.mockResolvedValue(jsonAntwort({ id: 's1' }));
-      const datei = new File([new Uint8Array([1])], 'akte.pdf', { type: 'application/pdf' });
-
-      await api.quelleHochladen('nb-1', datei);
-
-      const formular = abruf.mock.calls[0][1].body as FormData;
-      const gesendet = formular.get('file') as File;
-      expect(gesendet.name).toBe('akte.pdf');
-    });
 
     it('gibt den geparsten Koerper zurueck', async () => {
       abruf.mockResolvedValue(jsonAntwort([{ id: 'nb-1', title: 'Erstes' }]));

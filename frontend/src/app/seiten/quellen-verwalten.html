@@ -1,0 +1,135 @@
+<!--
+  `weit`: Die Liste hat vier Spalten -- Punkt, Name mit Zusatzangabe, Status und
+  Aktionen. Im schmalen Dialog bliebe für den Namen so wenig übrig, dass jeder
+  zweite Dateiname abgeschnitten wäre. Die Referenz gibt ihrer Karte aus dem
+  gleichen Grund `max-width: 640px`.
+-->
+<app-dialog
+  titelId="verwalten-titel"
+  [weit]="true"
+  pruefname="dialog-verwalten"
+  (schliessen)="schliessen.emit()"
+>
+  <div class="dialog__body">
+    <h3 class="dialog__title" id="verwalten-titel">Quellen verwalten</h3>
+    <p class="dialog__text" data-testid="verwalten-anzahl">{{ anzahl() }}</p>
+
+    <div class="verwalten__liste">
+      <ul class="src-list" data-testid="verwalten-liste">
+        @for (quelle of quellen(); track quelle.id; let i = $index) {
+          <li class="src-row" [attr.data-testid]="'zeile-' + quelle.id">
+            <i class="dot" [style.--c]="farbe(i, quelle)"></i>
+            <div>
+              <div class="src-row__name">{{ quelle.filename }}</div>
+              <div
+                class="src-row__meta"
+                [class.src-row__meta--error]="quelle.status === 'failed'"
+                [attr.data-testid]="'angabe-' + quelle.id"
+              >
+                {{ angabe(quelle) }}
+              </div>
+            </div>
+
+            <app-statuszeichen [status]="quelle.status" [pruefname]="'status-' + quelle.id" />
+
+            <div class="src-row__actions">
+              <!--
+              „Erneut verarbeiten“ steht nur bei einem Fehlschlag als sichtbarer
+              Knopf — und nur, wenn ein zweiter Versuch überhaupt etwas ändern
+              kann. Das Menü bleibt daneben stehen: Sonst ließe sich eine
+              gescheiterte Quelle nicht mehr entfernen.
+            -->
+              @if (wiederholbar(quelle)) {
+                <button
+                  class="btn btn--ghost btn--sm"
+                  type="button"
+                  [attr.data-testid]="'erneut-' + quelle.id"
+                  (click)="erneut.emit(quelle.id)"
+                >
+                  Erneut verarbeiten
+                </button>
+              }
+              <app-menue
+                [beschriftung]="'Optionen für ' + quelle.filename"
+                [pruefname]="'menue-' + quelle.id"
+              >
+                <button
+                  class="menu__item"
+                  role="menuitem"
+                  type="button"
+                  [attr.data-testid]="'umbenennen-' + quelle.id"
+                  (click)="umbenennen.emit(quelle)"
+                >
+                  <svg
+                    class="icon"
+                    viewBox="0 0 16 16"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    aria-hidden="true"
+                  >
+                    <path d="M11 2.5 13.5 5 6 12.5H3.5V10L11 2.5Z" />
+                  </svg>
+                  Umbenennen
+                </button>
+                <button
+                  class="menu__item"
+                  role="menuitem"
+                  type="button"
+                  [attr.data-testid]="'herunterladen-' + quelle.id"
+                  (click)="herunterladen.emit(quelle)"
+                >
+                  <svg
+                    class="icon"
+                    viewBox="0 0 16 16"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    aria-hidden="true"
+                  >
+                    <path d="M8 2v8M5 7l3 3 3-3M3 13h10" />
+                  </svg>
+                  Herunterladen
+                </button>
+                <div class="menu__sep" role="separator"></div>
+                <button
+                  class="menu__item menu__item--danger"
+                  role="menuitem"
+                  type="button"
+                  [attr.data-testid]="'entfernen-' + quelle.id"
+                  (click)="entfernen.emit(quelle)"
+                >
+                  <svg
+                    class="icon"
+                    viewBox="0 0 16 16"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    aria-hidden="true"
+                  >
+                    <path d="M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.6 8.5h5.8l.6-8.5" />
+                  </svg>
+                  Aus Notizbuch entfernen
+                </button>
+              </app-menue>
+            </div>
+          </li>
+        }
+      </ul>
+    </div>
+  </div>
+
+  <div class="dialog__foot">
+    <button class="btn btn--ghost" type="button" (click)="hinzufuegen.emit()">
+      PDFs hinzufügen
+    </button>
+    <button
+      class="btn btn--primary"
+      type="button"
+      data-testid="verwalten-fertig"
+      (click)="schliessen.emit()"
+    >
+      Fertig
+    </button>
+  </div>
+</app-dialog>

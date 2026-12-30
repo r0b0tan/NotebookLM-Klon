@@ -16,6 +16,8 @@ class ErrorCode(StrEnum):
     NOT_FOUND = "not_found"
     TITLE_EMPTY = "title_empty"
     TITLE_TOO_LONG = "title_too_long"
+    FILENAME_EMPTY = "filename_empty"
+    FILENAME_TOO_LONG = "filename_too_long"
     NOT_A_PDF = "not_a_pdf"
     FILE_TOO_LARGE = "file_too_large"
     EMPTY_FILE = "empty_file"
@@ -24,6 +26,7 @@ class ErrorCode(StrEnum):
     PDF_ENCRYPTED = "pdf_encrypted"
     NO_EXTRACTABLE_TEXT = "no_extractable_text"
     UPLOAD_FAILED = "upload_failed"
+    DELETE_FAILED = "delete_failed"
     DUPLICATE_SOURCE = "duplicate_source"
     EMBEDDING_FAILED = "embedding_failed"
     INGESTION_FAILED = "ingestion_failed"
@@ -65,6 +68,8 @@ MESSAGES: dict[ErrorCode, str] = {
     ErrorCode.NOT_FOUND: "Nicht gefunden.",
     ErrorCode.TITLE_EMPTY: "Bitte einen Titel eingeben.",
     ErrorCode.TITLE_TOO_LONG: "Der Titel ist zu lang.",
+    ErrorCode.FILENAME_EMPTY: "Bitte einen Namen eingeben.",
+    ErrorCode.FILENAME_TOO_LONG: "Der Name ist zu lang.",
     ErrorCode.NOT_A_PDF: "Nur PDF-Dateien werden unterstützt.",
     ErrorCode.FILE_TOO_LARGE: "Die Datei ist zu groß.",
     ErrorCode.EMPTY_FILE: "Die Datei ist leer.",
@@ -76,6 +81,7 @@ MESSAGES: dict[ErrorCode, str] = {
         "Gescannte Dokumente werden nicht unterstützt."
     ),
     ErrorCode.UPLOAD_FAILED: "Die Datei konnte nicht gespeichert werden.",
+    ErrorCode.DELETE_FAILED: "Die Quelle konnte nicht entfernt werden.",
     # Der vorhandene Dateiname wird zur Laufzeit eingesetzt. Er steht hier
     # nicht als Platzhalter im Text, sondern wird angehaengt: Eine Meldung
     # ohne Namen liesse den Nutzer die zweite Zeile suchen, die es nicht gibt.

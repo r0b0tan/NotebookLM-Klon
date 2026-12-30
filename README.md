@@ -4,17 +4,20 @@ Kleiner NotebookLM-Nachbau: PDFs in Notebooks hochladen, Fragen dazu stellen,
 Antworten mit belegbaren Zitaten erhalten und vom Zitat an die Fundstelle im
 PDF springen.
 
-> **Stand (2026-12-29):** Die Anwendung ist bedienbar. Anmelden, Notizbuch
+> **Stand (2026-12-30):** Die Anwendung ist bedienbar. Anmelden, Notizbuch
 > anlegen, PDF hochladen, fragen, aufs Zitat klicken, nachhaken, neu laden --
 > der Verlauf ist danach noch da, und eine Folgefrage ohne eigenes Subjekt
 > findet ihren Gegenstand ueber eine zweite Suche mit Gespraechskontext
-> (E-21). Dazu Authentifizierung, Row Level Security, Fragenkontingent und
-> Fehlerbehandlung. CI prueft Linting, Unit-Tests, Build, das Image samt
-> Rauchtest und die Browsertests gegen eine Supabase-Instanz, die im Lauf
-> entsteht. Das Deployment ist als Image, Compose-Aufbau und
-> nginx-Server-Block vorbereitet und lokal gegen einen echten nginx geprueft,
-> aber noch nirgends in Betrieb. Offen: der Betrieb selbst. Im Produkt fehlen
-> ausserdem das Loeschen einer Quelle und ein Passwort-Reset.
+> (E-21). Quellen lassen sich umbenennen, herunterladen und entfernen. Die
+> Oberflaeche folgt den Referenzen in `design-reference/` und ist auch auf
+> schmalen Geraeten bedienbar (E-35). Dazu Authentifizierung, Row Level
+> Security, Fragenkontingent und Fehlerbehandlung. CI prueft Linting,
+> Unit-Tests, Build, das Image samt Rauchtest und die Browsertests gegen eine
+> Supabase-Instanz, die im Lauf entsteht. Das Deployment ist als Image,
+> Compose-Aufbau und nginx-Server-Block vorbereitet und lokal gegen einen
+> echten nginx geprueft, aber noch nirgends in Betrieb. Offen: der Betrieb
+> selbst. Einen Passwort-Reset gibt es im Produkt nicht -- bewusst, siehe
+> E-13.
 
 ## Architektur
 
@@ -343,6 +346,7 @@ certbot sind damit ungetestet.
 | [docs/fundstuecke.md](docs/fundstuecke.md) | Protokoll der interessanten Fehler, mit Ursache und Lehre |
 | [docs/abgabestand.md](docs/abgabestand.md) | Stand der Abgabe: was integriert ist, was offen ist, und wie kritisch |
 | [docs/offene-arbeitspakete.md](docs/offene-arbeitspakete.md) | Was bekannt, aber nicht erledigt ist — mit dem Grund dafuer |
+| [design-reference/](design-reference/) | Die fertigen HTML/CSS-Vorlagen, nach denen die Oberflaeche gebaut ist. Referenz, kein Produktcode -- die `.ref__`-Klassen gehoeren nur zur Vorlagenseite |
 | [AGENTS.md](AGENTS.md) | Arbeitsregeln fuer Coding Agents |
 
 Wer wenig Zeit hat: der Abschnitt „Architektur" oben, dann

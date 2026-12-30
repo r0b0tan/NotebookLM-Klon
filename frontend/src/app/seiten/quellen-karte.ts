@@ -1,0 +1,281 @@
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  ElementRef,
+  inject,
+  input,
+  output,
+  signal,
+  viewChild,
+} from '@angular/core';
+
+import { Banner } from '../core/banner';
+import { Fenster } from '../core/fenster';
+import { UNTERKANTE_RANG, Unterkante } from '../core/toastabstand';
+import type { Source } from '../core/api-model';
+import { Leer } from '../core/leer';
+import { quellenfarbe } from '../core/quellenfarbe';
+import type { Citation } from '../pdf/citation';
+import { PdfViewer } from '../pdf/pdf-viewer';
+import { Statuszeichen } from './statuszeichen';
+import {
+  ausweg,
+  fortschritt,
+  phaseText,
+  statusText,
+  wiederholbar,
+  zeilenangabe,
+} from './quellenstatus';
+
+/** Die Quellenkarte: Reiter, Seitenwechsler und Betrachter.
+ *
+ * Der Seitenwechsler steht hier und nicht mehr im Betrachter. So will es die
+ * Referenz -- eine eigene Leiste zwischen Kartenkopf und Dokument -- und so
+ * ergibt es auch Sinn: Die Leiste gehoert zur Karte, nicht zum Dokument. Der
+ * Betrachter meldet seine Seitenzahl nach aussen und nimmt die gewuenschte
+ * Seite entgegen.
+ */
+@Component({
+  selector: 'app-quellen-karte',
+  imports: [Banner, Leer, PdfViewer, Statuszeichen, Unterkante],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  templateUrl: './quellen-karte.html',
+  styleUrl: './quellen-karte.css',
+})
+export class QuellenKarte {
+  protected readonly UNTERKANTE_RANG = UNTERKANTE_RANG;
+
+  readonly quellen = input.required<readonly Source[]>();
+  readonly aktiveQuelle = input<string | null>(null);
+  readonly pdfUrl = input<string | null>(null);
+  readonly citation = input<Citation | null>(null);
+  readonly spektrum = input.required<string>();
+  readonly eingeklappt = input(false);
+  readonly vollbild = input(false);
+
+  /** Zeigt die Karte gerade eine Fundstelle als Blase? Nur auf schmalen
+   * Geräten, und nur solange eine offen ist. */
+  readonly alsSheet = input(false);
+  /** Die Blase füllt das Fenster. */
+  readonly voll = input(false);
+  /** Die wievielte Fundstelle der Antwort steht gerade da, und wie viele gibt
+   * es? Nur für die Leiste am Fuß der Blase. */
+  readonly fundstelleNummer = input<number | null>(null);
+  readonly fundstelleGesamt = input(0);
+
+  readonly quelleGewaehlt = output<string>();
+  /** Dateien, die auf die Karte gezogen wurden. */
+  readonly dateien = output<File[]>();
+  /** „+ PDF“ und „PDFs auswählen“: beide öffnen den Upload-Dialog. */
+  readonly hinzufuegen = output<void>();
+  readonly verwalten = output<void>();
+  readonly erneut = output<string>();
+  readonly einklappen = output<void>();
+  readonly vollbildUmschalten = output<void>();
+  readonly sheetSchliessen = output<void>();
+  readonly sheetVollUmschalten = output<void>();
+  /** -1 oder 1: eine Fundstelle zurück oder vor. */
+  readonly fundstelleSchritt = output<number>();
+
+  private readonly fenster = inject(Fenster);
+  protected readonly schmal = this.fenster.schmal;
+
+  /** Hängt gerade eine Datei über der Karte? */
+  protected readonly ueber = signal(false);
+
+  /** Der Dateiname der Quelle, die gerade im Betrachter steht. */
+  protected readonly aktiveDatei = computed(
+    () => this.quellen().find((q) => q.id === this.aktiveQuelle())?.filename ?? '',
+  );
+
+  /** Anfang eines Wischers am Griff oder am Kopf der Blase. */
+  private wischVon: number | null = null;
+
+  /** Die angezeigte Seite. Der Betrachter schreibt hier ebenfalls hinein. */
+  protected readonly seite = signal(1);
+  protected readonly seitenzahl = signal(0);
+
+  protected readonly statusText = statusText;
+  protected readonly wiederholbar = wiederholbar;
+  protected readonly ausweg = ausweg;
+  protected readonly angabe = zeilenangabe;
+  protected readonly phaseText = phaseText;
+  protected readonly fortschritt = fortschritt;
+
+  protected readonly bereite = computed(
+    () => this.quellen().filter((q) => q.status === 'ready').length,
+  );
+
+  protected readonly gescheitert = computed(() =>
+    this.quellen().filter((q) => q.status === 'failed'),
+  );
+
+  protected farbe(index: number, quelle: Source): string {
+    return quelle.status === 'ready' ? quellenfarbe(index) : 'var(--border)';
+  }
+
+  /** Die Farbe der Quelle, die gerade im Betrachter steht.
+   *
+   * Sie faerbt die Markierung. Steht keine Quelle fest, bleibt es bei der
+   * ersten Farbe -- dann gibt es auch keine Markierung zu faerben.
+   */
+  protected readonly aktiveFarbe = computed(() => {
+    const index = this.quellen().findIndex((q) => q.id === this.aktiveQuelle());
+    return quellenfarbe(index < 0 ? 0 : index);
+  });
+
+  protected readonly warnungTitel = computed(() => {
+    const anzahl = this.gescheitert().length;
+    return anzahl === 1
+      ? '1 Quelle konnte nicht verarbeitet werden.'
+      : `${anzahl} Quellen konnten nicht verarbeitet werden.`;
+  });
+
+  protected readonly leerTitel = computed(() =>
+    this.bereite() > 0 ? 'Quelle auswählen' : 'Noch nichts zu lesen',
+  );
+
+  protected readonly leerText = computed(() =>
+    this.bereite() > 0
+      ? 'Wähle oben eine Quelle aus oder klicke in einer Antwort auf eine Belegziffer.'
+      : 'Sobald ein PDF eingelesen ist, steht es hier zum Lesen bereit.',
+  );
+
+  /** Alle Quellen, die noch nicht zu lesen sind -- in Arbeit oder gescheitert. */
+  protected readonly unfertige = computed(() => this.quellen().filter((q) => q.status !== 'ready'));
+
+  /**
+   * Mehrere unfertige Quellen und keine davon ausdrücklich gewählt.
+   *
+   * Dann greift `imBlick` auf die **erste** zurück, und die Fläche spricht nur
+   * über sie: Wer drei Dateien auf einmal einwirft, sieht zwei davon nur als
+   * ausgegraute Reiter. Die Referenz sagt „Status sitzt an der Quelle selbst
+   * … im PDF-Bereich, solange die **gewählte** Quelle nicht bereit ist" -- für
+   * den Fall ohne Wahl trifft sie keine Aussage, und eine Liste ist die
+   * einzige Antwort, die keine Datei verschweigt.
+   *
+   * Wählt der Nutzer eine der arbeitenden Quellen an, bekommt er wieder die
+   * ausführliche Einzelansicht. Das ist dann wörtlich der Fall der Referenz.
+   */
+  protected readonly mehrereUnfertig = computed(() => {
+    const gewaehlt = this.quellen().find((q) => q.id === this.aktiveQuelle());
+    if (gewaehlt && gewaehlt.status !== 'ready') {
+      return false;
+    }
+    return this.unfertige().length > 1;
+  });
+
+  /** Überschrift über der Liste: nennt, wie viele noch arbeiten. */
+  protected readonly mehrereTitel = computed(() => {
+    const arbeiten = this.unfertige().filter((q) => q.status !== 'failed').length;
+    if (arbeiten === 0) {
+      return 'Keine dieser Quellen konnte gelesen werden';
+    }
+    return arbeiten === 1 ? '1 Quelle wird verarbeitet' : `${arbeiten} Quellen werden verarbeitet`;
+  });
+
+  /**
+   * Die Quelle, über die der Betrachter gerade etwas zu sagen hat.
+   *
+   * Die gewählte, wenn sie noch nicht lesbar ist -- sonst die erste, die noch
+   * arbeitet oder gescheitert ist. Ohne diesen Rückfall bliebe die Fläche beim
+   * ersten Upload leer: Gewählt ist dann nichts, weil es nichts Bereites zu
+   * wählen gibt, und gerade dann will man sehen, dass etwas läuft.
+   */
+  protected readonly imBlick = computed(() => {
+    const gewaehlt = this.quellen().find((q) => q.id === this.aktiveQuelle());
+    if (gewaehlt && gewaehlt.status !== 'ready') {
+      return gewaehlt;
+    }
+    return this.quellen().find((q) => q.status !== 'ready') ?? null;
+  });
+
+  protected ziehen(ereignis: DragEvent): void {
+    // Ohne `preventDefault` öffnet der Browser die Datei im Tab, sobald sie
+    // losgelassen wird -- und die Anwendung ist weg.
+    ereignis.preventDefault();
+    this.ueber.set(true);
+  }
+
+  protected fallengelassen(ereignis: DragEvent): void {
+    ereignis.preventDefault();
+    this.ueber.set(false);
+    const dateien = Array.from(ereignis.dataTransfer?.files ?? []);
+    if (dateien.length) {
+      this.dateien.emit(dateien);
+    }
+  }
+
+  /** Die abgeblendete Dateieingabe des leeren Zustands.
+   *
+   * Als Query, nicht per `querySelector`: Die Ablageflaeche haengt an einem
+   * `@if`, steht also erst nach dem Rendern im Baum. Siehe die Warnung in
+   * CLAUDE.md.
+   */
+  private readonly dateiwahl = viewChild<ElementRef<HTMLInputElement>>('dateiwahl');
+
+  /** Oeffnet die Dateiauswahl des Betriebssystems. */
+  protected auswahlOeffnen(): void {
+    this.dateiwahl()?.nativeElement.click();
+  }
+
+  /** Nimmt die ausgewaehlten Dateien an und gibt die Eingabe wieder frei.
+   *
+   * Das Zuruecksetzen ist noetig, damit **dieselbe** Datei ein zweites Mal
+   * gewaehlt werden kann: Ohne es bleibt der Wert stehen und `change` feuert
+   * nicht noch einmal. Wichtig genug hier, weil ein erster Versuch an der
+   * Groessengrenze oder am Dateityp scheitern kann.
+   */
+  protected gewaehlt(ereignis: Event): void {
+    const eingabe = ereignis.target as HTMLInputElement;
+    const dateien = Array.from(eingabe.files ?? []);
+    eingabe.value = '';
+    if (dateien.length) {
+      this.dateien.emit(dateien);
+    }
+  }
+
+  protected blaettern(schritt: number): void {
+    const ziel = this.seite() + schritt;
+    if (ziel >= 1 && ziel <= this.seitenzahl()) {
+      this.seite.set(ziel);
+    }
+  }
+
+  /** Wischen an Griff und Kopf: hoch macht die Blase voll, runter verkleinert
+   * sie und schließt sie aus der kleinen Höhe. Wörtlich das Verhalten der
+   * Referenz, einschließlich der 40 Pixel, ab denen ein Wischer zählt.
+   *
+   * Nur Griff und Kopf, nicht die ganze Blase: Im Dokument darunter ist eine
+   * senkrechte Bewegung ein Blättern und kein Befehl an die Blase.
+   */
+  protected wischStart(ereignis: TouchEvent): void {
+    if (!this.alsSheet()) {
+      return;
+    }
+    const ziel = ereignis.target as HTMLElement | null;
+    this.wischVon = ziel?.closest('.sheet__grip, .sheet__head')
+      ? ereignis.touches[0].clientY
+      : null;
+  }
+
+  protected wischEnde(ereignis: TouchEvent): void {
+    if (this.wischVon === null) {
+      return;
+    }
+    const weg = ereignis.changedTouches[0].clientY - this.wischVon;
+    this.wischVon = null;
+    if (weg < -40) {
+      if (!this.voll()) {
+        this.sheetVollUmschalten.emit();
+      }
+    } else if (weg > 40) {
+      if (this.voll()) {
+        this.sheetVollUmschalten.emit();
+      } else {
+        this.sheetSchliessen.emit();
+      }
+    }
+  }
+}

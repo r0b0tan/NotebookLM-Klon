@@ -1,0 +1,19 @@
+/* `.empty` und alles darunter steht in `styles.css`, woertlich aus der
+ * Referenz.
+ *
+ * `display: contents`: `.empty` ist in der Referenz unmittelbares Kind einer
+ * Karte und traegt `flex: 1`, um die Flaeche zu fuellen. Ein Wirtskasten
+ * dazwischen bekaeme diese Angabe nicht und die Flaeche bliebe oben kleben.
+ */
+:host {
+  display: contents;
+}
+
+/* Die Referenz setzt `.empty__actions` nur dort, wo es Knoepfe gibt. Hier
+ * steht der Kasten immer, weil projizierter Inhalt erst zur Laufzeit
+ * feststeht -- ohne diese Zeile brächte er bei "keine Knoepfe" acht Pixel
+ * Abstand mit, die die Referenz nicht hat.
+ */
+.empty__actions:empty {
+  display: none;
+}

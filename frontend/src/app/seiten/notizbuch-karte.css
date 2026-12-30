@@ -1,0 +1,11 @@
+/* `.card`, `.nb-card` und alles darunter steht in `styles.css`, woertlich aus
+ * der Referenz.
+ *
+ * `display: contents`: Die Karte ist in der Referenz unmittelbares Kind von
+ * `.grid`. Ein Wirtskasten dazwischen waere die Rasterzelle, und die Karte
+ * fuellte sie nicht -- `.nb-card--new` mit seiner Mindesthoehe von 220 px
+ * stuende dann neben unterschiedlich hohen Nachbarn.
+ */
+:host {
+  display: contents;
+}
