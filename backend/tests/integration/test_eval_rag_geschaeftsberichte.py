@@ -194,9 +194,9 @@ FRAGEN: list[dict] = [
         "werte": ["DSV", "11,3"],
         "belege": [("GB2025", 58)],
         "achtung": (
-            "Seite 58 ist zweispaltig; die Extraktion schiebt beide Spalten "
-            "ineinander. Der Satz zum Kaufpreis ist im Chunk von Fremdtext "
-            "durchsetzt."
+            "Seite 58 ist zweispaltig. Vor F-52 schob die Extraktion beide "
+            "Spalten ineinander, und der Satz zum Kaufpreis war im Chunk von "
+            "Fremdtext durchsetzt."
         ),
     },
     {
@@ -774,11 +774,9 @@ def _bericht_bauen() -> str:
         "",
         "## Bekannte Eigenheit der Extraktion",
         "",
-        "Die Berichte sind zweispaltig gesetzt. Extraktion liest zeilenweise über",
-        "die volle Seitenbreite und schiebt dabei beide Spalten ineinander; ein",
-        "Chunk enthält dann abwechselnd Satzteile aus zwei verschiedenen Spalten.",
-        "Das ist der Zustand, den diese Baseline misst — **nicht behoben**, weil",
-        "vor der Baseline nichts optimiert wird.",
+        "Die Berichte sind zweispaltig gesetzt. Dieser Lauf liest die Spalten",
+        "nacheinander (F-52). Die Baseline vom 2026-12-29 las noch quer über beide",
+        "Spalten; Abweichungen von ihr können daher rühren.",
         "",
     ]
     return "\n".join(z) + "\n"
