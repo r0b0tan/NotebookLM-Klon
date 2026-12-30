@@ -13,6 +13,8 @@ from pathlib import Path
 
 from pypdf import PdfReader, PdfWriter
 from reportlab.lib.pagesizes import A4
+from reportlab.lib.utils import simpleSplit
+from reportlab.pdfbase.pdfmetrics import stringWidth
 from reportlab.pdfgen import canvas
 
 HERE = Path(__file__).parent
@@ -166,6 +168,121 @@ RAG_PAGES = [
 ]
 
 
+# --- Fixture fuer mehrspaltigen Satz (F-52) ----------------------------------
+#
+# Eine Seite je Fall. Die ersten beiden Zahlen jeder Spalte sind ihr linker Rand
+# und ihre Breite in Punkt; die Tests pruefen Markierungen gegen genau diese
+# Masse und nicht gegen das, was die Extraktion fuer eine Spalte haelt.
+SPALTE_LINKS = (60.0, 225.0)
+SPALTE_RECHTS = (315.0, 225.0)
+DREI_SPALTEN = ((50.0, 150.0), (222.0, 150.0), (394.0, 150.0))
+
+SEITE_ZWEISPALTIG = 1
+SEITE_ZAHLENTABELLE = 2
+SEITE_TABELLE_NEBEN_TEXT = 3
+SEITE_TEXTTABELLE = 4
+SEITE_VERSETZT = 5
+SEITE_DREISPALTIG = 6
+SEITE_UNTERBROCHEN = 7
+SEITE_ENGE_TEXTTABELLE = 8
+SEITE_VERZEICHNIS = 9
+SEITE_AUFZAEHLUNG = 10
+SEITE_KURZE_LUECKE = 11
+
+SPALTEN_FACT = "Die Umschulung zum Lokfuehrer dauert vierunddreissig Wochen."
+
+_QUERTEXT = (
+    "Diese Zeile laeuft ueber die gesamte Breite der Seite und gehoert zu keiner der Spalten."
+)
+_QUERTEXT_UNTEN = (
+    "Auch diese Schlusszeile reicht quer ueber die Seite und steht hinter beiden Spalten unten."
+)
+
+
+def _fliesstext(thema: str, saetze: int) -> str:
+    muster = [
+        f"Der Bereich {thema} wurde im Berichtsjahr deutlich ausgebaut und neu geordnet.",
+        f"Zustaendig fuer {thema} ist weiterhin die zentrale Leitung in Frankfurt.",
+        f"Viele Beschaeftigte haben Angebote rund um {thema} mehrfach genutzt.",
+        f"Kuenftig soll {thema} staerker mit den Regionen abgestimmt werden.",
+    ]
+    return " ".join(muster[i % len(muster)] for i in range(saetze))
+
+
+SPALTENTEXT = {
+    "links": f"{_fliesstext('Akademie', 7)} {SPALTEN_FACT} {_fliesstext('Akademie', 7)}",
+    "rechts": _fliesstext("Fuhrpark", 15),
+    "mitte": _fliesstext("Werkstatt", 9),
+}
+
+#: Beschriftung und Zahlen stehen weit auseinander. Die Luecke dazwischen sieht
+#: aus wie eine Gasse zwischen zwei Textspalten und ist keine. Die Unterposten
+#: beginnen klein wie ein Satz, der aus der Zeile darueber weiterlaeuft.
+ZAHLENTABELLE = [
+    ("Umsatz im Konzern in Mio. EUR", "26.985", "26.203", "+782"),
+    ("Ergebnis vor Steuern in Mio. EUR", "5.349", "-764", "+6.113"),
+    ("Schulden per 31.12. in Mio. EUR", "20.694", "32.574", "-11.880"),
+    ("Investitionen brutto in Mio. EUR", "21.854", "18.247", "+3.607"),
+    ("davon im Ausland in Mio. EUR", "219.152", "225.560", "-6.408"),
+    ("davon im Fernverkehr in Mio.", "135,8", "133,4", "+2,4"),
+    ("davon in der ersten Klasse", "47,9", "47,0", "+0,9"),
+    ("Strecken im Netz in Kilometern", "33.469", "33.450", "+19"),
+]
+
+#: Ohne die Unterposten: Neben Fliesstext muss die Tabelle allein daran zu
+#: erkennen sein, dass ihre Zeilen auf eine Zahl enden.
+SCHMALE_TABELLE = [zeile for zeile in ZAHLENTABELLE if not zeile[0].startswith("davon")]
+
+#: Zwei Textspalten, die zeilenweise zusammengehoeren.
+TEXTTABELLE = [
+    ("Beginn der Laufzeit", "erster Januar des naechsten Jahres"),
+    ("Ende der Laufzeit", "letzter Tag im dritten Jahr"),
+    ("Ort der Leistung", "Werk Nord in der Hansestadt Hamburg"),
+    ("Art der Abrechnung", "monatlich nach dem tatsaechlichen Aufwand"),
+    ("Form der Kuendigung", "schriftlich mit eigenhaendiger Unterschrift"),
+    ("Sitz des Gerichts", "Landgericht am Standort des Auftraggebers"),
+    ("Sprache des Vertrags", "Deutsch mit einer englischen Uebersetzung"),
+    ("Dauer der Gewaehr", "zwei Jahre ab der gemeinsamen Abnahme"),
+]
+
+
+#: Links steht eine Nummer oder ein Buchstabe, rechts der Text dazu.
+VERZEICHNIS = [
+    (str(seite), titel)
+    for seite, titel in (
+        (29, "Lage des Konzerns im Berichtsjahr"),
+        (37, "Grundlagen der Berichterstattung"),
+        (44, "Strategie und ihre Umsetzung"),
+        (53, "Verlauf des Geschaefts im Inland"),
+        (71, "Entwicklung der einzelnen Felder"),
+        (124, "Chancen und Risiken im Ausblick"),
+    )
+]
+AUFZAEHLUNG = [
+    (f"{buchstabe})", satz)
+    for buchstabe, satz in zip(
+        "abcdef",
+        (
+            "die Lieferung der vereinbarten Unterlagen",
+            "die Einweisung der Beschaeftigten vor Ort",
+            "die laufende Pflege der Datenbestaende",
+            "die Teilnahme an den Besprechungen",
+            "die Meldung von Stoerungen im Betrieb",
+            "die Rueckgabe aller Schluessel am Ende",
+        ),
+        strict=True,
+    )
+]
+
+
+#: Drei Zeilen mit einer Luecke an derselben Stelle sind noch keine Spalten.
+KURZE_LUECKE = [
+    ("der Betrag wird ueberwiesen", "bis zum Ende des Monats"),
+    ("auf das genannte Konto", "bei der Bank in Hamburg"),
+    ("und danach schriftlich bestaetigt", "durch die Leitung vor Ort"),
+]
+
+
 def _page(c: canvas.Canvas, lines: list[str], *, leading: int = 28, size: int = 12) -> None:
     # Reportlab zeichnet klaglos auch unterhalb des Seitenrands. Der Text
     # steht dann im PDF, ist aber nicht sichtbar - und die Extraktion liefert
@@ -213,6 +330,119 @@ def build_rag(path: Path) -> None:
     c = canvas.Canvas(str(path), pagesize=A4)
     for lines in RAG_PAGES:
         _page(c, lines, leading=20, size=10)
+    c.save()
+
+
+def spaltenzeilen(text: str, spalte: tuple[float, float], size: float = 9) -> list[str]:
+    """Der Umbruch, wie er in der Fixture steht -- die Tests brauchen denselben."""
+    return simpleSplit(text, "Helvetica", size, spalte[1])
+
+
+def _spalte(
+    c: canvas.Canvas, text: str, spalte: tuple[float, float], oben: float, size: float = 9
+) -> float:
+    """Setzt Text in eine Spalte, liefert die Hoehe unter der letzten Zeile."""
+    c.setFont("Helvetica", size)
+    y = oben
+    for zeile in spaltenzeilen(text, spalte, size):
+        if y < 40:
+            raise ValueError("Die Spalte laeuft unten aus der Seite")
+        c.drawString(spalte[0], y, zeile)
+        y -= 13
+    return y
+
+
+def _quer(c: canvas.Canvas, text: str, y: float) -> None:
+    c.setFont("Helvetica", 11)
+    if 60 + stringWidth(text, "Helvetica", 11) < SPALTE_RECHTS[0] + 100:
+        raise ValueError("Die Querzeile ist zu kurz, um beide Spalten zu ueberspannen")
+    c.drawString(60, y, text)
+
+
+def build_spalten(path: Path) -> None:
+    """Mehrspaltiger Satz und die Tabellen, die ihm zum Verwechseln aehnlich sehen."""
+    c = canvas.Canvas(str(path), pagesize=A4)
+
+    # 1: zwei Spalten auf gemeinsamer Grundlinie, darueber und darunter quer
+    _quer(c, _QUERTEXT, 780)
+    unten = min(
+        _spalte(c, SPALTENTEXT["links"], SPALTE_LINKS, 740),
+        _spalte(c, SPALTENTEXT["rechts"], SPALTE_RECHTS, 740),
+    )
+    _quer(c, _QUERTEXT_UNTEN, unten - 20)
+    c.showPage()
+
+    # 2: eine seitenbreite Zahlentabelle
+    _quer(c, _QUERTEXT, 780)
+    c.setFont("Helvetica", 9)
+    for i, (name, *zahlen) in enumerate(ZAHLENTABELLE):
+        c.drawString(60, 740 - i * 16, name)
+        for rechter_rand, zahl in zip((380, 460, 540), zahlen, strict=True):
+            c.drawRightString(rechter_rand, 740 - i * 16, zahl)
+    c.showPage()
+
+    # 3: eine Tabelle schmal in der linken Spalte, rechts Fliesstext
+    c.setFont("Helvetica", 9)
+    for i, (name, *zahlen) in enumerate(SCHMALE_TABELLE):
+        c.drawString(60, 740 - i * 13, name)
+        c.drawRightString(245, 740 - i * 13, zahlen[0])
+        c.drawRightString(285, 740 - i * 13, zahlen[1])
+    _spalte(c, SPALTENTEXT["rechts"], SPALTE_RECHTS, 740)
+    c.showPage()
+
+    # 4: Tabelle, deren zweite Spalte aus Text besteht
+    _quer(c, _QUERTEXT, 780)
+    c.setFont("Helvetica", 9)
+    for i, (name, wert) in enumerate(TEXTTABELLE):
+        c.drawString(60, 740 - i * 16, name)
+        c.drawString(SPALTE_RECHTS[0], 740 - i * 16, wert)
+    c.showPage()
+
+    # 5: zwei Spalten, deren Zeilen um eine halbe Zeile versetzt stehen
+    _spalte(c, SPALTENTEXT["links"], SPALTE_LINKS, 740)
+    _spalte(c, SPALTENTEXT["rechts"], SPALTE_RECHTS, 734)
+    c.showPage()
+
+    # 6: drei Spalten
+    for spalte, text in zip(
+        DREI_SPALTEN, (_fliesstext("Akademie", 9), SPALTENTEXT["mitte"],
+                       _fliesstext("Fuhrpark", 9)), strict=True
+    ):
+        _spalte(c, text, spalte, 740, size=8)
+    c.showPage()
+
+    # 7: zwei Spalten, eine Querzeile, wieder zwei Spalten
+    _spalte(c, _fliesstext("Akademie", 6), SPALTE_LINKS, 740)
+    _spalte(c, _fliesstext("Fuhrpark", 6), SPALTE_RECHTS, 740)
+    _quer(c, _QUERTEXT, 540)
+    _spalte(c, _fliesstext("Werkstatt", 6), SPALTE_LINKS, 500)
+    _spalte(c, _fliesstext("Bahnhof", 6), SPALTE_RECHTS, 500)
+    c.showPage()
+
+    # 8: wie 4, aber die Werte beginnen dicht hinter der laengsten Beschriftung.
+    #    Die Beschriftungen fuellen ihre Spalte dann fast wie Fliesstext.
+    c.setFont("Helvetica", 9)
+    laengste = max(stringWidth(name, "Helvetica", 9) for name, _ in TEXTTABELLE)
+    for i, (name, wert) in enumerate(TEXTTABELLE):
+        c.drawString(60, 740 - i * 13, name)
+        c.drawString(60 + laengste + 12, 740 - i * 13, wert)
+    c.showPage()
+
+    # 9 und 10: Inhaltsverzeichnis und Aufzaehlung, Kennung links vom Text
+    for eintraege in (VERZEICHNIS, AUFZAEHLUNG):
+        c.setFont("Helvetica", 9)
+        for i, (kennung, text) in enumerate(eintraege):
+            c.drawString(60, 740 - i * 16, kennung)
+            c.drawString(100, 740 - i * 16, text)
+        c.showPage()
+
+    # 11: eine Luecke an derselben Stelle, aber nur ueber drei Zeilen
+    c.setFont("Helvetica", 9)
+    for i, (vorn, hinten) in enumerate(KURZE_LUECKE):
+        c.drawString(60, 740 - i * 13, vorn)
+        c.drawString(SPALTE_RECHTS[0], 740 - i * 13, hinten)
+    c.showPage()
+
     c.save()
 
 
@@ -368,6 +598,7 @@ def main() -> None:
     build_duplicate(HERE / "duplicate.pdf")
     build_multipage(HERE / "multipage.pdf")
     build_rag(HERE / "rag.pdf")
+    build_spalten(HERE / "spalten.pdf")
     build_folgefrage(HERE / "folgefrage.pdf")
     build_folgefrage_eval(HERE / "folgefrage_eval.pdf")
     build_folgefrage_eval(

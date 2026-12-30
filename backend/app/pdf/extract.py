@@ -4,12 +4,13 @@ Liefert pro Seite den Text und dazu jedes Wort mit seinem Zeichen-Offset im
 Seitentext und seinem Rechteck. Damit laesst sich zu jedem Zeichenbereich - also
 zu jedem Chunk - die zugehoerige Stelle im PDF markieren.
 
-Drei Entwurfsentscheidungen, jede unten am betroffenen Code begruendet und durch
-Tests in tests/test_extract.py abgesichert:
+Vier Entwurfsentscheidungen, jede unten am betroffenen Code begruendet und durch
+Tests in tests/test_extract.py und tests/test_spalten.py abgesichert:
 
 * Der Seitentext wird *aus* der Wortliste erzeugt  -> _extract_page
 * Rotation wird vor der Extraktion neutralisiert   -> _normalize_rotation
 * Rechtecke sind normalisiert und CropBox-relativ   -> _extract_page
+* Spalten werden nacheinander gelesen               -> app/pdf/spalten.py
 
 Bibliothekswahl und verworfene Alternativen: docs/adr/0001-pdf-bibliothek.md
 """
@@ -28,6 +29,8 @@ from typing import Any
 import pdfplumber
 from pypdf import PdfReader, PdfWriter
 from pypdf.errors import PdfReadError
+
+from app.pdf.spalten import Wortlage, lesereihenfolge
 
 # Zeilenwechsel ab dieser Abweichung der Oberkante, in Punkt.
 LINE_TOLERANCE = 3.0
@@ -232,7 +235,9 @@ def _extract_page(page: Any, number: int, rotation: int) -> ExtractedPage:
     # Die Reihenfolge ist wichtig: Wuerde unsichtbarer Text in den Seitentext
     # einfliessen und erst danach verworfen, waeren alle folgenden Offsets um
     # dessen Laenge verschoben.
-    sichtbar: list[tuple[dict[str, Any], Rect]] = []
+    sichtbar: list[tuple[str, Rect]] = []
+    zeilen: list[list[Wortlage]] = []
+    prev_top: float | None = None
     for w in raw:
         roh = Rect(
             x=(float(w["x0"]) - crop_x0) / crop_w,
@@ -243,33 +248,39 @@ def _extract_page(page: Any, number: int, rotation: int) -> ExtractedPage:
         beschnitten = clip_to_page(roh)
         if beschnitten is None:
             continue
-        sichtbar.append((w, rotate_rect(beschnitten, rotation)))
+
+        top = float(w["top"])
+        if prev_top is None or abs(top - prev_top) > LINE_TOLERANCE:
+            zeilen.append([])
+            prev_top = top
+        text = str(w["text"])
+        # Die Lage im ungedrehten Raum: Bei /Rotate 90 liegen Spalten im
+        # Anzeigeraum uebereinander, und niemand faende dort eine Gasse.
+        zeilen[-1].append(
+            Wortlage(
+                text=text,
+                x0=beschnitten.x,
+                x1=beschnitten.x + beschnitten.w,
+                nummer=len(sichtbar),
+            )
+        )
+        sichtbar.append((text, rotate_rect(beschnitten, rotation)))
 
     words: list[Word] = []
     parts: list[str] = []
     offset = 0
-    line_index = -1
-    prev_top: float | None = None
-
-    for w, rect in sichtbar:
-        top = float(w["top"])
-        if prev_top is None or abs(top - prev_top) > LINE_TOLERANCE:
-            line_index += 1
-            prev_top = top
-            separator = "" if not parts else "\n"
-        else:
-            separator = " "
-        if separator:
-            parts.append(separator)
-            offset += len(separator)
-
-        text = str(w["text"])
-        words.append(
-            Word(text=text, start=offset, end=offset + len(text),
-                 line=line_index, rect=rect)
-        )
-        parts.append(text)
-        offset += len(text)
+    for line_index, zeile in enumerate(lesereihenfolge(zeilen)):
+        for position, lage in enumerate(zeile):
+            if parts:
+                parts.append(" " if position else "\n")
+                offset += 1
+            text, rect = sichtbar[lage.nummer]
+            words.append(
+                Word(text=text, start=offset, end=offset + len(text),
+                     line=line_index, rect=rect)
+            )
+            parts.append(text)
+            offset += len(text)
 
     return ExtractedPage(
         number=number, rotation=rotation, text="".join(parts), words=tuple(words)
