@@ -13,6 +13,7 @@ import {
 import type { ApiCitation, Source } from '../core/api-model';
 import { Leer } from '../core/leer';
 import { quellenfarbe } from '../core/quellenfarbe';
+import { UNTERKANTE_RANG, Unterkante } from '../core/toastabstand';
 import type { Wortmeldung } from './wortmeldung';
 
 /** Was der Nutzer angeklickt hat: der Beleg und die Wortmeldung, in der er stand. */
@@ -41,12 +42,14 @@ interface Hinweis {
  */
 @Component({
   selector: 'app-chat-karte',
-  imports: [Leer],
+  imports: [Leer, Unterkante],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './chat-karte.html',
   styleUrl: './chat-karte.css',
 })
 export class ChatKarte {
+  protected readonly UNTERKANTE_RANG = UNTERKANTE_RANG;
+
   readonly verlauf = input.required<readonly Wortmeldung[]>();
   readonly quellen = input.required<readonly Source[]>();
   readonly fragt = input(false);

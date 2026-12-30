@@ -12,6 +12,7 @@ import {
 
 import { Banner } from '../core/banner';
 import { Fenster } from '../core/fenster';
+import { UNTERKANTE_RANG, Unterkante } from '../core/toastabstand';
 import type { Source } from '../core/api-model';
 import { Leer } from '../core/leer';
 import { quellenfarbe } from '../core/quellenfarbe';
@@ -37,12 +38,14 @@ import {
  */
 @Component({
   selector: 'app-quellen-karte',
-  imports: [Banner, Leer, PdfViewer, Statuszeichen],
+  imports: [Banner, Leer, PdfViewer, Statuszeichen, Unterkante],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './quellen-karte.html',
   styleUrl: './quellen-karte.css',
 })
 export class QuellenKarte {
+  protected readonly UNTERKANTE_RANG = UNTERKANTE_RANG;
+
   readonly quellen = input.required<readonly Source[]>();
   readonly aktiveQuelle = input<string | null>(null);
   readonly pdfUrl = input<string | null>(null);

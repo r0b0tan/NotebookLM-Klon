@@ -245,7 +245,7 @@
     />
 
     @if (alsSheet()) {
-      <div class="sheet__foot">
+      <div class="sheet__foot" [appUnterkante]="UNTERKANTE_RANG.blasenfuss">
         <button
           class="icon-btn"
           type="button"
@@ -502,6 +502,7 @@
     class="back-to-answer"
     type="button"
     data-testid="zurueck-zur-antwort"
+    [appUnterkante]="UNTERKANTE_RANG.zurueck"
     (click)="sheetSchliessen.emit()"
   >
     <span class="fn is-active" style="margin: 0">{{ fundstelleNummer() }}</span>

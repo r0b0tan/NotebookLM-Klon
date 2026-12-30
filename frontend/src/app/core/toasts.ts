@@ -1,5 +1,8 @@
 import { ChangeDetectionStrategy, Component, Injectable, inject, signal } from '@angular/core';
 
+import { Fenster } from './fenster';
+import { Toastabstand } from './toastabstand';
+
 /** Die vier Arten aus Abschnitt 7 der Referenz. `neutral` traegt keinen Modifier. */
 export type Toastart = 'erfolg' | 'warnung' | 'fehler' | 'neutral';
 
@@ -21,6 +24,14 @@ export const TOAST_DAUER: Readonly<Record<Toastart, number | null>> = {
 
 /** Hoechstens so viele liegen gleichzeitig uebereinander. */
 export const TOAST_MAX = 3;
+
+/**
+ * Und so viele auf schmalen Geraeten.
+ *
+ * Nicht aus Platzgruenden allein: Drei Toasts ueber einem Telefonbildschirm
+ * verdecken die Unterhaltung, um die es geht. Die Referenz nennt zwei.
+ */
+export const TOAST_MAX_SCHMAL = 2;
 
 /** Ein Knopf im Toast. Hoechstens einer, so die Referenz. */
 export interface Toastaktion {
@@ -83,8 +94,14 @@ export interface Toastwunsch {
  */
 @Injectable({ providedIn: 'root' })
 export class Toasts {
+  private readonly fenster = inject(Fenster);
   private readonly offen = signal<readonly Toast[]>([]);
   private naechsteId = 1;
+
+  /** Die Obergrenze haengt an der Fensterbreite, nicht an einer Konstante. */
+  private grenze(): number {
+    return this.fenster.schmal() ? TOAST_MAX_SCHMAL : TOAST_MAX;
+  }
 
   /** Aeltester zuerst, neuester zuletzt -- so steht der neueste unten. */
   readonly alle = this.offen.asReadonly();
@@ -112,7 +129,7 @@ export class Toasts {
     // mitten in der Bewegung verschwinden.
     const lebend = zusammen.filter((t) => !t.verlaesst);
     const zuviel = new Set(
-      lebend.slice(0, Math.max(0, lebend.length - TOAST_MAX)).map((t) => t.id),
+      lebend.slice(0, Math.max(0, lebend.length - this.grenze())).map((t) => t.id),
     );
     this.offen.set(zusammen.map((t) => (zuviel.has(t.id) ? { ...t, verlaesst: true } : t)));
     return id;
@@ -150,7 +167,12 @@ export class Toasts {
   changeDetection: ChangeDetectionStrategy.OnPush,
   styleUrl: './toasts.css',
   template: `
-    <div class="toast-region" aria-live="polite" data-testid="toasts">
+    <div
+      class="toast-region"
+      aria-live="polite"
+      data-testid="toasts"
+      [style.--toast-offset.px]="abstand.hoehe()"
+    >
       @for (t of toasts.alle(); track t.id) {
         <div
           class="toast"
@@ -162,8 +184,15 @@ export class Toasts {
           [style.--toast-duration.ms]="dauer(t)"
           [attr.role]="t.art === 'fehler' ? 'alert' : 'status'"
           [attr.data-art]="t.art"
+          [class.is-dragging]="gezogen() === t.id"
+          [class.is-settling]="gefedert() === t.id"
+          [style.transform]="gezogen() === t.id || gefedert() === t.id ? versatz() : null"
           [attr.data-testid]="'toast-' + t.id"
           (animationend)="bewegungFertig($event, t)"
+          (pointerdown)="zugBeginn($event, t)"
+          (pointermove)="zugLaeuft($event, t)"
+          (pointerup)="zugEnde($event, t)"
+          (pointercancel)="zugEnde($event, t)"
         >
           <span class="toast__icon" aria-hidden="true">
             @switch (t.art) {
@@ -264,6 +293,8 @@ export class Toasts {
 })
 export class ToastRegion {
   protected readonly toasts = inject(Toasts);
+  protected readonly abstand = inject(Toastabstand);
+  private readonly fenster = inject(Fenster);
 
   /**
    * Der zuletzt fertig eingeschwebte Toast.
@@ -305,5 +336,67 @@ export class ToastRegion {
   protected aktionNutzen(t: Toast): void {
     t.aktion?.tun();
     this.toasts.schliessen(t.id);
+  }
+
+  // ---------------------------------------------------------------- Wischen
+  //
+  // Nur auf schmalen Geraeten, und nur dort wirkt auch das CSS dafuer. Der
+  // Schliessen-Knopf bleibt daneben stehen: Eine Geste ist kein Ersatz fuer
+  // eine Schaltflaeche -- mit Tastatur oder Vorlesehilfe gibt es sie nicht.
+
+  /** Ab hier nach unten gilt es als Wischen. Zahl aus der Referenz. */
+  private static readonly RUNTER = 48;
+  /** Ab hier zur Seite. Ebenfalls aus der Referenz. */
+  private static readonly SEITE = 80;
+
+  protected readonly gezogen = signal<number | null>(null);
+  protected readonly gefedert = signal<number | null>(null);
+  protected readonly versatz = signal<string | null>(null);
+  private von: { x: number; y: number } | null = null;
+  private weg = { x: 0, y: 0 };
+
+  protected zugBeginn(ereignis: PointerEvent, t: Toast): void {
+    // Auf einem Knopf faengt kein Zug an, sonst liesse sich weder schliessen
+    // noch die Aktion nutzen.
+    if (!this.fenster.schmal() || (ereignis.target as Element)?.closest('button')) {
+      return;
+    }
+    this.von = { x: ereignis.clientX, y: ereignis.clientY };
+    this.weg = { x: 0, y: 0 };
+    this.gefedert.set(null);
+    this.gezogen.set(t.id);
+  }
+
+  protected zugLaeuft(ereignis: PointerEvent, t: Toast): void {
+    if (this.von === null || this.gezogen() !== t.id) {
+      return;
+    }
+    this.weg = {
+      x: ereignis.clientX - this.von.x,
+      y: Math.max(0, ereignis.clientY - this.von.y),
+    };
+    const quer = Math.abs(this.weg.x) > this.weg.y;
+    this.versatz.set(quer ? `translateX(${this.weg.x}px)` : `translateY(${this.weg.y}px)`);
+  }
+
+  protected zugEnde(ereignis: PointerEvent, t: Toast): void {
+    if (this.von === null || this.gezogen() !== t.id) {
+      return;
+    }
+    this.von = null;
+    this.gezogen.set(null);
+    const { x, y } = this.weg;
+
+    if (y > ToastRegion.RUNTER && y >= Math.abs(x)) {
+      this.toasts.schliessen(t.id);
+      return;
+    }
+    if (Math.abs(x) > ToastRegion.SEITE) {
+      this.toasts.schliessen(t.id);
+      return;
+    }
+    // Zu kurz: Der Toast federt an seinen Platz zurueck und bleibt stehen.
+    this.gefedert.set(t.id);
+    this.versatz.set(null);
   }
 }

@@ -139,7 +139,12 @@
     </div>
   }
 
-  <form class="card__extra composer" (submit)="absenden($event)">
+  <!-- Die Toasts sitzen mobil darueber; die Direktive meldet die Hoehe. -->
+  <form
+    class="card__extra composer"
+    [appUnterkante]="UNTERKANTE_RANG.eingabe"
+    (submit)="absenden($event)"
+  >
     <label class="sr-only" for="frage-eingabe">Frage</label>
     <input
       class="input"
