@@ -61,7 +61,8 @@ const POLL_STILLSTAND_MAX = 90;
 
 /**
  * Harte Obergrenze, damit die Schleife unter keinen Umstaenden ewig laeuft --
- * etwa wenn ein Zaehler sich bewegt, aber nie ankommt. 15 Minuten.
+ * etwa wenn ein Zaehler sich bewegt, aber nie ankommt. 15 Minuten ab Beginn
+ * des Einlesens; die Zeit in der Warteschlange zaehlt nicht mit.
  */
 const POLL_MAX = 900;
 
@@ -544,6 +545,15 @@ export class Notizbuch {
           stillstand++;
         } else {
           letzterStand = stand;
+          stillstand = 0;
+        }
+        // Wer wartet, steht nicht: Das Backend liest ein Dokument nach dem
+        // anderen ein, und hinter grossen Berichten dauert das Minuten. Die
+        // Geduld beginnt erst mit dem Einlesen. Endlos wird die Schleife
+        // dadurch nicht -- hat der Server die Quelle verloren, etwa durch
+        // einen Neustart, setzt er sie nach seiner Frist selbst auf `failed`.
+        if (quelle.status === 'pending') {
+          versuch = 0;
           stillstand = 0;
         }
         if (quelle.status === 'failed') {
