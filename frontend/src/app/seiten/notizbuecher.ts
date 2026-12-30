@@ -4,6 +4,7 @@ import { Api } from '../core/api';
 import type { Notebook, NotebookListItem } from '../core/api-model';
 import { Dialog } from '../core/dialog';
 import { Leer } from '../core/leer';
+import { istVerbindungsfehler } from '../core/fehler';
 import { Toasts } from '../core/toasts';
 import { NotizbuchKarte } from './notizbuch-karte';
 
@@ -107,7 +108,11 @@ export class Notizbuecher {
       this.notebooks.set(await this.api.notebooks());
       this.fehler.set(null);
     } catch (fehler) {
-      this.fehler.set(this.text(fehler));
+      this.fehler.set(
+        istVerbindungsfehler(fehler)
+          ? 'Die Notizbücher konnten nicht geladen werden.'
+          : this.text(fehler),
+      );
     } finally {
       this.laedt.set(false);
     }

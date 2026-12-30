@@ -16,6 +16,22 @@ export class ApiError extends Error {
   }
 }
 
+/**
+ * Ob diesen Fehler schon das Verbindungsbanner traegt.
+ *
+ * `api.ts` baut bei einem Netzwerkfehler den Text des Verbindungsbanners
+ * woertlich in die Ausnahme. Wer ihn danach in ein Seitenbanner schreibt,
+ * zeigt denselben Satz zweimal untereinander -- einmal vom Rahmen, einmal von
+ * der Seite. Das Verbindungsbanner ist dabei das bessere der beiden: Es steht
+ * ueber dem Seitenwechsel und verschwindet erst nach einem geglueckten Aufruf.
+ *
+ * Eine Seite ergaenzt deshalb nur noch, was das Banner **nicht** sagt --
+ * naemlich, welche ihrer Aufgaben liegengeblieben ist.
+ */
+export function istVerbindungsfehler(fehler: unknown): boolean {
+  return fehler instanceof ApiError && fehler.code === 'network_error';
+}
+
 const UNBEKANNT = 'Unerwarteter Fehler. Bitte später erneut versuchen.';
 
 export async function fehlerAusAntwort(response: Response): Promise<ApiError> {

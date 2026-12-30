@@ -13,6 +13,7 @@ import { Banner } from '../core/banner';
 import { Dialog, dialogOffen } from '../core/dialog';
 import { Fenster } from '../core/fenster';
 import { Krume } from '../core/krume';
+import { istVerbindungsfehler } from '../core/fehler';
 import { Toasts } from '../core/toasts';
 import { spektrum } from '../core/quellenfarbe';
 import type { ApiCitation, Message, Notebook, Source } from '../core/api-model';
@@ -305,7 +306,14 @@ export class Notizbuch {
       this.verlauf.set(messages.map((m) => this.zuWortmeldung(m)));
       this.fehler.set(null);
     } catch (fehler) {
-      this.fehler.set(this.text(fehler));
+      // Bei unterbrochener Verbindung steht der Satz schon oben im
+      // Verbindungsbanner. Hier kommt nur dazu, was dort nicht steht:
+      // welche Aufgabe dieser Seite liegengeblieben ist.
+      this.fehler.set(
+        istVerbindungsfehler(fehler)
+          ? 'Das Notizbuch konnte nicht geladen werden.'
+          : this.text(fehler),
+      );
     } finally {
       this.laedt.set(false);
     }
@@ -574,7 +582,11 @@ export class Notizbuch {
         // nach drei Fehlschlaegen hintereinander aufgeben und es sagen.
         fehlschlaege++;
         if (fehlschlaege >= POLL_FEHLER_MAX) {
-          this.fehler.set(this.text(fehler));
+          // Anders als beim Laden steht hier kein eigener Satz: Der Inhalt
+          // der Seite ist da, nur sein Stand altert. Das Verbindungsbanner
+          // sagt bereits, dass gerade nichts geht, und raeumt sich beim
+          // naechsten geglueckten Aufruf selbst weg.
+          this.fehler.set(istVerbindungsfehler(fehler) ? null : this.text(fehler));
           return;
         }
       }

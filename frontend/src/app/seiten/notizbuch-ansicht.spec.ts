@@ -5,6 +5,7 @@ import { provideRouter } from '@angular/router';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { Api } from '../core/api';
+import { ApiError } from '../core/fehler';
 import type { Message, Notebook, Source } from '../core/api-model';
 import { Notizbuch } from './notizbuch';
 
@@ -67,13 +68,16 @@ const ANTWORT: Message = {
 };
 
 class ApiDouble {
+  /** Setzt man das, scheitert jeder Ladeaufruf damit. */
+  ladefehler: unknown = null;
+
   constructor(
     private readonly quellen: readonly Source[],
     private readonly nachrichten: readonly Message[] = [],
   ) {}
 
   notebook(): Promise<Notebook> {
-    return Promise.resolve(NOTIZBUCH);
+    return this.ladefehler ? Promise.reject(this.ladefehler) : Promise.resolve(NOTIZBUCH);
   }
   sources(): Promise<Source[]> {
     return Promise.resolve([...this.quellen]);
@@ -100,12 +104,15 @@ async function beruhigen(fixture: Fixture): Promise<void> {
 async function aufbauen(
   quellen: readonly Source[],
   nachrichten: readonly Message[] = [],
+  ladefehler: unknown = null,
 ): Promise<Fixture> {
+  const doppel = new ApiDouble(quellen, nachrichten);
+  doppel.ladefehler = ladefehler;
   TestBed.configureTestingModule({
     providers: [
       provideZonelessChangeDetection(),
       provideRouter([]),
-      { provide: Api, useValue: new ApiDouble(quellen, nachrichten) },
+      { provide: Api, useValue: doppel },
     ],
   });
   const fixture = TestBed.createComponent(Notizbuch);
@@ -380,6 +387,44 @@ describe('Was der Kartenkopf und die Hinweiszeile sagen', () => {
     // Ein Dialog, der die gescheiterte Datei nicht zeigt, waere kein Ausweg.
     expect(el(fixture, '[data-testid="verwalten-liste"]')).toBeTruthy();
     expect(el(fixture, '[data-testid="zeile-q-2"]')!.textContent).toContain('scan.pdf');
+  });
+
+  it('bei unterbrochener Verbindung sagt die Seite nicht dasselbe noch einmal', async () => {
+    // `api.ts` baut den Text des Verbindungsbanners woertlich in die
+    // Ausnahme. Schreibt die Seite ihn ungeprueft in ihr eigenes Banner,
+    // steht derselbe Satz zweimal untereinander -- genau so gesehen, als der
+    // Server wegfiel.
+    const fixture = await aufbauen(
+      [quelle()],
+      [],
+      new ApiError(
+        0,
+        'network_error',
+        'Verbindung zum Server nicht möglich. Fragen und Uploads sind gerade nicht möglich.',
+      ),
+    );
+
+    const banner = el(fixture, '[data-testid="seitenfehler"]');
+    expect(banner, 'Die Seite muss sagen, dass sie nichts laden konnte').toBeTruthy();
+    const gesagt = banner!.textContent ?? '';
+    expect(gesagt).toContain('Das Notizbuch konnte nicht geladen werden');
+    // Und eben nicht den Satz, der oben schon steht.
+    expect(gesagt).not.toContain('Verbindung zum Server');
+    expect(gesagt).not.toContain('Fragen und Uploads');
+  });
+
+  it('ein Fehler, den das Verbindungsbanner nicht traegt, steht weiterhin wortgetreu da', async () => {
+    // Abgrenzung nach oben: Die Regel gilt fuer Netzwerkfehler, nicht fuer
+    // alles. Sonst verschluckte die Seite jede Serverauskunft.
+    const fixture = await aufbauen(
+      [quelle()],
+      [],
+      new ApiError(403, 'forbidden', 'Dieses Notizbuch gehört jemand anderem.'),
+    );
+
+    expect(el(fixture, '[data-testid="seitenfehler"]')!.textContent).toContain(
+      'Dieses Notizbuch gehört jemand anderem.',
+    );
   });
 
   it('gescheitert und "wird verarbeitet" sehen verschieden aus', async () => {
