@@ -65,8 +65,14 @@ Löschen eines Notizbuchs im Storage nachsieht; dann der Fix.
   anschlägt. Mit `gpt-6-luna` und `langchain-openai` 1.8.11 **gemessen: kommt
   als `str`** — widerlegt ist der Fall damit nicht, nur heute nicht eingetreten.
   Siehe `docs/messungen/ap-m1-gpt-6-luna.md`.
-- **Bereits gemergte Branches liegen noch auf `origin`.** Kosmetisch.
-  `git ls-remote --heads origin`.
-- **E-34 ist bestätigt und PR #26 ist am 2026-12-29 nach `master` gemergt.**
-  Die Messungen zu AP-M3 bis AP-M5 liegen in **PR #27**, der nur Dokumentation
-  und eine abgewählte Messmechanik enthält.
+- **Ein laufender Upload hält die API an** (aufgefallen bei F-51).
+  `upload_source` ist `async def`, ruft aber den synchronen Supabase-Client
+  direkt auf. Solange eine Datei in den Storage geschrieben wird, antwortet bei
+  einem Worker auch sonst nichts. Aus dem Code gelesen, nicht als Fehler
+  beobachtet: Zuerst messen, dann beheben.
+- **Mehrere große PDFs zugleich auf dem Zielserver** (aus E-37). Nachgewiesen
+  ist der Fix lokal, mit einer Speicherspitze von 771 MB. Im Container mit
+  1500 MB und auf zwei vCPU ist er nicht gemessen.
+- **Ein PDF, an dem das Lesen endlos hängt,** hielte alle folgenden bis zum
+  Neustart auf (aus E-37). Netzaufrufe haben ein Zeitlimit, die Extraktion hat
+  keins. Bisher nicht beobachtet.
