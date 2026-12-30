@@ -2788,3 +2788,62 @@ vermerkt, damit die naechste Pruefrunde sie nicht fuer neu haelt:
   Gegenprobe faellt erst, wenn beide fallen. Das ist in Ordnung -- aber es
   gehoert gemessen und nicht vermutet, sonst haelt man eine doppelte
   Absicherung fuer einen blinden Test.
+
+---
+
+## F-50 — Eine Komponente, deren Leben an einer CSS-Regel haengt, die es nicht gab
+
+**Status: behoben am 2026-12-30.** Beim ersten Browserlauf nach den drei
+Toast-Paketen von E-35.
+
+**Symptom:** 333 Unit-Tests gruen, `tsc` sauber, Prettier sauber -- und der
+erste Browserlauf meldete vier Fehlschlaege, alle als Zeitueberschreitung,
+drei davon auf dem schmalen Geraet. Die Laufzeit stieg von 50 Sekunden auf
+2,4 Minuten. Im Seitenabzug stand der Dialog „PDFs hinzufuegen" offen, und
+unten lag ein Toast „Notizbuch angelegt" -- nach 30 Sekunden, obwohl er nach
+vier gehen sollte. Playwright wartete auf die Taste „Fertig", die darunter
+lag.
+
+**Ursache:** Abschnitt 7 des Referenzblattes war nie ins Produkt gewandert.
+Die Komponente war 1:1 nach der Referenz gebaut -- Markup, Klassennamen,
+Testkennungen --, aber `frontend/src/styles.css` hatte noch die alten
+Toast-Regeln von der geloeschten Hinweisleiste. Gezaehlt: `.toast__timer`
+null statt drei Vorkommen, `toast--success` null statt eins, `--toast-offset`
+null statt zwei, und alle Animationen fehlten.
+
+Entscheidend war `.toast__timer > i`:
+
+```css
+animation: toast-timer var(--toast-duration, 4s) linear forwards;
+```
+
+Daran haengt `(animationend)`, und daran haengt das Schliessen. Ohne die Regel
+feuert nie ein `animationend` -- **kein Toast ging je von allein weg**. Sie
+stapelten sich und legten sich ueber die Bedienelemente darunter.
+
+Warum kein Test das sah: Die Unit-Tests laufen in jsdom, und jsdom kennt weder
+Stilblaetter noch Animationen. Sie taeuschen das Ereignis vor
+(`i.dispatchEvent(new Event('animationend'))`) und pruefen damit den Handler,
+nicht die Kopplung. Der Handler war in Ordnung. Fehlte das, was ihn aufruft.
+
+**Behebung:** Beide Abschnitte woertlich uebernommen -- „Toast" und „Toast ·
+klein" --, dazu die vier Zeilen fuer reduzierte Bewegung, und die zwei alten
+Zeilen aus der Mobilabfrage entfernt. Danach 21 von 21 gruen, Laufzeit wieder
+55 Sekunden.
+
+**Lehre, und sie ist die teurere von zweien:**
+
+1. **Wo der Lebenszyklus einer Komponente an einer CSS-Regel haengt, ist sie
+   ohne Browserlauf nicht geprueft.** Ein vorgetaeuschtes `animationend` ist
+   eine Annahme ueber das Blatt, kein Beleg. Die Browserpruefung dazu steht
+   jetzt in `notizbuch.spec.ts` („ein PDF ohne Text sagt, woran es lag") und
+   wartet darauf, dass der Toast **von allein** geht -- nimmt man die
+   Animationszeile weg, ist sie rot.
+2. **Beim Uebernehmen einer Referenz ist das Blatt so sehr Teil der Lieferung
+   wie das Markup.** Drei Pakete lang habe ich Klassennamen gesetzt, die es
+   nirgends gab. Ein Abzaehlen der Klassen gegen die Referenz -- zwoelf
+   Namen, zwei Spalten -- haette das in einer Minute gezeigt.
+
+Verwandt mit F-03 (ein ungezeichnetes Canvas misst als tiefschwarz): In beiden
+Faellen meldete die Pruefung Erfolg, weil sie an der Stelle, wo nichts war,
+gar nicht hinsah.
