@@ -187,9 +187,9 @@ describe('Auth', () => {
       const a = auth();
       const lauf = a.anmelden('gibtsnicht@example.org', 'falsch');
 
-      await expect(lauf).rejects.toThrow(
-        'Anmeldung fehlgeschlagen. E-Mail oder Passwort stimmt nicht.',
-      );
+      await expect(lauf).rejects.toThrow('E-Mail oder Passwort stimmt nicht.');
+      // Nicht noch einmal die Ueberschrift: Die steht im Banner (F-47).
+      await expect(lauf).rejects.not.toThrow(/Anmeldung fehlgeschlagen/);
       // Nach oben abgegrenzt: Eine Meldung, die die Adresse oder den
       // Originaltext durchreicht, erlaubt das Abklappern von Adressen.
       await expect(lauf).rejects.not.toThrow(/gibtsnicht@example\.org/);

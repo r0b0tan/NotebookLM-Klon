@@ -4,6 +4,14 @@ import { createClient } from '@supabase/supabase-js';
 
 import type { PublicConfig } from './api-model';
 
+/** Was dem Nutzer zu einem gescheiterten Anmeldeversuch gesagt wird.
+ *
+ * Nur der Grund, ohne Ueberschrift: Die setzt das Banner im Formular. Stand
+ * sie hier noch einmal, las der Nutzer „Anmeldung fehlgeschlagen." zweimal
+ * untereinander -- siehe F-47.
+ */
+export const ANMELDUNG_FEHLGESCHLAGEN = 'E-Mail oder Passwort stimmt nicht.';
+
 /**
  * Anmeldung ueber Supabase.
  *
@@ -60,7 +68,7 @@ export class Auth {
     if (error) {
       // Absichtlich unspezifisch: Ob die Adresse existiert, geht niemanden
       // etwas an, der sie nicht kennt.
-      throw new Error('Anmeldung fehlgeschlagen. E-Mail oder Passwort stimmt nicht.');
+      throw new Error(ANMELDUNG_FEHLGESCHLAGEN);
     }
     this.sitzung.set(data.session);
   }
