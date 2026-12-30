@@ -1997,8 +1997,10 @@ waechst hier also bewusst.
 
 **Entscheidung:**
 
-1. Eine senkrechte Leiste links vom Dokument: vergroessern, Stufe (ein Klick
-   setzt auf 100 % zurueck), verkleinern. Neun feste Stufen von 50 bis 300 %.
+1. Eine senkrechte Leiste links vom Dokument: oben die Stufe (ein Klick setzt
+   auf 100 % zurueck), darunter Plus und Minus als ein Block. Neun feste Stufen
+   von 50 bis 300 %. Die Knoepfe stehen in der senkrechten Mitte, nicht am
+   oberen Rand. *Anordnung von Christoph nach dem Ausprobieren vorgegeben.*
 2. Darunter ein Schalter fuer die Markierung, nur solange eine Fundstelle offen
    ist. Jeder Klick auf eine Belegziffer blendet sie wieder ein.
 3. Der Betrachter springt nur noch beim Klick auf einen Beleg zur Markierung.

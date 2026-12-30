@@ -539,6 +539,25 @@ test.describe('Ein Notizbuch benutzen', () => {
       expect(leiste.height).toBeGreaterThan(leiste.width * 4);
       expect(Math.abs(leiste.height - flaeche.height)).toBeLessThanOrEqual(1);
 
+      // Darin von oben nach unten Stufe, Plus, Minus, Auge -- und das Ganze in
+      // der Mitte, nicht am oberen Rand.
+      const kaesten = [];
+      for (const kennung of [
+        'zoom-stufe',
+        'zoom-groesser',
+        'zoom-kleiner',
+        'markierung-umschalten',
+      ]) {
+        kaesten.push((await page.getByTestId(kennung).boundingBox())!);
+      }
+      for (let i = 1; i < kaesten.length; i++) {
+        expect(kaesten[i].y).toBeGreaterThanOrEqual(kaesten[i - 1].y + kaesten[i - 1].height);
+      }
+      const oben = kaesten[0].y - leiste.y;
+      const letzter = kaesten[kaesten.length - 1];
+      const unten = leiste.y + leiste.height - (letzter.y + letzter.height);
+      expect(Math.abs(oben - unten), 'Die Knoepfe stehen nicht mittig').toBeLessThanOrEqual(2);
+
       // Drei schnelle Klicks: Gezeichnet wird am Ende die letzte Stufe, und
       // die Markierung sitzt an derselben Stelle der Seite.
       for (let i = 0; i < 3; i++) {

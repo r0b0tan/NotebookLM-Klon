@@ -34,44 +34,76 @@
   display: flex;
 }
 
+/* Die Knoepfe stehen in der senkrechten Mitte. `safe`, weil sie sonst in einer
+ * sehr niedrigen Karte oben hinausragten, wo sich nicht hinscrollen laesst.
+ */
 .werkzeuge {
   flex: none;
-  width: 48px;
+  width: 60px;
   padding: 12px 0;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 4px;
+  justify-content: safe center;
+  gap: 10px;
   overflow-y: auto;
-  background: var(--surface);
+  background: var(--surface-2);
   border-right: 1px solid var(--border);
 }
 
-.werkzeuge .icon-btn {
+.werkzeuge__stufe {
   flex: none;
-}
-
-.werkzeuge .icon-btn:disabled {
-  opacity: 0.4;
-}
-
-.werkzeuge .werkzeuge__stufe {
-  width: 44px;
-  font-size: 11px;
-  font-weight: 700;
-  white-space: nowrap;
-}
-
-.werkzeuge__trenner {
-  flex: none;
-  width: 24px;
-  margin: 6px 0;
+  height: 24px;
+  padding: 0 6px;
   border: 0;
+  border-radius: 6px;
+  background: none;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  color: var(--ink);
+}
+
+.werkzeuge__stufe:hover {
+  background: var(--border);
+}
+
+/* Plus und Minus als ein Block mit Trennlinie, das Auge als eigener. */
+.werkzeuge__block {
+  flex: none;
+  overflow: hidden;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  box-shadow: 0 1px 3px rgb(20 18 58 / 8%);
+}
+
+.werkzeuge__block .icon-btn {
+  width: 38px;
+  height: 38px;
+  border-radius: 0;
+  color: var(--ink);
+}
+
+.werkzeuge__block .icon-btn + .icon-btn {
   border-top: 1px solid var(--border);
 }
 
+.werkzeuge__block .icon-btn:focus-visible {
+  outline-offset: -2px;
+}
+
+.werkzeuge__block .icon-btn:disabled {
+  background: none;
+  color: var(--muted);
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
 /* Eingeblendet traegt der Knopf die Farbe der Markierung selbst. */
-.werkzeuge__markierung[aria-pressed='true'] {
+.werkzeuge__block .werkzeuge__markierung[aria-pressed='true'] {
   color: var(--c);
   background: color-mix(in srgb, var(--c) 14%, transparent);
 }

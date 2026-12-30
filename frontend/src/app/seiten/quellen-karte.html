@@ -268,21 +268,7 @@
           data-testid="werkzeugleiste"
         >
           <button
-            class="icon-btn"
-            type="button"
-            aria-label="Vergrößern"
-            title="Vergrößern"
-            data-testid="zoom-groesser"
-            [disabled]="groessteStufe()"
-            (click)="zoomen(1)"
-          >
-            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.75">
-              <circle cx="7" cy="7" r="5" />
-              <path d="M10.7 10.7 14.5 14.5M4.8 7h4.4M7 4.8v4.4" />
-            </svg>
-          </button>
-          <button
-            class="icon-btn werkzeuge__stufe"
+            class="werkzeuge__stufe"
             type="button"
             title="Auf 100 % zurücksetzen"
             data-testid="zoom-stufe"
@@ -291,43 +277,58 @@
           >
             {{ zoomProzent() }}
           </button>
-          <button
-            class="icon-btn"
-            type="button"
-            aria-label="Verkleinern"
-            title="Verkleinern"
-            data-testid="zoom-kleiner"
-            [disabled]="kleinsteStufe()"
-            (click)="zoomen(-1)"
-          >
-            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.75">
-              <circle cx="7" cy="7" r="5" />
-              <path d="M10.7 10.7 14.5 14.5M4.8 7h4.4" />
-            </svg>
-          </button>
+          <div class="werkzeuge__block">
+            <button
+              class="icon-btn"
+              type="button"
+              aria-label="Vergrößern"
+              title="Vergrößern"
+              data-testid="zoom-groesser"
+              [disabled]="groessteStufe()"
+              (click)="zoomen(1)"
+            >
+              <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M8 3v10M3 8h10" />
+              </svg>
+            </button>
+            <button
+              class="icon-btn"
+              type="button"
+              aria-label="Verkleinern"
+              title="Verkleinern"
+              data-testid="zoom-kleiner"
+              [disabled]="kleinsteStufe()"
+              (click)="zoomen(-1)"
+            >
+              <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M3 8h10" />
+              </svg>
+            </button>
+          </div>
 
           <!-- Nur mit Fundstelle: Ohne sie gäbe es nichts ein- oder auszublenden. -->
           @if (citation()) {
-            <hr class="werkzeuge__trenner" />
-            <button
-              class="icon-btn werkzeuge__markierung"
-              type="button"
-              aria-label="Markierung anzeigen"
-              data-testid="markierung-umschalten"
-              [attr.title]="
-                markierungSichtbar() ? 'Markierung ausblenden' : 'Markierung einblenden'
-              "
-              [attr.aria-pressed]="markierungSichtbar()"
-              (click)="markierungUmschalten()"
-            >
-              <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.75">
-                <path d="M1.5 8S4 3.5 8 3.5 14.5 8 14.5 8 12 12.5 8 12.5 1.5 8 1.5 8Z" />
-                <circle cx="8" cy="8" r="2" />
-                @if (!markierungSichtbar()) {
-                  <path d="M2.5 13.5l11-11" />
-                }
-              </svg>
-            </button>
+            <div class="werkzeuge__block">
+              <button
+                class="icon-btn werkzeuge__markierung"
+                type="button"
+                aria-label="Markierung anzeigen"
+                data-testid="markierung-umschalten"
+                [attr.title]="
+                  markierungSichtbar() ? 'Markierung ausblenden' : 'Markierung einblenden'
+                "
+                [attr.aria-pressed]="markierungSichtbar()"
+                (click)="markierungUmschalten()"
+              >
+                <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.75">
+                  <path d="M1.5 8S4 3.5 8 3.5 14.5 8 14.5 8 12 12.5 8 12.5 1.5 8 1.5 8Z" />
+                  <circle cx="8" cy="8" r="2" />
+                  @if (!markierungSichtbar()) {
+                    <path d="M2.5 13.5l11-11" />
+                  }
+                </svg>
+              </button>
+            </div>
           }
         </div>
       }
