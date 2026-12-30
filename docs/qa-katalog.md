@@ -142,10 +142,12 @@ Eine Datei, die **kein** PDF ist, braucht es auch — etwa ein Bildschirmfoto.
 |---|---|---|---|---|
 | QA-25 | Sprung | Auf einen Beleg klicken | Das PDF oeffnet **die genannte Seite**, die Markierung sitzt **auf dem belegten Text** — nicht daneben, nicht ueber der ganzen Seite. | ja |
 | QA-26 | Hintere Seite | Beleg aus `multipage.pdf`, Seite weit hinten | Die richtige Seite wird gerendert, nicht die erste. | ja |
-| QA-27 | Zoom | Auf 175 % stellen, Beleg erneut anklicken | Die Markierung skaliert mit und verrutscht nicht. | ja |
+| QA-27 | Zoom | In der Leiste links vom PDF auf 175 % stellen, Beleg erneut anklicken | Die Markierung skaliert mit und verrutscht nicht. | ja |
 | QA-28 | Beschnitten und gedreht | Beleg aus `rotated_cropbox.pdf` | Die Markierung sitzt richtig. Siehe F-01. | ja |
 | QA-29 | Blaettern | Seite vor, Seite zurueck | Die Seitenanzeige stimmt; die Markierung bleibt an ihrer Seite. | nein |
 | QA-30 | Zweiter Beleg | Einen anderen Beleg derselben Antwort anklicken | Es wird umgeschaltet, ohne dass das PDF komplett neu laedt. Siehe F-15. | nein |
+| QA-59 | Stelle beim Zoomen | Von der Markierung wegscrollen, dann vergroessern | Die gelesene Stelle bleibt in der Mitte; der Betrachter springt nicht zur Markierung. | ja |
+| QA-60 | Markierung ausblenden | Beleg anklicken, Auge in der Leiste anklicken, danach den Beleg erneut anklicken | Die Markierung verschwindet, Seite und Stelle bleiben. Der Klick auf den Beleg zeigt sie wieder. | ja |
 
 ## 5. Folgefragen im selben Verlauf
 
