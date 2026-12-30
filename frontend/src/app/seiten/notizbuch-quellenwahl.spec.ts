@@ -140,14 +140,15 @@ describe('Welches Dokument sich bei mehreren Quellen zeigt', () => {
     expect(api.urlAbrufe).toEqual([]);
   });
 
-  it('C2b: eine bereite und eine noch laufende Quelle zeigt die bereite', async () => {
+  it('C2b: solange noch eine Quelle laeuft, geht auch die einzige bereite nicht auf', async () => {
     aufbauen([quelle('q-1', 'handbuch.pdf'), quelle('q-2', 'bauteile.pdf', 'processing')]);
     const fixture = await seite();
 
-    // Die Wahl ist eindeutig, auch wenn zwei Zeilen in der Liste stehen -- nur
-    // eine ist lesbar. Abgrenzung nach unten zu C2.
-    expect(betrachter(fixture)).not.toBeNull();
-    expect(api.urlAbrufe).toEqual(['q-1']);
+    // Bis E-38 war das eindeutig genug zum Oeffnen. Es nahm dem Nutzer aber
+    // die Uebersicht darueber, wie weit die andere ist.
+    expect(betrachter(fixture)).toBeNull();
+    expect(fixture.nativeElement.querySelector('[data-testid="mehrere-liste"]')).not.toBeNull();
+    expect(api.urlAbrufe).toEqual([]);
   });
 
   it('C3: ein Klick auf eine Quelle zeigt genau diese, ein zweiter schaltet um', async () => {

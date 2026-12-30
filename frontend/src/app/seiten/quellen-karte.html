@@ -336,30 +336,32 @@
         />
       </div>
     </div>
-  } @else if (mehrereUnfertig()) {
+  } @else if (zeigtUebersicht()) {
     <!--
       Mehrere Dateien auf einmal: eine Zeile je Quelle statt der ausführlichen
-      Einzelansicht. Dieselben Klassen wie „Quellen verwalten" (.src-list /
+      Einzelansicht, und zwar bis die letzte durch ist. Dieselben Klassen wie „Quellen verwalten" (.src-list /
       .src-row aus Abschnitt 2 der Referenz), nur ohne Menü -- Umbenennen und
       Entfernen gehören dorthin, hier geht es allein darum, was gerade läuft.
     -->
     <div class="card__body viewer" style="align-items: stretch">
-      <div class="empty" style="justify-content: flex-start" data-testid="mehrere-unfertig">
+      <div class="empty" style="justify-content: flex-start" data-testid="mehrere-uebersicht">
         <h4 class="empty__title" data-testid="mehrere-titel">{{ mehrereTitel() }}</h4>
-        <p class="empty__text">
-          Sobald ein PDF bereit ist, erscheint es hier und fließt in die Antworten ein.
-        </p>
+        <p class="empty__text" data-testid="mehrere-text">{{ mehrereText() }}</p>
 
-        <ul class="src-list" style="width: 100%; margin-top: 16px" data-testid="mehrere-liste">
-          @for (q of unfertige(); track q.id) {
-            <li class="src-row" [attr.data-testid]="'unfertig-' + q.id">
-              <i class="dot" style="--c: var(--border)"></i>
+        <ul
+          class="src-list"
+          style="width: 100%; margin-top: 16px; text-align: left"
+          data-testid="mehrere-liste"
+        >
+          @for (q of uebersicht(); track q.id) {
+            <li class="src-row" [attr.data-testid]="'stand-' + q.id">
+              <i class="dot" [style.--c]="farbe($index, q)"></i>
               <div>
                 <div class="src-row__name">{{ q.filename }}</div>
                 <div
                   class="src-row__meta"
                   [class.src-row__meta--error]="q.status === 'failed'"
-                  [attr.data-testid]="'unfertig-angabe-' + q.id"
+                  [attr.data-testid]="'stand-angabe-' + q.id"
                 >
                   {{ angabe(q) }}
                 </div>
@@ -378,7 +380,7 @@
                     [attr.aria-valuemax]="f.gesamt"
                     [attr.aria-valuetext]="f.prozent + ' Prozent'"
                     [attr.aria-label]="q.filename + ': ' + f.prozent + ' Prozent'"
-                    [attr.data-testid]="'unfertig-balken-' + q.id"
+                    [attr.data-testid]="'stand-balken-' + q.id"
                     style="margin-top: 6px"
                   >
                     <i [style.--p.%]="f.prozent"></i>
@@ -386,14 +388,14 @@
                 }
               </div>
 
-              <app-statuszeichen [status]="q.status" [pruefname]="'unfertig-status-' + q.id" />
+              <app-statuszeichen [status]="q.status" [pruefname]="'stand-status-' + q.id" />
 
               <div class="src-row__actions">
                 @if (wiederholbar(q)) {
                   <button
                     class="btn btn--ghost btn--sm"
                     type="button"
-                    [attr.data-testid]="'unfertig-erneut-' + q.id"
+                    [attr.data-testid]="'stand-erneut-' + q.id"
                     (click)="erneut.emit(q.id)"
                   >
                     Erneut verarbeiten
