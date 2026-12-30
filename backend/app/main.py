@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import logging
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from typing import Annotated
 
 from fastapi import Depends, FastAPI, Request
@@ -15,7 +17,20 @@ from app.frontend import oberflaeche_einhaengen, verzeichnis_aus_umgebung
 
 logger = logging.getLogger(__name__)
 
-app = FastAPI(title="NotebookLM-Klon", version="0.1.0")
+
+@asynccontextmanager
+async def beim_start(_: FastAPI) -> AsyncIterator[None]:
+    """Liest die Einstellungen, bevor die erste Anfrage kommt.
+
+    Sonst liest sie erst der erste Endpunkt, der sie braucht: Die Anwendung
+    startet dann auch mit einem Tippfehler, ``/api/health`` meldet 200, und jede
+    Anfrage mit Inhalt scheitert.
+    """
+    get_settings()
+    yield
+
+
+app = FastAPI(title="NotebookLM-Klon", version="0.1.0", lifespan=beim_start)
 
 app.include_router(notebooks.router)
 app.include_router(sources.router)
@@ -83,7 +98,7 @@ def public_config(settings: Annotated[Settings, Depends(get_settings)]) -> Publi
     return PublicConfig(
         supabase_url=settings.supabase_url,
         supabase_anon_key=settings.supabase_anon_key,
-        llm_provider="fake" if settings.use_fake_models else settings.llm_provider,
+        llm_provider=settings.llm_provider,
         max_upload_bytes=settings.max_upload_bytes,
         max_pages_per_pdf=settings.max_pages_per_pdf,
     )

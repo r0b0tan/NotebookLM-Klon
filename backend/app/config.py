@@ -5,12 +5,17 @@ from __future__ import annotations
 from functools import lru_cache
 from typing import Literal
 
-from pydantic import Field
+from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+    # ``hide_input_in_errors``: Pydantic druckt sonst die Eingabe mit. Sie ist
+    # zwar gekuerzt, das Ende des letzten Werts bleibt aber stehen -- und das
+    # kann ein Schluessel sein. Der Startfehler steht im Containerprotokoll.
+    model_config = SettingsConfigDict(
+        env_file=".env", extra="ignore", hide_input_in_errors=True
+    )
 
     supabase_url: str = Field(alias="SUPABASE_URL")
     supabase_anon_key: str = Field(alias="SUPABASE_ANON_KEY")
@@ -41,7 +46,9 @@ class Settings(BaseSettings):
     # --- Modelle ----------------------------------------------------------
     # "openai" oder "fake". "fake" schaltet deterministische Doubles ein und
     # erlaubt den vollstaendigen Durchlauf ohne API-Schluessel und ohne Kosten.
-    llm_provider: str = Field(default="openai", alias="LLM_PROVIDER")
+    # Ein weiterer Anbieter kommt hier erst dazu, wenn ``app/rag/llm.py`` ihn
+    # auch bedient: Als freier Text fuehrte jeder andere Wert still zu OpenAI.
+    llm_provider: Literal["openai", "fake"] = Field(default="openai", alias="LLM_PROVIDER")
     openai_api_key: str | None = Field(default=None, alias="OPENAI_API_KEY")
     openai_chat_model: str = Field(default="gpt-6-luna", alias="OPENAI_CHAT_MODEL")
     # Wie viel das Modell vor der Antwort nachdenkt. Nur fuer Reasoning-Modelle;
@@ -52,7 +59,7 @@ class Settings(BaseSettings):
     #
     # Die zulaessigen Werte stehen hier als Literal und nicht als Pruefung im
     # Aufrufpfad: Ein Tippfehler soll beim Start auffallen und nicht bei der
-    # ersten Frage eines Nutzers.
+    # ersten Frage eines Nutzers. Dafuer sorgt ``beim_start`` in ``app/main.py``.
     openai_reasoning_effort: Literal["", "none", "low", "medium", "high", "xhigh", "max"] = Field(
         default="low", alias="OPENAI_REASONING_EFFORT"
     )
@@ -84,9 +91,14 @@ class Settings(BaseSettings):
 
     signed_url_ttl_seconds: int = Field(default=300, alias="SIGNED_URL_TTL_SECONDS")
 
+    @field_validator("llm_provider", mode="before")
+    @classmethod
+    def _schreibweise_vereinheitlichen(cls, wert: object) -> object:
+        return wert.strip().lower() if isinstance(wert, str) else wert
+
     @property
     def use_fake_models(self) -> bool:
-        return self.llm_provider.strip().lower() == "fake"
+        return self.llm_provider == "fake"
 
     @property
     def jwks_url(self) -> str:
