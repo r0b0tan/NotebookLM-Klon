@@ -580,14 +580,105 @@ body.has-fullscreen::after { content: ""; position: fixed; inset: 0; background:
 .input.is-invalid, .input[aria-invalid="true"] { border-color: var(--danger); background: #fff; }
 .input.is-invalid:focus-visible, .input[aria-invalid="true"]:focus-visible { outline-color: var(--danger); }
 
-/* ---------- Toast ---------- */
-.toast {
-  display: inline-flex; align-items: center; gap: 12px;
-  padding: 10px 10px 10px 16px; border-radius: var(--radius-md);
-  background: var(--ink); color: #fff; font-size: 14px; font-weight: 600; box-shadow: 0 12px 32px #14123a40;
+/* ---------- Toast ----------
+   Dunkle Ink-Fläche wie die Kopfleiste; Typ über farbiges Icon-Badge,
+   farbige Kante links und Restzeit-Leiste unten. Gleitet von unten herein. */
+.toast-region {
+  position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 90;
+  width: min(420px, calc(100vw - 32px));
+  display: flex; flex-direction: column; gap: 8px; align-items: stretch;
+  pointer-events: none;
 }
-.toast .btn--link { color: #B9AEFF; }
-.toast-region { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 90; display: flex; flex-direction: column; gap: 8px; align-items: center; }
+.toast {
+  --toast-tone: #B9AEFF;            /* Standard/Info: helles Akzent-Violett */
+  --toast-badge: var(--accent);
+  --toast-glyph: #fff;
+  position: relative; overflow: hidden; pointer-events: auto;
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: start; gap: 12px;
+  padding: 12px 8px 12px 14px; border-radius: var(--radius-md);
+  background: var(--ink); color: #fff;
+  box-shadow: inset 3px 0 0 var(--toast-tone), 0 1px 2px #14123a33, 0 16px 40px #14123a47, 0 8px 32px #6d4cff26;
+  font-size: 14px; font-weight: 600; line-height: 1.4;
+}
+.toast__icon {
+  width: 24px; height: 24px; border-radius: 999px; display: grid; place-items: center;
+  background: var(--toast-badge); color: var(--toast-glyph); flex: none;
+}
+.toast__icon svg { width: 14px; height: 14px; }
+.toast__body { min-width: 0; padding-top: 2px; }
+.toast__title { margin: 0; font-weight: 700; color: #fff; overflow-wrap: anywhere; }
+.toast__text { margin: 2px 0 0; font-size: 13px; font-weight: 500; color: #C9C6E8; overflow-wrap: anywhere; }
+.toast__actions { display: flex; align-items: center; gap: 4px; }
+.toast__action {
+  height: 28px; padding: 0 10px; border: 0; border-radius: 6px; background: transparent;
+  color: var(--toast-tone); font: inherit; font-size: 13px; font-weight: 800; cursor: pointer; white-space: nowrap;
+}
+.toast__action:hover { background: #ffffff14; }
+.toast__close {
+  width: 28px; height: 28px; border: 0; border-radius: 6px; background: transparent; color: #9C98C8;
+  display: grid; place-items: center; cursor: pointer;
+}
+.toast__close:hover { background: #ffffff14; color: #fff; }
+.toast__close svg { width: 14px; height: 14px; }
+.toast :focus-visible { outline: 2px solid var(--toast-tone); outline-offset: 1px; }
+.toast .btn--link { color: var(--toast-tone); }
+
+/* Restzeit – läuft über --toast-duration ab, pausiert bei Hover/Fokus */
+.toast__timer { position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: #ffffff14; }
+.toast__timer > i {
+  display: block; height: 100%; background: var(--toast-tone); transform-origin: left;
+  animation: toast-timer var(--toast-duration, 4s) linear forwards;
+}
+.toast:hover .toast__timer > i, .toast:focus-within .toast__timer > i { animation-play-state: paused; }
+@keyframes toast-timer { from { transform: scaleX(1); } to { transform: scaleX(0); } }
+
+/* Typen */
+.toast--success { --toast-tone: #3DDC97; --toast-badge: #12A574; }
+.toast--warning { --toast-tone: #FFC65C; --toast-badge: #FFC65C; --toast-glyph: #3A2400; }
+.toast--error   { --toast-tone: #FF8FA6; --toast-badge: #E0245E; }
+
+/* Ein- und Ausgleiten */
+.toast.is-entering { animation: toast-in .42s cubic-bezier(.2, .9, .25, 1.15) both; }
+.toast.is-leaving  { animation: toast-out .24s cubic-bezier(.4, 0, 1, 1) both; }
+@keyframes toast-in {
+  from { opacity: 0; transform: translateY(calc(100% + 24px)) scale(.96); }
+  to   { opacity: 1; transform: none; }
+}
+@keyframes toast-out {
+  to { opacity: 0; transform: translateY(12px) scale(.97); }
+}
+/* Fehler zieht beim Erscheinen einmal kurz an, damit er auffällt */
+.toast--error.is-entering { animation: toast-in .42s cubic-bezier(.2, .9, .25, 1.15) both, toast-nudge .32s .42s ease-in-out 1; }
+@keyframes toast-nudge { 25% { translate: -3px 0; } 75% { translate: 3px 0; } }
+
+
+/* ---------- Toast · klein (< 768 px) ----------
+   Volle Breite mit 8 px Rand, sitzt 8 px über dem, was unten liegt:
+   Eingabefeld, Fuß des Bottom-Sheets oder „Zurück zur Antwort“.
+   Dessen Höhe setzt die App als --toast-offset auf .toast-region.
+   Höchstens 2 sichtbar; Wischen nach unten oder zur Seite schließt. */
+@keyframes toast-in-sm  { from { opacity: 0; transform: translateY(calc(100% + 16px)); } to { opacity: 1; transform: none; } }
+@keyframes toast-out-sm { to { opacity: 0; transform: translateY(calc(100% + 16px)); } }
+@media (max-width: 767px) {
+  .toast-region {
+    left: 8px; right: 8px; width: auto; transform: none; gap: 6px;
+    bottom: calc(8px + var(--toast-offset, 65px) + env(safe-area-inset-bottom));
+  }
+  .toast-region .toast {
+    gap: 10px; padding: 10px 4px 10px 12px; border-radius: 12px; font-size: 13px;
+    touch-action: pan-x; user-select: none; -webkit-user-select: none;
+  }
+  .toast-region .toast__icon { width: 22px; height: 22px; }
+  .toast-region .toast__title { font-size: 14px; }
+  .toast-region .toast__text { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .toast-region .toast__action { height: 36px; padding: 0 8px; }
+  .toast-region .toast__close { width: 36px; height: 36px; }
+  .toast-region .toast.is-entering { animation: toast-in-sm .3s cubic-bezier(.22, 1, .36, 1) both; }
+  .toast-region .toast--error.is-entering { animation: toast-in-sm .3s cubic-bezier(.22, 1, .36, 1) both, toast-nudge .28s .3s ease-in-out 1; }
+  .toast-region .toast.is-leaving { animation: toast-out-sm .2s cubic-bezier(.4, 0, 1, 1) both; }
+  .toast-region .toast.is-dragging { animation: none; transition: none; }
+  .toast-region .toast.is-settling { transition: transform .2s cubic-bezier(.22, 1, .36, 1), opacity .2s; }
+}
 
 /* ---------- Anmeldung ---------- */
 .auth { min-height: 100dvh; display: grid; place-items: center; padding: 24px; }
@@ -620,10 +711,13 @@ body.has-fullscreen::after { content: ""; position: fixed; inset: 0; background:
   .auth { place-items: start stretch; padding: 0; }
   .auth__card { max-width: none; min-height: 100dvh; border-radius: 0; border: 0; box-shadow: none; background: transparent; }
   .auth__body { padding: 32px 20px; }
-  .toast-region { left: 16px; right: 16px; transform: none; bottom: calc(16px + env(safe-area-inset-bottom)); }
-  .toast { width: 100%; justify-content: space-between; }
+  /* Toasts mobil: siehe Abschnitt „Toast · klein“ oben */
 }
 
 @media (prefers-reduced-motion: reduce) {
   .spinner, .typing i, .progress--indeterminate > i { animation: none; }
+  .toast.is-entering, .toast--error.is-entering,
+  .toast-region .toast.is-entering, .toast-region .toast--error.is-entering { animation: toast-fade .2s ease both; }
+  .toast.is-leaving, .toast-region .toast.is-leaving { animation: toast-fade .15s ease reverse both; }
+  @keyframes toast-fade { from { opacity: 0; } to { opacity: 1; } }
 }

@@ -585,7 +585,7 @@ export class Notizbuch {
     );
   }
 
-  /** Der Text fuer den Hinweisstreifen: was war, und was nun zu tun ist.
+  /** Der Zusatz unter dem Toasttitel: was war, und was nun zu tun ist.
    *
    * Die einzige Weiterleitung, die hier bleibt: Seit der Fortschritt in der
    * Quellen-Karte steht, braucht diese Vorlage die uebrigen Texte nicht mehr.

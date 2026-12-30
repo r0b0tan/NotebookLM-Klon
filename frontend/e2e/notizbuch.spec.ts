@@ -273,22 +273,33 @@ test.describe('Ein Notizbuch benutzen', () => {
       // Und die Oberflaeche laesst dann auch keine Frage zu.
       await expect(page.getByTestId('absenden')).toBeDisabled();
 
-      // Der Streifen sagt es zusaetzlich, unten mittig und bleibend.
+      // Ein Toast sagt es zusaetzlich -- der Status an der Quelle allein
+      // genuegt nicht: Dort wechselt nach langer Wartezeit nur ein Wort, und
+      // genau das wurde uebersehen.
       //
-      // Der Status an der Quelle allein genuegt nicht: Dort wechselt nach
-      // langer Wartezeit nur ein Wort, und genau das wurde uebersehen.
-      const streifen = page.locator('[data-testid="hinweise"] .streifen');
-      await expect(streifen).toHaveCount(1);
-      await expect(streifen).toContainText('Kein auslesbarer Text');
-      await expect(streifen).toContainText('Bitte ein PDF mit auslesbarem Text hochladen.');
+      // Frueher stand hier ein Streifen, der bis zum Wegklicken blieb. Seit
+      // der Umstellung auf Toasts ist eine nicht lesbare Quelle eine
+      // **Warnung** und damit ein Ereignis: Sie meldet, dass es passiert ist,
+      // und geht nach ihrer Zeit. Was weiterhin gilt, traegt die Karte -- das
+      // wird unten gegengeprueft, und zwar **nachdem** der Toast weg ist.
+      const toast = page.locator('[data-testid="toasts"] .toast');
+      await expect(toast).toHaveCount(1);
+      await expect(toast).toHaveClass(/toast--warning/);
+      await expect(toast).toContainText('Kein auslesbarer Text');
+      await expect(toast).toContainText('Bitte ein PDF mit auslesbarem Text hochladen.');
 
-      // Er verschwindet nicht von allein.
-      await page.waitForTimeout(6000);
-      await expect(streifen).toHaveCount(1);
+      // Er geht von allein, und das ist hier die eigentliche Aussage: Die
+      // Restzeit laeuft ueber eine CSS-Animation ab, die es nur im Browser
+      // gibt. Fehlte das Blatt, bliebe der Toast ewig stehen und legte sich
+      // ueber die Bedienelemente darunter -- genau so war es, bis Abschnitt 7
+      // der Referenz nachgezogen wurde. Das Wegklicken braucht kein CSS und
+      // ist in `toasts.spec.ts` zugesichert.
+      await expect(toast).toHaveCount(0, { timeout: 15_000 });
 
-      // Erst das Wegklicken raeumt ihn weg.
-      await streifen.getByRole('button').click();
-      await expect(page.locator('[data-testid="hinweise"]')).toHaveCount(0);
+      // Erst jetzt die Karte: Sie sagt es immer noch. Das ist strenger als
+      // vorher -- der alte Test hat nie geprueft, dass die Angabe den
+      // Streifen ueberlebt.
+      await expect(quelle).toContainText('Kein auslesbarer Text');
 
       // Und "Erneut verarbeiten" wird gar nicht erst angeboten: Das Dokument
       // haette beim zweiten Versuch immer noch keinen Text.
