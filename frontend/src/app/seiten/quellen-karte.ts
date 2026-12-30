@@ -191,7 +191,14 @@ export class QuellenKarte {
 
   /** Der Satz unter der Überschrift: was sich mit den Fertigen schon tun lässt. */
   protected readonly mehrereText = computed(() => {
-    if (this.inArbeit() > 0 && this.bereite() > 0) {
+    const bereite = this.bereite() > 0;
+    if (this.inArbeit() === 0) {
+      // Hier kommt nichts mehr nach. „Sobald ein PDF bereit ist" waere ein
+      // Versprechen, das niemand mehr einloest.
+      const grund = 'Woran es lag, steht bei jeder Datei.';
+      return bereite ? `${grund} Die übrigen kannst du oben öffnen.` : grund;
+    }
+    if (bereite) {
       return 'Was bereit ist, kannst du oben schon öffnen und dazu Fragen stellen.';
     }
     return 'Sobald ein PDF bereit ist, kannst du es oben öffnen, und es fließt in die Antworten ein.';

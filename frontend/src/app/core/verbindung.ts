@@ -45,6 +45,17 @@ export class Verbindung {
     return lage === null ? null : TEXTE[lage];
   });
 
+  private readonly _rueckkehr = signal(0);
+
+  /** Zaehlt, wie oft die Verbindung nach einem Ausfall zurueckgekommen ist.
+   *
+   * Fuer Seiten, die waehrend des Ausfalls etwas aufgegeben haben. Ein Zaehler
+   * und nicht `zustand`: Eine Seite, die erst danach entsteht, soll nichts
+   * nachholen, und ein kurzer Ausfall zwischen zwei Zeichenschritten darf
+   * nicht unbemerkt bleiben.
+   */
+  readonly rueckkehr = this._rueckkehr.asReadonly();
+
   constructor() {
     // Das Betriebssystem weiss frueher als jeder Aufruf, dass das Geraet
     // offline ist. `offline` meldet sofort; `online` raeumt das Banner aber
@@ -60,6 +71,7 @@ export class Verbindung {
   erfolg(): void {
     if (this.lage() !== null) {
       this.lage.set(null);
+      this._rueckkehr.update((n) => n + 1);
     }
   }
 

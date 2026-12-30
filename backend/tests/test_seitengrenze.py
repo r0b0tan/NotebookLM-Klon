@@ -14,6 +14,7 @@ gewesen und haette nichts bewiesen.
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 import pytest
@@ -128,6 +129,22 @@ def test_dauerhafte_fehler_sind_eigenschaften_des_dokuments():
     assert ErrorCode.NOT_A_PDF in DAUERHAFTE_FEHLER
     assert ErrorCode.PDF_ENCRYPTED in DAUERHAFTE_FEHLER
     assert ErrorCode.NO_EXTRACTABLE_TEXT in DAUERHAFTE_FEHLER
+    # Dieselben Bytes bleiben beim zweiten Lesen beschaedigt. Stoerungen beim
+    # Laden der Datei haben einen eigenen Code (`upload_failed`).
+    assert ErrorCode.PDF_UNREADABLE in DAUERHAFTE_FEHLER
+
+
+def test_oberflaeche_und_backend_kennen_dieselben_dauerhaften_fehler():
+    """Die Liste steht zweimal: hier wird sie durchgesetzt, in der Oberflaeche
+    entscheidet sie ueber den Knopf "Erneut verarbeiten". Laufen sie
+    auseinander, bietet die Oberflaeche einen Versuch an, den das Backend mit
+    409 ablehnt."""
+    quelle = (
+        Path(__file__).parents[2] / "frontend/src/app/seiten/quellenstatus.ts"
+    ).read_text(encoding="utf-8")
+    block = re.search(r"const DAUERHAFT = new Set\(\[(.*?)\]\)", quelle, re.S)
+    assert block, "Die Liste DAUERHAFT ist nicht mehr zu finden"
+    assert set(re.findall(r"'(\w+)'", block.group(1))) == {c.value for c in DAUERHAFTE_FEHLER}
 
 
 def test_voruebergehende_fehler_duerfen_wiederholt_werden():

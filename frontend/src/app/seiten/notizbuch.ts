@@ -15,6 +15,7 @@ import { Dialog, dialogOffen } from '../core/dialog';
 import { Fenster } from '../core/fenster';
 import { Krume } from '../core/krume';
 import { istVerbindungsfehler } from '../core/fehler';
+import { Verbindung } from '../core/verbindung';
 import { Toasts } from '../core/toasts';
 import { spektrum } from '../core/quellenfarbe';
 import type { ApiCitation, Message, Notebook, Source } from '../core/api-model';
@@ -267,6 +268,17 @@ export class Notizbuch {
       }
     });
 
+    // Ist der Server nach einem Ausfall wieder da, wird nachgeholt, was
+    // liegengeblieben ist. Ohne das stuende ein Dokument fuer immer auf „wird
+    // verarbeitet": Nach drei Fehlschlaegen fragt niemand mehr nach.
+    const rueckkehr = inject(Verbindung).rueckkehr;
+    const bisher = rueckkehr();
+    effect(() => {
+      if (rueckkehr() !== bisher) {
+        untracked(() => this.nachholen());
+      }
+    });
+
     // Der Schleier hinter einer Vollbildkarte. Er haengt am `body`, weil das
     // globale Blatt ihn dort erzeugt (`body.has-fullscreen::after`) -- eine
     // Karte kann keinen Schleier ueber ihre eigenen Grenzen hinaus zeichnen.
@@ -342,18 +354,35 @@ export class Notizbuch {
       this.laedt.set(false);
     }
 
-    // Nach einem Neuladen laeuft das Einlesen im Backend weiter, die
-    // Oberflaeche wusste davon aber nichts mehr: Das Abfragen haengte am
-    // Upload-Vorgang, und den gab es in dieser Sitzung nicht. Die Quelle stand
-    // dann dauerhaft auf "wird verarbeitet", bis jemand von sich aus noch
-    // einmal neu lud.
+    this.offeneAbwarten();
+    this.automatischWaehlen();
+  }
+
+  /** Fragt den Stand aller Quellen ab, an denen noch gearbeitet wird.
+   *
+   * Nach einem Neuladen laeuft das Einlesen im Backend weiter, die Oberflaeche
+   * wusste davon aber nichts mehr: Das Abfragen haengte am Upload-Vorgang, und
+   * den gab es in dieser Sitzung nicht. Die Quelle stand dann dauerhaft auf
+   * "wird verarbeitet", bis jemand von sich aus noch einmal neu lud.
+   */
+  private offeneAbwarten(): void {
     for (const quelle of this.sources()) {
       if (quelle.status === 'pending' || quelle.status === 'processing') {
         void this.verarbeitungAbwarten(quelle.id);
       }
     }
+  }
 
-    this.automatischWaehlen();
+  /** Nach einem Ausfall: laden, was nicht ankam, sonst weiterfragen. */
+  private nachholen(): void {
+    if (this.laedt()) {
+      return;
+    }
+    if (this.notebook() === null) {
+      void this.laden(this.id());
+    } else {
+      this.offeneAbwarten();
+    }
   }
 
   /** Zeigt das Dokument ungefragt, solange die Wahl eindeutig ist.

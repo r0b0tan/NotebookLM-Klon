@@ -253,6 +253,26 @@ describe('Mehrere Dokumente werden eingelesen', () => {
     expect(flaeche(fixture).dokument).toBe(true);
   });
 
+  it('verspricht nichts mehr, wenn alle gescheitert sind', async () => {
+    const { fixture } = await aufbauen([quelle('a', 'failed'), quelle('b', 'failed')]);
+    const text = fixture.nativeElement.querySelector('[data-testid="mehrere-text"]')!.textContent;
+
+    expect(flaeche(fixture).titel).toBe('Keine dieser Quellen konnte gelesen werden');
+    // Hier stand „Sobald ein PDF bereit ist …" -- es kommt aber keines mehr.
+    expect(text).toBe('Woran es lag, steht bei jeder Datei.');
+  });
+
+  it('verweist auf die lesbaren, wenn nur einige gescheitert sind', async () => {
+    const { fixture } = await aufbauen([
+      quelle('a', 'ready'),
+      quelle('b', 'ready'),
+      quelle('c', 'failed'),
+      quelle('d', 'failed'),
+    ]);
+    const text = fixture.nativeElement.querySelector('[data-testid="mehrere-text"]')!.textContent;
+    expect(text).toBe('Woran es lag, steht bei jeder Datei. Die übrigen kannst du oben öffnen.');
+  });
+
   it('öffnet ein einzelnes Dokument weiterhin von selbst', async () => {
     const { fixture, api } = await aufbauen([quelle('a', 'processing')]);
     expect(flaeche(fixture).titel).toBe('a.pdf wird verarbeitet');
