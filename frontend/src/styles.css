@@ -271,7 +271,11 @@ body.has-fullscreen::after { content: ""; position: fixed; inset: 0; background:
 .src-tab--add { background: none; border: 1px solid var(--border); color: var(--muted); }
 .src-tab--add::before { display: none; }
 .pager {
-  flex: none; height: 44px; padding: 0 12px; display: flex; align-items: center; justify-content: space-between;
+  /* Abweichung von der Referenz, von Christoph so entschieden: Dort steht
+     `justify-content: space-between`, die Pfeile also an den Aussenkanten.
+     Bei der Breite der Quellenkarte liegen sie damit einen halben Meter von
+     der Seitenzahl entfernt. Hier stehen die drei als eine Gruppe. */
+  flex: none; height: 44px; padding: 0 12px; display: flex; align-items: center; justify-content: center; gap: 12px;
   background: var(--surface-2); border-bottom: 1px solid var(--border); font-size: 12px; font-weight: 700; color: var(--muted);
 }
 .pager b { color: var(--ink); }
@@ -502,6 +506,14 @@ body.has-fullscreen::after { content: ""; position: fixed; inset: 0; background:
 .banner .btn--sm { background: #fff; border: 1px solid currentColor; color: inherit; }
 /* Seitenbanner direkt unter der Kopfleiste */
 .banner--page { border-radius: 0; border-width: 0 0 1px; padding: 10px 24px; align-items: center; }
+/* Nur so breit wie der Inhalt. Nicht in der Referenz -- von Christoph so
+   entschieden. `align-self` ist noetig, weil die Karte eine Flex-Spalte ist
+   und ihre Kinder sonst auf die volle Breite gestreckt werden; `max-width`
+   haelt lange Texte im Kasten, statt sie herauslaufen zu lassen. */
+.banner--schmal {
+  align-self: center; width: max-content; max-width: calc(100% - 24px);
+  margin: 12px; align-items: center;
+}
 
 /* ---------- Hinweisleiste (über dem Eingabefeld, im Kartenkopf) ---------- */
 .hint {

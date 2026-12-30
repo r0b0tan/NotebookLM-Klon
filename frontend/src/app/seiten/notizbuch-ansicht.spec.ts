@@ -343,8 +343,62 @@ describe('Was der Kartenkopf und die Hinweiszeile sagen', () => {
     ]);
     const banner = el(fixture, '[data-testid="quellen-warnung"]')!;
     expect(banner.textContent).toContain('1 Quelle konnte nicht verarbeitet werden');
-    expect(banner.textContent).toContain('scan.pdf');
     // Eine Warnung, kein Alarm: Sie unterbricht die Vorlesehilfe nicht.
     expect(banner.getAttribute('role')).toBe('status');
+    // Nur so breit wie der Inhalt. Wie breit das am Ende ist, entscheidet
+    // das Blatt und ist hier nicht zu sehen -- geprueft wird, dass die
+    // Karte es ueberhaupt anfordert.
+    expect(banner.classList.contains('banner--schmal')).toBe(true);
+
+    // Der Dateiname steht nicht mehr im Banner -- aber er ist nicht
+    // verschwunden, sondern am Reiter abzulesen. Das wird hier mitgeprueft,
+    // sonst waere das Streichen der Aufzaehlung ein Verlust statt einer
+    // Doppelung weniger.
+    const reiter = el(fixture, '[data-testid="quelle-q-2"]')!;
+    expect(reiter.textContent).toContain('scan.pdf');
+    expect(reiter.classList.contains('is-error')).toBe(true);
+  });
+
+  it('die Warnung bietet den Ausweg an, statt nur das Problem zu nennen', async () => {
+    // Ein Zustandsbanner ohne Handgriff ist eine Sackgasse: Es sagt, dass
+    // etwas liegengeblieben ist, und laesst den Nutzer damit stehen. Der
+    // Dialog ist der einzige Ort, an dem Erneut-verarbeiten und Entfernen
+    // einer gescheiterten Quelle erreichbar sind -- ihr Reiter ist
+    // `disabled` und fuehrt nirgendwohin.
+    const fixture = await aufbauen([
+      quelle({ id: 'q-1' }),
+      quelle({ id: 'q-2', filename: 'scan.pdf', status: 'failed' }),
+    ]);
+
+    const knopf = el(fixture, '[data-testid="warnung-verwalten"]') as HTMLButtonElement;
+    expect(knopf, 'Die Warnung bietet keinen Weg aus dem Zustand').toBeTruthy();
+    knopf.click();
+    await beruhigen(fixture);
+
+    // Der Dialog steht offen -- und er listet beide Quellen, die
+    // gescheiterte eingeschlossen. Nur die Liste zu finden genuegt nicht:
+    // Ein Dialog, der die gescheiterte Datei nicht zeigt, waere kein Ausweg.
+    expect(el(fixture, '[data-testid="verwalten-liste"]')).toBeTruthy();
+    expect(el(fixture, '[data-testid="zeile-q-2"]')!.textContent).toContain('scan.pdf');
+  });
+
+  it('gescheitert und "wird verarbeitet" sehen verschieden aus', async () => {
+    // Beide Reiter sind grau und `disabled`. Ohne die Zustandsklassen der
+    // Referenz waeren sie nicht zu unterscheiden -- und genau darauf stuetzt
+    // sich das Banner, seit es die Namen nicht mehr aufzaehlt.
+    const fixture = await aufbauen([
+      quelle({ id: 'q-1' }),
+      quelle({ id: 'q-2', filename: 'scan.pdf', status: 'failed' }),
+      quelle({ id: 'q-3', filename: 'laeuft.pdf', status: 'processing' }),
+    ]);
+
+    const klassen = (id: string) => [...el(fixture, `[data-testid="quelle-${id}"]`)!.classList];
+    expect(klassen('q-2')).toContain('is-error');
+    expect(klassen('q-2')).not.toContain('is-processing');
+    expect(klassen('q-3')).toContain('is-processing');
+    expect(klassen('q-3')).not.toContain('is-error');
+    // Und die fertige traegt keins von beiden.
+    expect(klassen('q-1')).not.toContain('is-error');
+    expect(klassen('q-1')).not.toContain('is-processing');
   });
 });

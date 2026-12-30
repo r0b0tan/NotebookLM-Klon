@@ -32,6 +32,7 @@ export type Bannerart = 'error' | 'warning' | 'info';
       [class.banner--warning]="art() === 'warning'"
       [class.banner--info]="art() === 'info'"
       [class.banner--page]="seite()"
+      [class.banner--schmal]="schmal()"
       [attr.role]="art() === 'error' ? 'alert' : 'status'"
       [attr.data-testid]="pruefname()"
     >
@@ -66,6 +67,15 @@ export class Banner {
   readonly art = input<Bannerart>('error');
   /** Unter der Kopfleiste statt in einer Karte. */
   readonly seite = input(false);
+  /**
+   * Nur so breit wie der Inhalt, statt ueber die ganze Spalte.
+   *
+   * Abweichung von der Referenz, von Christoph so entschieden: Ein Banner
+   * ueber die volle Breite sieht bei kurzem Text nach mehr Schaden aus, als
+   * entstanden ist. Nicht mit `seite` zusammen -- das Seitenbanner lebt
+   * gerade von seiner vollen Breite.
+   */
+  readonly schmal = input(false);
   readonly pruefname = input<string | null>(null);
 
   /** Nur belegt, wenn der Aufrufer ein Schliessen anbietet. */

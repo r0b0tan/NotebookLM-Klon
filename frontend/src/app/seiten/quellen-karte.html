@@ -89,6 +89,8 @@
             type="button"
             role="tab"
             [style.--c]="farbe($index, quelle)"
+            [class.is-error]="quelle.status === 'failed'"
+            [class.is-processing]="quelle.status !== 'failed' && quelle.status !== 'ready'"
             [attr.aria-selected]="aktiveQuelle() === quelle.id"
             [attr.data-status]="quelle.status"
             [attr.data-testid]="'quelle-' + quelle.id"
@@ -198,13 +200,27 @@
     </div>
   }
 
+  <!--
+  Zustandsbanner, kein Toast: Die Quellen *sind* gescheitert, das gilt weiter.
+  Deshalb auch kein Wegklicken -- das liesse die Meldung verschwinden und das
+  Problem stehen. Stattdessen traegt es den Ausweg: Im Dialog steht je Datei,
+  woran es lag, und dort liegen Erneut-verarbeiten und Entfernen.
+
+  Die Dateinamen stehen nicht mehr drin. Sie sind seit dem Anschluss von
+  `is-error` an den Reitern abzulesen -- rot gescheitert, grau in Arbeit --,
+  und zweimal dasselbe zu lesen macht die Meldung nur laenger.
+-->
   @if (!alsSheet() && gescheitert().length) {
-    <app-banner
-      art="warning"
-      pruefname="quellen-warnung"
-      [titel]="warnungTitel()"
-      [text]="warnungText()"
-    />
+    <app-banner art="warning" pruefname="quellen-warnung" [schmal]="true" [titel]="warnungTitel()">
+      <button
+        class="btn btn--sm"
+        type="button"
+        data-testid="warnung-verwalten"
+        (click)="verwalten.emit()"
+      >
+        Quellen verwalten
+      </button>
+    </app-banner>
   }
 
   @if (pdfUrl(); as url) {

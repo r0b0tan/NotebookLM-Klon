@@ -132,13 +132,6 @@ export class QuellenKarte {
       : `${anzahl} Quellen konnten nicht verarbeitet werden.`;
   });
 
-  protected readonly warnungText = computed(() => {
-    const namen = this.gescheitert().map((q) => q.filename);
-    return namen.length === 1
-      ? `Antworten berücksichtigen ${namen[0]} nicht.`
-      : `Antworten berücksichtigen diese Dateien nicht: ${namen.join(', ')}.`;
-  });
-
   protected readonly leerTitel = computed(() =>
     this.bereite() > 0 ? 'Quelle auswählen' : 'Noch nichts zu lesen',
   );
