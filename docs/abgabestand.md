@@ -141,10 +141,12 @@ Untersucht und bewusst **nicht** umgesetzt:
 
 ## 3. Was zuerst
 
-1. **A-1 Deployment** — der einzige Punkt, der Zeit am Stueck braucht und von
-   dem D-1 abhaengt. Danach dort die Messung mit drei grossen PDFs.
-2. **A-2 manuelle Abnahme**, zuerst die 29 Faelle ohne automatische Entsprechung.
-   Die Oberflaeche ist seit #28 neu, frueheres Ausprobieren zaehlt nicht.
+1. **A-2 manuelle Abnahme**, lokal, zuerst die 29 Faelle ohne automatische
+   Entsprechung. Die Oberflaeche ist seit #28 neu, frueheres Ausprobieren zaehlt
+   nicht.
+2. **A-1 Deployment**, sobald die Anwendung lokal abgenommen ist. Der einzige
+   Punkt, der Zeit am Stueck braucht. Danach dort die Messung mit drei grossen
+   PDFs.
 3. **D-1 Loom**, sobald A-1 steht.
 
 Alles unter 2.3 bleibt liegen. Die Messungen sind das Ergebnis; sie zu einer

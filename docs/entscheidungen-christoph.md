@@ -56,7 +56,7 @@ Detailanalyse zu allem hier: [discovery.md](discovery.md)
 | E-33 | Lokal darf uebersprungen werden, im CI-Schritt nicht | **entschieden** |
 | E-34 | Chatmodell gpt-6-luna mit Denkaufwand `low` | **entschieden** |
 | E-35 | Spectrum Glow: die Oberflaeche kommt aus fertigen Referenzen, paketweise | **entschieden** |
-| E-36 | Eine Sitzung, die von aussen endet, fuehrt zur Anmeldung | offen, gebaut |
+| E-36 | Eine Sitzung, die von aussen endet, fuehrt zur Anmeldung | **entschieden** |
 | E-37 | Dokumente werden nacheinander eingelesen | **entschieden** |
 
 ---
@@ -1873,10 +1873,10 @@ werden -- so greift die Regel der Referenz unveraendert.
 
 ## E-36 — Eine Sitzung, die von aussen endet, fuehrt zur Anmeldung
 
-**Status:** offen · *Vorschlag umgesetzt am 2026-12-30 und mit #28 gemergt, von
-Christoph noch nicht ausdruecklich bestaetigt.*
+**Status:** entschieden · *Vorschlag umgesetzt am 2026-12-30, von Christoph am
+selben Tag ausprobiert und bestaetigt.*
 
-**Vorschlag vom 2026-12-30.** Aufgefallen beim Durchgehen des normalen
+**Entscheidung vom 2026-12-30.** Aufgefallen beim Durchgehen des normalen
 Nutzerwegs nach E-35.
 
 **Was war.** Endete die Sitzung, ohne dass der Nutzer es veranlasst hatte --
