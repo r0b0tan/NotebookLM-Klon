@@ -1693,7 +1693,17 @@ das, was der Nutzer selbst ausgeloest hat, persistente Hinweise fuer das, was
 von selbst geschieht. Deshalb steht `Toasts` **neben** `Hinweise` und ersetzt es
 nicht.
 
-**Offen bleibt:** Paket 2 bis 4 sind nicht freigegeben. Die
-Uebergangsdatei `frontend/src/uebergang-altbestand.css` haelt die alten
-Farbvariablen fuer `notizbuch.css` und `anmeldung.css` am Leben und faellt mit
-Paket 4 weg -- zusammen mit ihrem Eintrag in `angular.json`.
+**Stand:** Paket 1 (Grundlage und Uebersicht) und Paket 2
+(Notizbuch-Ansicht am Desktop) sind umgesetzt. Paket 3 (Upload und Quellen
+verwalten) und Paket 4 (mobil und Anmeldung) sind **nicht** freigegeben.
+
+Die Uebergangsdatei `frontend/src/uebergang-altbestand.css` ist mit Paket 2 auf
+eine einzige Variable geschrumpft (`--gedaempft` fuer `anmeldung.css`) und
+faellt mit Paket 4 ganz weg -- zusammen mit ihrem Eintrag in `angular.json`.
+
+**Vier Entscheidungen zu Paket 2**, von Christoph am 2026-12-30 vorgegeben:
+der Referenz folgen, wo sie vom urspruenglichen Auftrag abweicht (die
+eingeklappte Karte zeigt den Titel, nicht die Anzahl); `data-view` noch nicht
+setzen, damit die Quellen auf schmalen Geraeten bis Paket 4 erreichbar
+bleiben; den Seitenwechsler aus dem Betrachter in die Karte ziehen; und die
+Zitatmarkierung in der Farbe ihrer Quelle einfaerben.

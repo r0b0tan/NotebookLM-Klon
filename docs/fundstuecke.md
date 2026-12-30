@@ -2469,3 +2469,75 @@ muss der Test **rot** werden, nicht gleichgueltig gruen -- dasselbe Muster wie
 bei pytest und `ng test`, wo ein Lauf ohne Tests Exit 0 meldet (F-28, und der
 `testMatch`-Hinweis in `CLAUDE.md`). Die Frage lautet nicht „besteht die
 Pruefung?", sondern „kann sie ueberhaupt fehlschlagen?".
+
+## F-42 — Ein Klick auf eine gesperrte Schaltflaeche prueft gar nichts
+
+**Status: Test behoben am 2026-12-30, bevor er eingecheckt war.** Gefunden in
+einem **neuen** Test aus Paket 2 (E-35), und zwar nur, weil zu jedem neuen Test
+eine Gegenprobe gehoert.
+
+**Symptom:** Der Seitenwechsler der Quellenkarte hat eine Grenze: Seite 1 ist
+die erste, die letzte ist die letzte. Zwei Tests sicherten das zu, beide gruen.
+Dann wurde die Grenze in `blaettern` versuchsweise entfernt -- und **kein Test
+fiel um**.
+
+**Ursache:** Die Tests klickten auf die Schaltflaeche, die am Rand `disabled`
+ist. Ein Klick auf ein gesperrtes Element erreicht den Handler nicht. Geprueft
+war damit, dass das `disabled`-Attribut gesetzt wird; die Grenze dahinter war
+nie beteiligt. Beide Zusicherungen waeren auch gruen geblieben, wenn
+`blaettern` die Seite auf 0 oder 999 gesetzt haette.
+
+**Warum das mehr ist als ein Testfehler:** Die Seite kommt seit Paket 2 von
+aussen in den Betrachter (`model`). Die Sperre in der Oberflaeche ist damit
+nicht mehr die einzige Tuer: Wer die Methode aufruft, umgeht sie. Genau diesen
+Weg hat der Test nicht abgedeckt.
+
+**Lehre:** Die gesperrte Schaltflaeche und die Grenze dahinter sind **zwei**
+Zusicherungen. Die erste prueft man am Attribut, die zweite am Aufruf -- nicht
+am Klick. Und allgemeiner: Ein neuer Test ist erst fertig, wenn er einmal rot
+war. Die Gegenprobe meldet jetzt `expected 'Seite 0 / 2' to be 'Seite 1 / 2'`.
+
+Dasselbe Muster wie F-41, nur andersherum: Dort fiel eine Pruefung ins Leere,
+weil ihr Selektor nichts fand; hier, weil ihr Klick nichts ausloeste.
+
+## F-43 — Der Abgleich mass alles ausser dem Layout
+
+**Status: behoben am 2026-12-30.** Aus Paket 2 (E-35).
+
+**Symptom:** Der Stilabgleich der Notizbuch-Ansicht gegen die Referenz meldete
+ueber vier Aufloesungen und 27 Elemente **null Abweichungen**. Die eingeklappte
+Karte war trotzdem falsch: Ihre Kopfleiste war 101 Pixel hoch statt 726 -- der
+senkrechte Titel klebte oben statt die Leiste zu fuellen.
+
+**Ursache, zweifach.**
+
+Im Code: Die beiden neuen Karten hatten kein `:host { display: contents }`.
+Damit war der Wirtskasten das Rasterkind, und die Karte darin bekam nur die
+Hoehe ihres Inhalts. `.card.is-collapsed .card__head { height: 100% }` lief
+gegen einen Elternteil ohne feste Hoehe und blieb wirkungslos. Dass diese Regel
+noetig ist, stand seit Paket 1 im Kopf von `styles.css` -- aufgeschrieben und
+trotzdem vergessen.
+
+In der Messung: Der Abgleich verglich bewusst keine Geometrie. Breiten und
+Hoehen haengen am Inhalt, und die App zeigt echte Daten, die Referenz
+erfundene. Nur ist eine Hoehe, die aus einer **Regel** stammt, keine Frage des
+Inhalts. Der Ausschluss war zu grob und machte den Abgleich blind fuer genau
+die Art Fehler, fuer die er da ist.
+
+**Gefunden hat es erst der zweite Abgleich** -- der, der Zustaende vergleicht
+und dafuer in *beiden* Seiten dieselbe Schaltflaeche drueckt. Die Referenz
+bringt ihr eigenes JavaScript mit; der eingeklappte Zustand liess sich deshalb
+auf beiden Seiten wirklich herstellen, statt nur behauptet zu werden.
+
+**Lehre:** Wer Geometrie aus einem Stilabgleich ausschliesst, prueft die
+Gestaltung und nicht das Layout. Entweder misst man die Masse, die aus Regeln
+folgen, mit -- oder man stellt den Zustand auf beiden Seiten her und vergleicht
+ihn dort. Hier gilt beides.
+
+**Eine zweite Luecke derselben Messung** fiel im Bild auf, nicht in den Zahlen:
+Die Belegziffer ist eine Schaltflaeche, in der Referenz ein `<span>`. Der
+Browser gab ihr einen zwei Pixel breiten schwarzen Rahmen, den niemand
+zurueckgesetzt hatte -- `styles.css` tut es fuer `.cite` und `.src-tab`, fuer
+`.fn` nicht, weil die Referenz dort nie eine Schaltflaeche hat. Die Messung sah
+es nicht, weil `border-*` nicht in der Eigenschaftsliste stand. Sie steht
+jetzt drin.
