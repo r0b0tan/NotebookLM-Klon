@@ -1807,3 +1807,50 @@ werden -- so greift die Regel der Referenz unveraendert.
   („auf Breite einpassen") waere eine Funktionsaenderung am Betrachter und
   steht bewusst aus.
 
+## E-36 — Eine Sitzung, die von aussen endet, fuehrt zur Anmeldung
+
+**Entscheidung vom 2026-12-30.** Aufgefallen beim Durchgehen des normalen
+Nutzerwegs nach E-35.
+
+**Was war.** Endete die Sitzung, ohne dass der Nutzer es veranlasst hatte --
+abgelaufen, widerrufen, in einem anderen Fenster beendet --, merkte die
+Anwendung es zwar (die Kopfleiste haengt an `auth.angemeldet()` und
+verschwand), tat aber nichts. Zurueck blieb eine Seite mit dem Streifen
+„Nicht angemeldet.": ohne Kopfleiste, ohne Abmelden-Knopf, ohne Link zur
+Anmeldung. Wer nicht weiss, dass Neuladen hilft, sitzt fest. Die Wache greift
+nur bei einer Navigation, und von selbst navigiert dort niemand mehr.
+Nachgestellt mit einem entfernten Token: Der Zustand trat nach dem naechsten
+Aufruf zuverlaessig ein.
+
+**Was jetzt gilt.** `core/sitzungsende.ts` hoert auf den Uebergang von
+angemeldet zu abgemeldet und fuehrt dann nach `/anmelden?weiter=<Adresse>`,
+mit einem Toast „Die Sitzung ist abgelaufen. Bitte melde dich neu an.". Nach
+dem Neuanmelden geht es dort weiter, wo die Sitzung geendet hat -- ueber
+denselben `weiter`-Mechanismus, den die Wache fuer tiefe Links benutzt.
+
+Drei Abgrenzungen, jede davon mit einer eigenen Zusicherung:
+
+- **Nur der Uebergang zaehlt.** Beim Start steht die Sitzung kurz auf `null`,
+  bis `getSession()` geantwortet hat; wer darauf reagiert, wirft jeden Nutzer
+  beim Laden hinaus.
+- **Nicht beim Abmelden auf Wunsch.** Dafuer kennzeichnet `Auth.abmelden()`
+  die Abmeldung als gewollt; die Kopfleiste springt dann selbst, und zwar
+  ohne `weiter` -- sonst landete man nach dem naechsten Anmelden ungefragt
+  wieder im alten Notizbuch. Das Kennzeichen faellt mit der naechsten Sitzung.
+- **Nicht auf der Anmeldeseite.** Sonst erschiene der Hinweis auch nach einem
+  misslungenen Anmeldeversuch.
+
+**Warum nicht im `Api` auf 401.** Ein einzelner 401 ist kein Beweis: Die
+Statusschleife im Notizbuch vertraegt bewusst drei Fehlschlaege, bevor sie
+aufgibt (F-18). Ein Rauswurf beim ersten misslungenen Abruf waere eine
+Verschlechterung. Massgeblich ist, was der Auth-Client selbst ueber die
+Sitzung sagt.
+
+**Dazu, aus demselben Durchgang:** Die Chatkarte ist `inert`, solange die
+Fundstelle als Blase darueber liegt. Der Schleier nahm dem Chat nur die Maus;
+der Tabulator lief weiterhin durch Belegziffern und Fragefeld dahinter
+(gemessen: zwei Stationen, bevor der Fokus die Blase erreichte). Die Referenz
+macht es genauso, `inert` aendert kein Pixel -- und raeumt es fuer Tastatur
+und Vorlesehilfe zugleich. Geprueft wird es im Browser, weil jsdom `inert`
+nicht umsetzt und dort nur das Attribut stuende.
+

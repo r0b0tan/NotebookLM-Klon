@@ -2735,3 +2735,56 @@ eines Werkzeugs ist eine Entscheidung, auch wenn niemand sie getroffen hat:
 sobald eine es tut, haengt das Ergebnis an der Laufreihenfolge. Der Hinweis
 steht jetzt in `CLAUDE.md`, damit die naechste Schwankung nicht wieder bei
 null anfaengt.
+
+## F-49 — Eine Gegenprobe, die sich selbst aufhob
+
+**Status: behoben am 2026-12-30.** Beim Nachruesten der Tests zu Paket 4.
+
+**Symptom:** Zwei frisch geschriebene Tests zur Wischgeste waren gruen -- und
+blieben gruen, als ich zur Gegenprobe erst die Begrenzung auf Griff und Kopf
+und dann die Schwelle von 40 Pixeln aus dem Produktionscode nahm. Zwei
+Zusicherungen, die sich mit abgeschaltetem Schutz genauso verhielten wie mit.
+
+**Ursache:** Beide Tests wischten **hin und zurueck** und sahen erst danach
+nach:
+
+```ts
+wischen(fixture, '.sheet__head', 400, 361);   // 39 Pixel nach oben
+wischen(fixture, '.sheet__head', 400, 439);   // 39 Pixel nach unten
+expect(blase(fixture)).toMatchObject({ offen: true, voll: false });
+```
+
+Mit abgeschalteter Schwelle vergroesserte der erste Wisch die Blase und der
+zweite verkleinerte sie wieder. Unterm Strich stand derselbe Zustand da wie
+ohne jede Wirkung. Der Test prueft also nicht „nichts ist passiert", sondern
+„am Ende ist es wieder wie vorher" -- und das ist etwas ganz anderes.
+
+Dass die Gegenprobe gruen blieb, habe ich zunaechst der Ersetzung angelastet
+und nach einem Tippfehler im Muster gesucht. Erst eine absichtlich falsche
+Erwartung (`offen: 'ZEIGMIR'`) zeigte im Diff, dass der Zustand wirklich
+unveraendert war -- die Ersetzung hatte gegriffen, der Test war blind.
+
+**Behebung:** Nach **jedem** Schritt nachsehen, mit einer Meldung, die sagt,
+welcher Schritt gemeint ist. Dann faellt der erste Wisch sofort auf.
+
+**Lehre:** F-45 sagt, eine Gegenprobe muss etwas unterscheiden. Hier kommt die
+Ergaenzung dazu: Zwei gegenlaeufige Schritte in einer Pruefung heben einander
+auf. Wo eine Zusicherung lautet „das bewegt nichts", gehoert hinter jede
+einzelne Bewegung eine Erhebung -- nicht eine am Schluss. Und wenn eine
+Gegenprobe wider Erwarten gruen bleibt, ist die erste Frage nicht „hat meine
+Aenderung gegriffen?", sondern „was sieht der Test ueberhaupt?". Eine
+absichtlich falsche Erwartung beantwortet das in einem Lauf.
+
+**Zwei weitere Luecken derselben Art**, gefunden beim Nachruesten und hier
+vermerkt, damit die naechste Pruefrunde sie nicht fuer neu haelt:
+
+- Ein Test am breiten Fenster („ein Wisch bewegt dort gar nichts") liess sich
+  **gar nicht** zum Scheitern bringen: Die Klasse `is-full` haengt ohnehin an
+  `alsSheet() && voll()`, die Sperre in `wischStart` ist Guertel zum
+  Hosentraeger. Ein Test, der nichts unterscheiden *kann*, ist geloescht
+  statt geschrieben worden.
+- „Eine leere Frage wird nicht gestellt" wird an **zwei** Stellen verhindert
+  (`kannFragen()` in der Chatkarte und `!inhalt` in der Ansicht). Die
+  Gegenprobe faellt erst, wenn beide fallen. Das ist in Ordnung -- aber es
+  gehoert gemessen und nicht vermutet, sonst haelt man eine doppelte
+  Absicherung fuer einen blinden Test.
