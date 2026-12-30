@@ -2847,3 +2847,52 @@ Zeilen aus der Mobilabfrage entfernt. Danach 21 von 21 gruen, Laufzeit wieder
 Verwandt mit F-03 (ein ungezeichnetes Canvas misst als tiefschwarz): In beiden
 Faellen meldete die Pruefung Erfolg, weil sie an der Stelle, wo nichts war,
 gar nicht hinsah.
+
+## F-51 — Drei PDFs auf einmal, zwei davon verloren
+
+**Status: behoben am 2026-12-30.** Beobachtet von Christoph mit den
+Geschaeftsberichten der Deutschen Bahn.
+
+**Symptom:** Mehrere grosse PDFs zugleich hochgeladen, und ein Teil endet auf
+„fehlgeschlagen". Einzeln laeuft jedes davon durch. Nachgestellt mit drei
+Berichten (312, 318, 355 Seiten) und echtem Anbieter: zwei von drei verloren,
+nach drei Minuten, mit `embedding_failed`.
+
+**Ursache:** Das Hochladen laeuft nacheinander, das Einlesen lief es nicht. Die
+Antwort auf den Upload geht raus, bevor das Einlesen beginnt, also schickt der
+Browser sofort die naechste Datei, und nichts begrenzte, wie viele
+Einlesevorgaenge daraus wurden. Die drei Berichte haben zusammen 1,55 Mio.
+Token, das Limit des Einbettungsmodells liegt bei 1,0 Mio. je Minute. OpenAI
+antwortete mit 429 und „try again in 493ms". Das SDK versuchte es dreimal, dann
+war das Dokument samt der Extraktion verloren.
+
+**Behebung, vier Teile, und keiner davon reicht allein:**
+
+1. Hoechstens `INGESTION_CONCURRENCY` Dokumente zugleich, Vorgabe eins
+   (`app/rag/einlesegrenze.py`). Gewartet wird in der Ereignisschleife: Ein
+   Semaphor in den Threads haette bei vierzig Dateien die ganze API angehalten.
+2. Der Waechter fuer abgebrochene Quellen laesst in Ruhe, was dieser Prozess in
+   Arbeit hat. Sonst waere eine Quelle nach zehn Minuten *Warten*
+   „abgebrochen".
+3. Die Oberflaeche zaehlt das Warten nicht als Stillstand. Sonst haette sie nach
+   90 Sekunden „Die Verarbeitung scheint zu stehen" gemeldet -- der dritte
+   Bericht wartete im Nachweis rund 165.
+4. Der Einbettungsaufruf wiederholt sechsmal statt zweimal und hat ein
+   Zeitlimit. Vorher hatte er gar keins, und ein haengender Aufruf hielte jetzt
+   alle folgenden Dokumente auf.
+
+**Nachweis:** Derselbe Lauf noch einmal, dieselben Dateien, echter Anbieter:
+drei von drei `ready` nach 236 Sekunden, alle Textstellen vollstaendig, kein
+429.
+
+**Lehre:**
+
+1. **Die plausible Ursache war die falsche.** Aus dem Code gelesen sah es nach
+   Speicher aus, und die Messungen aus E-30 und E-31 schienen das zu stuetzen.
+   Erst der nachgestellte Lauf zeigte das Token-Kontingent.
+2. **Die Testdatenbank ist kein Betriebsprotokoll.** 487 Quellen mit
+   `ingestion_interrupted` sahen aus wie der gesuchte Beleg. Alle stammten aus
+   Tests, die genau diesen Zustand von Hand herstellen.
+3. **Eine Warteschlange aendert die Bedeutung von „nichts bewegt sich".** Zwei
+   Stellen schlossen aus Stille auf Abbruch, eine im Backend, eine im Frontend.
+   Wer Warten einfuehrt, muss alle suchen, die Stille deuten.

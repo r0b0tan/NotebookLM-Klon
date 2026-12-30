@@ -298,10 +298,10 @@ aus der `.env` des Hosts. Die Pruefseite und ihre Spike-PDFs sind im
 Produktionsbuild nicht enthalten.
 
 **Ein Worker, mit Absicht.** Das Einlesen einer Quelle laeuft als
-Background-Task im selben Prozess. Mehrere Worker brechen daran nichts -- der
-Zustand liegt in der Datenbank, und eine abgebrochene Verarbeitung wird nach
-`INGESTION_TIMEOUT_SECONDS` wieder freigegeben --, aber der Container saehe
-dann nach einer Skalierung aus, die er nicht hat.
+Background-Task im selben Prozess, hoechstens `INGESTION_CONCURRENCY` Dokumente
+zugleich. Beides gilt je Prozess: Mit mehreren Workern vervielfachte sich die
+Grenze, und ein Worker hielte Quellen, die bei einem anderen warten, nach
+`INGESTION_TIMEOUT_SECONDS` fuer abgebrochen (F-51).
 
 ### Die Anwendungstests gegen das Image fahren
 
