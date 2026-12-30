@@ -2,8 +2,11 @@ import {
   ChangeDetectionStrategy,
   Component,
   ElementRef,
+  Injector,
+  afterNextRender,
   computed,
   effect,
+  inject,
   input,
   model,
   output,
@@ -48,6 +51,20 @@ interface Overlay {
   readonly height: number;
 }
 
+/** Welche Stelle der Seite in der Mitte des Betrachters steht, als Anteil 0..1. */
+interface Bildmitte {
+  readonly x: number;
+  readonly y: number;
+}
+
+/** Wo die Maus und wo der Bildausschnitt stand, als die Seite gegriffen wurde. */
+interface Zug {
+  readonly mausX: number;
+  readonly mausY: number;
+  readonly links: number;
+  readonly oben: number;
+}
+
 /**
  * PDF-Betrachter, der **genau eine Seite** rendert - die gerade gebrauchte.
  *
@@ -75,8 +92,15 @@ interface Overlay {
 export class PdfViewer {
   /** URL des PDF-Dokuments. */
   readonly src = input.required<string>();
-  /** Aktive Fundstelle; null blendet die Markierung aus. */
+  /** Aktive Fundstelle; null heisst: keine. */
   readonly citation = input<Citation | null>(null);
+  /** Ob die Markierung der Fundstelle zu sehen ist.
+   *
+   * Ein eigener Eingang und nicht `citation = null`: Die Fundstelle bestimmt
+   * auch die Seite. Wer sie zum Ausblenden wegnaehme und zum Einblenden
+   * wiedergaebe, risse den Leser jedes Mal auf ihre Seite zurueck.
+   */
+  readonly markierungSichtbar = input(true);
   /** Zoomstufe, 1 entspricht 100 Prozent. */
   readonly zoom = input(1);
 
@@ -122,6 +146,13 @@ export class PdfViewer {
   private readonly geladen = signal<PDFDocumentProxy | null>(null);
   private renderToken = 0;
   private activeRender: RenderTask | null = null;
+  private readonly injector = inject(Injector);
+  /** Die Fundstelle, zu der schon gesprungen wurde. */
+  private angesprungen: Citation | null = null;
+
+  /** Steht die Seite ueber, gibt es also etwas zu ziehen? */
+  protected readonly ziehbar = signal(false);
+  private zug: Zug | null = null;
 
   constructor() {
     // 1. Dokument laden.
@@ -164,10 +195,21 @@ export class PdfViewer {
 
     // 5. Nach dem Zeichnen die Markierung ins Bild holen. Erst jetzt - vorher
     //    gibt es sie nicht.
+    //
+    //    Einmal je Fundstelle, nicht nach jedem Zeichnen: Auch ein Zoomschritt
+    //    zeichnet neu, und wer weiter unten liest, verloere dabei seine Stelle.
+    //    Ein erneuter Klick auf denselben Beleg springt trotzdem - der
+    //    Einbettende uebergibt dann ein neues Objekt.
     effect(() => {
       const fertig = this.painted();
       const citation = this.citation();
-      if (fertig && citation && this.renderedPage() === citation.page) {
+      if (
+        fertig &&
+        citation &&
+        citation !== this.angesprungen &&
+        this.renderedPage() === citation.page
+      ) {
+        this.angesprungen = citation;
         queueMicrotask(() => this.scrollToHighlight());
       }
     });
@@ -182,7 +224,7 @@ export class PdfViewer {
   protected overlays(): readonly Overlay[] {
     const citation = this.citation();
     const page = this.page();
-    if (!citation || !page || citation.page !== page.number) {
+    if (!this.markierungSichtbar() || !citation || !page || citation.page !== page.number) {
       return [];
     }
     return citation.rects.map((rect: CitationRect) => ({
@@ -202,6 +244,7 @@ export class PdfViewer {
     this.layout.set(null);
     this.geladen.set(null);
     this.errorMessage.set(null);
+    this.angesprungen = null;
 
     try {
       if (this.loadingTask) {
@@ -240,6 +283,10 @@ export class PdfViewer {
       // getViewport beruecksichtigt /Rotate und die CropBox: die Masse
       // entsprechen genau der Basis, gegen die das Backend normalisiert hat.
       const viewport = page.getViewport({ scale: zoom });
+      const bisher = this.layout();
+      if (bisher && bisher.page.number === sicher && bisher.zoom !== zoom) {
+        this.bildmitteHalten();
+      }
       this.layout.set({
         token: this.renderToken,
         zoom,
@@ -309,6 +356,90 @@ export class PdfViewer {
       this.renderedPage.set(layout.page.number);
       this.painted.set(true);
     }
+  }
+
+  protected ziehbarPruefen(): void {
+    const host = this.container()?.nativeElement;
+    this.ziehbar.set(
+      !!host && (host.scrollWidth > host.clientWidth || host.scrollHeight > host.clientHeight),
+    );
+  }
+
+  /** Greift die Seite mit der linken Maustaste.
+   *
+   * Nicht bei Beruehrung: Mit dem Finger schiebt der Browser den Bereich schon
+   * selbst, samt Nachlauf. Beides zusammen bewegte die Seite doppelt.
+   */
+  protected zugBeginnen(ereignis: PointerEvent): void {
+    const host = this.container()?.nativeElement;
+    if (!host || ereignis.pointerType === 'touch' || ereignis.button !== 0) {
+      return;
+    }
+    // Mit dem Fang kommen die Bewegungen auch an, wenn die Maus die Karte
+    // verlaesst -- und das Loslassen dort beendet den Zug.
+    (ereignis.currentTarget as HTMLElement).setPointerCapture(ereignis.pointerId);
+    this.zug = {
+      mausX: ereignis.clientX,
+      mausY: ereignis.clientY,
+      links: host.scrollLeft,
+      oben: host.scrollTop,
+    };
+  }
+
+  /** Schiebt den Bildausschnitt der Maus nach, solange sie gedrueckt ist.
+   *
+   * Ob das gilt, sagt der Fang und kein eigenes Kennzeichen: Der Browser gibt
+   * ihn beim Loslassen, beim Abbruch und beim Verschwinden der Seite von
+   * selbst frei. Ein Kennzeichen koennte dabei haengen bleiben, und die Seite
+   * klebte an der Maus.
+   */
+  protected zugFolgen(ereignis: PointerEvent): void {
+    const host = this.container()?.nativeElement;
+    const seite = ereignis.currentTarget as HTMLElement;
+    if (!host || !this.zug || !seite.hasPointerCapture(ereignis.pointerId)) {
+      return;
+    }
+    host.scrollLeft = this.zug.links - (ereignis.clientX - this.zug.mausX);
+    host.scrollTop = this.zug.oben - (ereignis.clientY - this.zug.mausY);
+  }
+
+  /** Haelt beim Zoomen die Stelle fest, die gerade in der Mitte steht.
+   *
+   * Ohne das behielte der Browser die Scrollposition in Pixeln, und die
+   * gelesene Stelle wanderte mit jeder Stufe weiter aus dem Bild. Gemessen
+   * wird vor der neuen Groesse, gescrollt erst, wenn sie im DOM steht.
+   */
+  private bildmitteHalten(): void {
+    const mitte = this.bildmitte();
+    if (!mitte) {
+      return;
+    }
+    afterNextRender(
+      () => {
+        const host = this.container()?.nativeElement;
+        const jetzt = this.bildmitte();
+        const seite = host?.querySelector<HTMLElement>('.seite');
+        if (host && jetzt && seite) {
+          host.scrollLeft += (mitte.x - jetzt.x) * seite.offsetWidth;
+          host.scrollTop += (mitte.y - jetzt.y) * seite.offsetHeight;
+        }
+      },
+      { injector: this.injector },
+    );
+  }
+
+  private bildmitte(): Bildmitte | null {
+    const host = this.container()?.nativeElement;
+    const seite = host?.querySelector<HTMLElement>('.seite');
+    if (!host || !seite) {
+      return null;
+    }
+    const rahmen = host.getBoundingClientRect();
+    const blatt = seite.getBoundingClientRect();
+    return {
+      x: (rahmen.left + host.clientWidth / 2 - blatt.left) / blatt.width,
+      y: (rahmen.top + host.clientHeight / 2 - blatt.top) / blatt.height,
+    };
   }
 
   private scrollToHighlight(): void {

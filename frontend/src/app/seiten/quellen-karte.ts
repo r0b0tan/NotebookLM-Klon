@@ -5,6 +5,7 @@ import {
   ElementRef,
   inject,
   input,
+  linkedSignal,
   output,
   signal,
   viewChild,
@@ -28,7 +29,14 @@ import {
   zeilenangabe,
 } from './quellenstatus';
 
-/** Die Quellenkarte: Reiter, Seitenwechsler und Betrachter.
+/** Die Zoomstufen der Werkzeugleiste, 1 entspricht 100 Prozent.
+ *
+ * Feste Stufen statt eines Faktors je Klick: So trifft man die 100 Prozent
+ * beim Zurueckgehen immer genau wieder.
+ */
+const ZOOMSTUFEN: readonly number[] = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2, 2.5, 3];
+
+/** Die Quellenkarte: Reiter, Seitenwechsler, Werkzeugleiste und Betrachter.
  *
  * Der Seitenwechsler steht hier und nicht mehr im Betrachter. So will es die
  * Referenz -- eine eigene Leiste zwischen Kartenkopf und Dokument -- und so
@@ -95,6 +103,23 @@ export class QuellenKarte {
   /** Die angezeigte Seite. Der Betrachter schreibt hier ebenfalls hinein. */
   protected readonly seite = signal(1);
   protected readonly seitenzahl = signal(0);
+
+  /** Die gewaehlte Zoomstufe. Sie bleibt beim Wechsel der Quelle stehen. */
+  protected readonly zoom = signal(1);
+  protected readonly zoomProzent = computed(() => `${this.zoom() * 100} %`);
+  protected readonly kleinsteStufe = computed(() => this.zoom() === ZOOMSTUFEN[0]);
+  protected readonly groessteStufe = computed(() => this.zoom() === ZOOMSTUFEN.at(-1));
+
+  /** Ist die Markierung der Fundstelle eingeblendet?
+   *
+   * Jede neue Fundstelle setzt den Wert auf `true` zurueck: Wer auf eine
+   * Belegziffer klickt, will die Stelle sehen. Bliebe die Markierung aus,
+   * saehe der Klick wirkungslos aus.
+   */
+  protected readonly markierungSichtbar = linkedSignal({
+    source: this.citation,
+    computation: () => true,
+  });
 
   protected readonly statusText = statusText;
   protected readonly wiederholbar = wiederholbar;
@@ -270,6 +295,22 @@ export class QuellenKarte {
     if (ziel >= 1 && ziel <= this.seitenzahl()) {
       this.seite.set(ziel);
     }
+  }
+
+  /** Eine Zoomstufe groesser (1) oder kleiner (-1); an den Enden geschieht nichts. */
+  protected zoomen(schritt: number): void {
+    const ziel = ZOOMSTUFEN[ZOOMSTUFEN.indexOf(this.zoom()) + schritt];
+    if (ziel !== undefined) {
+      this.zoom.set(ziel);
+    }
+  }
+
+  protected zoomZuruecksetzen(): void {
+    this.zoom.set(1);
+  }
+
+  protected markierungUmschalten(): void {
+    this.markierungSichtbar.update((sichtbar) => !sichtbar);
   }
 
   /** Wischen an Griff und Kopf: hoch macht die Blase voll, runter verkleinert

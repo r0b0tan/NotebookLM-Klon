@@ -17,9 +17,13 @@
   @if (page(); as aktuelle) {
     <div
       class="seite"
+      [class.ziehbar]="ziehbar()"
       [attr.data-page-wrapper]="aktuelle.number"
       [style.width.px]="aktuelle.width"
       [style.height.px]="aktuelle.height"
+      (pointerenter)="ziehbarPruefen()"
+      (pointerdown)="zugBeginnen($event)"
+      (pointermove)="zugFolgen($event)"
     >
       <canvas
         #pageCanvas

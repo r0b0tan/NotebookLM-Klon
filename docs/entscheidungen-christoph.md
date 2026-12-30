@@ -59,6 +59,7 @@ Detailanalyse zu allem hier: [discovery.md](discovery.md)
 | E-36 | Eine Sitzung, die von aussen endet, fuehrt zur Anmeldung | **entschieden** |
 | E-37 | Dokumente werden nacheinander eingelesen | **entschieden** |
 | E-38 | Die Uebersicht bleibt stehen, bis das letzte Dokument eingelesen ist | **entschieden** |
+| E-39 | Werkzeugleiste am Dokument: Zoom und Markierung ausblenden | **entschieden** |
 
 ---
 
@@ -1978,5 +1979,46 @@ und dauert bei grossen Berichten Minuten.
 **Grenze:** Wer waehrenddessen ein Dokument oeffnet, sieht den Stand der anderen
 nur noch an den Reitern und unter „Quellen verwalten". Einen eigenen Rueckweg in
 die Uebersicht gibt es nicht.
+
+**Im Video in einem Satz:** _(von mir)_
+
+---
+
+## E-39 — Werkzeugleiste am Dokument: Zoom und Markierung ausblenden
+
+**Status:** entschieden · *Zoom, Ausblenden und die senkrechte Leiste links von
+Christoph am 2026-12-30 vorgegeben, die Umsetzung im Einzelnen am selben Tag
+bestaetigt. Die Formulierung dieses Eintrags stammt vom Agenten.*
+
+**Lage:** In der Quellenkarte liess sich ein PDF nur in 100 % ansehen. Der
+Betrachter konnte laengst zoomen, bedienbar war das aber nur auf der
+Pruefseite. In Abschnitt 9 von `discovery.md` steht der Zoom nicht; der Umfang
+waechst hier also bewusst.
+
+**Entscheidung:**
+
+1. Eine senkrechte Leiste links vom Dokument: oben die Stufe (ein Klick setzt
+   auf 100 % zurueck), darunter Plus und Minus als ein Block. Neun feste Stufen
+   von 50 bis 300 %. Die Knoepfe stehen in der senkrechten Mitte, nicht am
+   oberen Rand. *Anordnung von Christoph nach dem Ausprobieren vorgegeben.*
+2. Darunter ein Schalter fuer die Markierung, nur solange eine Fundstelle offen
+   ist. Jeder Klick auf eine Belegziffer blendet sie wieder ein.
+3. Der Betrachter springt nur noch beim Klick auf einen Beleg zur Markierung.
+   Vorher tat er es nach jedem Zeichnen, also auch nach jedem Zoomschritt und
+   beim Zurueckblaettern auf die Seite. Beim Zoomen bleibt die Bildmitte stehen.
+4. Steht die Seite ueber, laesst sie sich mit gedrueckter Maustaste ziehen. *Von
+   Christoph beim Ausprobieren verlangt: Vergroessern allein zeigte einen
+   Ausschnitt, aber nicht den, den man sehen wollte.*
+
+**Verworfen:**
+
+- *Ausblenden, indem die Fundstelle weggenommen wird.* Sie bestimmt auch die
+  Seite: Beim Einblenden spraenge der Leser auf sie zurueck.
+- *Die Knoepfe in die Leiste mit dem Seitenwechsler.* War der erste Vorschlag;
+  Christoph wollte sie links.
+
+**Grenze:** Die Fundstellen-Blase auf schmalen Geraeten hat keine eigenen
+Knoepfe, uebernimmt aber die Stufe aus der Quellenansicht. „An die Breite
+anpassen" bleibt offen, siehe E-27.
 
 **Im Video in einem Satz:** _(von mir)_
