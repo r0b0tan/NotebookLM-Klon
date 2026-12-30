@@ -1693,9 +1693,9 @@ das, was der Nutzer selbst ausgeloest hat, persistente Hinweise fuer das, was
 von selbst geschieht. Deshalb steht `Toasts` **neben** `Hinweise` und ersetzt es
 nicht.
 
-**Stand:** Paket 1 (Grundlage und Uebersicht) und Paket 2
-(Notizbuch-Ansicht am Desktop) sind umgesetzt. Paket 3 (Upload und Quellen
-verwalten) und Paket 4 (mobil und Anmeldung) sind **nicht** freigegeben.
+**Stand:** Paket 1 (Grundlage und Uebersicht), Paket 2 (Notizbuch-Ansicht am
+Desktop) und Paket 3 (Upload und Quellen verwalten) sind umgesetzt. Paket 4
+(mobil und Anmeldung) ist **nicht** freigegeben.
 
 Die Uebergangsdatei `frontend/src/uebergang-altbestand.css` ist mit Paket 2 auf
 eine einzige Variable geschrumpft (`--gedaempft` fuer `anmeldung.css`) und
@@ -1707,3 +1707,53 @@ eingeklappte Karte zeigt den Titel, nicht die Anzahl); `data-view` noch nicht
 setzen, damit die Quellen auf schmalen Geraeten bis Paket 4 erreichbar
 bleiben; den Seitenwechsler aus dem Betrachter in die Karte ziehen; und die
 Zitatmarkierung in der Farbe ihrer Quelle einfaerben.
+
+**Vier Entscheidungen zu Paket 3**, von Christoph am 2026-12-30 vorgegeben:
+
+- *Fortschrittsbalken:* **der Referenz folgen und den Test umschreiben.** Die
+  Referenz baut den Balken aus `div`s mit `role="progressbar"`; der bestehende
+  Test sah nach einem `<progress>`-Element. Die Zusicherung ist dieselbe
+  geblieben, gelesen wird sie jetzt an `aria-valuenow`, `aria-valuemin` und
+  `aria-valuemax` statt an `.value` und `.max`.
+- *Groessengrenze:* **das Backend nennt seine Grenzen.** Kein zweiter Ort mit
+  derselben Zahl (F-38). Dafuer brauchte es keinen neuen Endpunkt --
+  `/api/config` gab es schon fuer die Supabase-Werte und fuehrt jetzt
+  zusaetzlich `max_upload_bytes` und `max_pages_per_pdf`. Ist die Konfiguration
+  nicht zu erreichen, laedt die Anwendung trotzdem hoch und laesst das Backend
+  entscheiden: Eine geratene Grenze wuerde im Zweifel eine Datei abweisen, die
+  durchgegangen waere.
+- *Quellen verwalten:* **als Dialog**, nicht als zweite Karte. Die Referenz
+  zeigt dafuer eine Karte mit `max-width: 640px`; der Dialog bekommt deshalb
+  `dialog--wide` (560 Pixel), damit von den vier Spalten der Zeile genug fuer
+  den Dateinamen bleibt.
+- *Umbenennen:* **Endpunkt ergaenzen.** Das hebt die fruehere Vorgabe
+  „umbenennen bleibt draussen" ausdruecklich auf. Dazugekommen sind
+  `PATCH /api/sources/{id}` und `DELETE /api/sources/{id}`; beide klaeren die
+  Zugehoerigkeit ueber den Nutzer-Client und schreiben erst danach mit dem
+  Service-Client (ADR 0002, `test_service_rolle.py`).
+
+**Was in Paket 3 bewusst anders ist als die Referenz:**
+
+- Die Statusnamen der Referenz (`queued`, `error`) werden auf die der Datenbank
+  (`pending`, `failed`) **abgebildet**, nicht umgekehrt. Eine Wanderung des
+  Schemas waere fuer zwei Klassennamen zu teuer.
+- „Erneut verarbeiten" steht **nicht** im ⋯-Menue, sondern nur als sichtbarer
+  Knopf an einer gescheiterten Quelle -- und auch dort nur, wenn ein zweiter
+  Versuch etwas aendern kann. Bei einer bereiten Quelle antwortet das Backend
+  mit 409 `NOT_RETRYABLE`; ein Menuepunkt, der sicher scheitert, gehoert nicht
+  ins Menue.
+- `.src-row__actions` traegt deshalb zuweilen **zwei** Elemente: den Knopf und
+  daneben das Menue. Die Referenz zeigt entweder oder -- bei ihr liesse sich
+  eine gescheiterte Quelle nicht mehr entfernen.
+- Eine Upload-Zeile kennt zusaetzlich den Zustand „In Warteschlange". Uploads
+  laufen nacheinander (das Backend liest jede Datei ganz in den Speicher), und
+  eine wartende Datei soll das sagen duerfen.
+- Der Leerzustand des Betrachters zeigt bei laufender Verarbeitung einen
+  Fortschrittsbalken, den die Referenz dort nicht hat. Die Angabe gab es vor
+  Paket 3 schon, und sie ersatzlos wegzunehmen waere eine Verschlechterung.
+- **Auf schmalen Geraeten ist „Quellen verwalten" nicht erreichbar.** Der
+  ⋯-Knopf sitzt wie in der Referenz in `.card__tools`, und `styles.css` blendet
+  diese Leiste unter 768 Pixeln selbst aus. Umbenennen, Herunterladen und
+  Entfernen fehlen dort also -- Hochladen bleibt ueber „+ PDF" moeglich. Das
+  ist die Referenz 1:1; ob es so bleiben soll, gehoert nach Paket 4 entschieden.
+

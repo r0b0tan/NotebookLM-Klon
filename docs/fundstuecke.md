@@ -2541,3 +2541,120 @@ zurueckgesetzt hatte -- `styles.css` tut es fuer `.cite` und `.src-tab`, fuer
 `.fn` nicht, weil die Referenz dort nie eine Schaltflaeche hat. Die Messung sah
 es nicht, weil `border-*` nicht in der Eigenschaftsliste stand. Sie steht
 jetzt drin.
+
+## F-44 — Escape traf zwei Schichten auf einmal
+
+**Status: behoben am 2026-12-30.** Aus Paket 3 (E-35).
+
+**Symptom, zweimal derselbe Tastendruck.** Im Dialog „Quellen verwalten“ oeffnet
+das ⋯ ein Menue. Escape schloss nicht das Menue, sondern Menue **und** Dialog --
+der Nutzer wollte eine Zeile zurueck und stand wieder in der Karte. Und als der
+Dialog „Umbenennen“ ueber dem Verwalten-Dialog lag, raeumte ein Escape **beide**
+ab, obwohl nur der obere gemeint war.
+
+**Ursache.** `Dialog` horchte auf `keydown.escape` am Dokument und meldete
+`schliessen`, ohne sich anzusehen, was sonst noch offen ist. Jede Instanz hoerte
+dieselbe Taste, also reagierten alle. Das Menue wiederum horcht selbst, und beide
+Zuhoerer feuerten beim selben Ereignis.
+
+**Behebung.** Ein Stapel auf Modulebene: Jeder Dialog traegt sich im
+Konstruktor ein und in `ngOnDestroy` wieder aus; auf Escape reagiert nur der
+oberste. Steht in ihm ein offenes `.menu`, gibt er die Taste ab -- das Menue
+schliesst sich, der Dialog bleibt.
+
+**Gefunden hat es der Abgleich, nicht die Tests.** Beides sind Zustaende, die
+nur entstehen, wenn man die Oberflaeche wirklich bedient: zwei Dialoge
+uebereinander, ein Menue darin. Die Unit-Tests pruefen Dialoge einzeln, und
+einzeln war jeder richtig.
+
+**Lehre:** Wer am Dokument horcht, hoert auch das, was einem anderen gilt. Ein
+Modal braucht eine Antwort auf die Frage „bin ich ueberhaupt dran?“ -- sonst ist
+jede weitere Schicht ein Fehler, den erst der Nutzer bemerkt. Beide Faelle haben
+jetzt einen Test und eine bestaetigte Gegenprobe.
+
+## F-45 — Eine Gegenprobe, die nichts unterschied
+
+**Status: behoben am 2026-12-30.** Aus Paket 3 (E-35).
+
+**Symptom:** Uploads laufen nacheinander, nicht parallel -- das Backend liest
+jede Datei ganz in den Speicher. Dafuer hat `Uploads` eine Sperre
+(`sendetGerade`). Zur Gegenprobe wurde sie entfernt. **Die Tests blieben
+gruen.**
+
+**Ursache.** Meine drei „nacheinander“-Tests gaben dem Dienst eine Liste und
+sahen nach, dass die Dateien in der richtigen Reihenfolge ankommen. Die
+Reihenfolge kam aber gar nicht von der Sperre, sondern davon, dass `weiter()`
+sich nach jedem fertigen Upload selbst erneut aufruft. Die Sperre schuetzt einen
+anderen Fall: einen **zweiten Anstoss von aussen**, waehrend schon gesendet
+wird. Genau den hatte kein Test.
+
+**Behebung.** Zwei Tests, die unterscheiden: ein zweites `annehmen` waehrend ein
+Upload laeuft, und ein `erneut` mitten im Lauf. Danach wurde die Gegenprobe rot.
+
+**Lehre:** Eine Gegenprobe prueft nicht den Code, sondern die Tests. Bleibt sie
+gruen, ist nicht der Code in Ordnung, sondern die Zusicherung leer. Und sie muss
+den Fall treffen, den die entfernte Zeile wirklich abdeckt -- eine Sperre gegen
+Gleichzeitigkeit zeigt sich nur dort, wo zwei Anstoesse zusammenkommen.
+
+**Zweiter Fall derselben Art, im selben Paket.** Ein Lauf meldete „225 passed“
+und daneben „1 error“: eine unbehandelte Abweisung aus
+`upload-weg.spec.ts`. Das Testdoppel bekam ihre Antwort als
+`Promise.reject(...)` **zugewiesen** -- die Abweisung entstand also lange bevor
+der Test sie abwartete, und Node sah sie als unbehandelt. Vitest sagt dazu
+woertlich, der Lauf koenne falsch gruen sein. Das Doppel liefert seine Antwort
+jetzt als Erzeuger, nicht als fertige Zusage. Wer nur auf die Zahl vor „passed“
+sieht, uebersieht diese Zeile.
+
+## F-46 — Zehn gemeldete Abweichungen, von denen keine eine war
+
+**Status: behoben am 2026-12-30.** Aus Paket 3 (E-35).
+
+**Symptom:** Der Stilabgleich von Paket 3 gegen `zustaende.html` meldete im
+ersten Lauf zehn Abweichungen. Keine davon lag am Produkt. Jede einzelne war
+ein Fehler der Messung -- und zwar fuenf verschiedene:
+
+1. **Verschiedene Zustaende.** Der Leerzustand „wird verarbeitet“ war „in der
+   App nicht gefunden“, weil im Betrachter eine *bereite* Quelle stand und
+   folglich ein PDF -- den Zustand gab es dort nicht. Ebenso verglich die
+   Upload-Zeile eine fertige gegen eine abbrechbare, und der Knopf „Erneut
+   verarbeiten“ fehlte, weil die einzige gescheiterte Quelle einen dauerhaften
+   Fehler hatte und deshalb richtigerweise keinen bekam.
+2. **Ein Rest aus dem vorigen Lauf.** Der zweite Durchgang lud dieselbe Datei
+   noch einmal hoch, bekam eine Dublettenmeldung und mass den Fehlerzustand
+   statt des Fortschritts -- rote Schrift, kein Balken, fuenf Meldungen auf
+   einmal.
+3. **Ein Zustand, der sich nicht hielt.** „Wird verarbeitet“ liess sich nicht
+   einmal setzen und dann vergleichen: Der Waechter im Backend stempelt eine
+   stehengebliebene Verarbeitung auf `ingestion_interrupted` um. Der Abgleich
+   setzt ihn jetzt unmittelbar vor dem Lauf.
+4. **Ein Selektor, der etwas anderes traf.** `.input` war nicht das Namensfeld
+   im Dialog, sondern das Frageeingabefeld der Chatkarte dahinter. Gemessen
+   wurde der Unterschied zwischen fokussiert und nicht fokussiert.
+5. **Eine Geometrie, die sich dreht.** Der Spinner mass 28 Pixel gegen 34 --
+   dasselbe Element. `getBoundingClientRect` liefert das achsenparallele
+   umschliessende Rechteck, und das waechst mit dem Drehwinkel bis auf das
+   1,41-Fache. Gemessen wird jetzt `offsetHeight`.
+
+**Die einzige echte Abweichung fand sich erst danach:** `.src-list` hatte in der
+App einen eigenen `margin-top`, die Referenz gibt der Liste gar keinen Abstand,
+sondern stellt sie in einen Rahmen mit `padding: 4px 20px 8px`. Jetzt tut es die
+App genauso -- die geteilte Klasse bleibt damit woertlich die der Referenz.
+
+**Lehre:** Ein Abgleich, der viel meldet, ist erst einmal ein Verdacht gegen den
+Abgleich. Bevor eine Zeile Produktionscode faellt, gehoert jede Meldung
+auseinandergenommen: Steht links und rechts derselbe Zustand? Trifft der
+Selektor, was er soll? Haelt der Zustand bis zur Messung? Und misst die
+Eigenschaft ueberhaupt etwas, das vom Layout kommt? Die Messliste aus F-43 ist
+richtig -- sie kostet nur jedes Mal diese Arbeit. Was auf beiden Seiten
+bauartbedingt nicht gleich sein *kann*, steht jetzt mit Begruendung und
+gemessener Zahl im Skript; stillschweigend ausgeschlossen wird nichts.
+
+**Nachtrag, am selben Tag.** Noch eine Falle derselben Messung: Die vier
+Referenzseiten **betten eine eigene Kopie von `styles.css` ein** statt sie zu
+verknuepfen -- ihr Kopf sagt das („Fuer die Vorschau ist styles.css hier
+eingebettet"). Kommt in `design-reference/styles.css` ein Abschnitt dazu, haben
+die Seiten ihn also nicht, und ein Abgleich gegen sie misst die alte Fassung.
+Aufgefallen ist es am Abschnitt „Scrollbars": `document.styleSheets` lieferte
+genau ein Blatt mit `href: null`. Wer einen neuen Abschnitt gegen die Referenz
+prueft, laedt `styles.css` dort nach -- oder vergleicht gegen eine Seite, deren
+Kopie nachgezogen wurde.
