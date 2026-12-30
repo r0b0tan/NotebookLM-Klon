@@ -32,6 +32,15 @@ ERLAUBT = {
         "Vektorraum stammen; gelesen wird vorher ueber den Nutzer-Client"
     ),
     "reingest_source": "Setzt den Status zurueck; Zugehoerigkeit vorher geprueft",
+    "rename_source": (
+        "Aendert den Anzeigenamen; auf `sources` gibt es nur eine Lese-Policy, "
+        "und die Zugehoerigkeit steht vorher ueber den Nutzer-Client fest"
+    ),
+    "delete_source": (
+        "Entfernt Datei und Zeile -- beides darf ein Nutzer nicht selbst, es "
+        "gibt weder eine Loesch-Policy auf `sources` noch eine Schreib-Policy "
+        "im Storage; gelesen wird vorher ueber den Nutzer-Client"
+    ),
     "ask": "Schreibt Nachrichten und Zitate, die Nutzer nicht selbst schreiben duerfen",
 }
 
