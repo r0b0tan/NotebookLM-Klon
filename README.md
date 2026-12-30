@@ -341,6 +341,7 @@ certbot sind damit ungetestet.
 | [docs/discovery.md](docs/discovery.md) | Analyse vom 22.12.: Anforderungen, Architekturvarianten, Risiken, Teststrategie. Historischer Stand, mit Nachtraegen oben |
 | [docs/entscheidungen-christoph.md](docs/entscheidungen-christoph.md) | Entscheidungs-Logbuch mit Begruendungen |
 | [docs/fundstuecke.md](docs/fundstuecke.md) | Protokoll der interessanten Fehler, mit Ursache und Lehre |
+| [docs/abgabestand.md](docs/abgabestand.md) | Stand der Abgabe: was integriert ist, was offen ist, und wie kritisch |
 | [docs/offene-arbeitspakete.md](docs/offene-arbeitspakete.md) | Was bekannt, aber nicht erledigt ist — mit dem Grund dafuer |
 | [AGENTS.md](AGENTS.md) | Arbeitsregeln fuer Coding Agents |
 
