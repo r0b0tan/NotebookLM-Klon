@@ -113,6 +113,10 @@ dort nicht hingehoert.
   Schritt entfernt, bekommt lautlos falschen Text in den Index.
 - **`use_text_flow=True` ist bei gedrehten Seiten unbrauchbar** -- es zerlegt
   Woerter in Einzelzeichen.
+- **pdfplumber liest zweispaltige Seiten quer.** `app/pdf/spalten.py` ordnet sie
+  und teilt im Zweifel nicht: Eine Tabelle hat zwischen Beschriftung und Zahlen
+  dieselbe Luecke wie Text zwischen zwei Spalten. Wer dort eine Regel aendert,
+  braucht neben `test_spalten.py` echte Dokumente. Siehe F-52.
 - **pdfplumber gibt den Seiten-Cache nie von selbst frei.** Ohne `page.close()`
   nach jeder Seite liegt am Ende das ganze Dokument im Speicher: gemessen
   3883 statt 183 MB bei 318 Seiten mit Grafik, 498 statt 59 MB bei 200 Seiten

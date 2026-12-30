@@ -48,6 +48,11 @@ Im Spike empirisch festgestellt und durch Tests abgesichert:
 3. `extract_words(use_text_flow=True)` zerlegt bei gedrehten Seiten die Woerter
    in Einzelzeichen und ist daher unbrauchbar.
 
+4. **`extract_words()` kennt keine Spalten.** Was auf einer Hoehe steht, gilt als
+   eine Zeile, auch ueber den Spaltenabstand hinweg. Gegenmassnahme:
+   `app/pdf/spalten.py` ordnet die Zeilen, bevor daraus der Seitentext entsteht
+   (F-52).
+
 ## Konsequenzen
 
 - Jedes PDF durchlaeuft einen pypdf-Round-Trip zur Rotationsneutralisierung.

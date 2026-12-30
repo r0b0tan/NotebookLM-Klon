@@ -2896,3 +2896,62 @@ drei von drei `ready` nach 236 Sekunden, alle Textstellen vollstaendig, kein
 3. **Eine Warteschlange aendert die Bedeutung von „nichts bewegt sich".** Zwei
    Stellen schlossen aus Stille auf Abbruch, eine im Backend, eine im Frontend.
    Wer Warten einfuehrt, muss alle suchen, die Stille deuten.
+
+## F-52 — Zwei Spalten, ineinander gelesen
+
+**Status: behoben am 2026-12-31**, fuer neu eingelesene Dokumente. Gemeldet von
+Christoph: Die Markierung lief quer ueber beide Spalten eines
+Geschaeftsberichts.
+
+**Symptom:** Der Beleg stand in der linken Spalte, markiert waren ganze Zeilen
+ueber die volle Seitenbreite. Es sah nach einem Fehler beim Zeichnen aus.
+
+**Ursache:** Die Markierung war richtig, der Text darunter war es nicht.
+`extract_words()` fasst zusammen, was auf einer Hoehe steht, und auf einer
+zweispaltigen Seite sind das zwei verschiedene Saetze. Im Index stand „Das Port-
+Bildungsmarkt. DB Training bietet", und genau das bekam auch das Modell.
+
+**Warum gefaehrlich:** Alle Zusicherungen hielten. Jedes Wort lag an seinem
+Offset, jedes Rechteck umschloss die Woerter seines Chunks, kein Zeichen fehlte.
+Alle Fixtures waren einspaltig. AP-M3 hatte die Verschraenkung bereits als
+Ursache falscher Antworten benannt; sichtbar wurde sie erst in der Oberflaeche.
+
+**Behebung:** `app/pdf/spalten.py` sucht einen Streifen, der ueber mehrere Zeilen
+frei bleibt, und liest links davon vor rechts davon. Im Zweifel wird nicht
+geteilt, denn zwischen Beschriftung und Zahlen einer Tabelle liegt derselbe
+Streifen.
+
+**Nachweis**, gemessen an drei Geschaeftsberichten mit 985 Seiten. Das Mass kennt
+die Spaltenerkennung nicht: Ergibt ein am Zeilenende getrenntes Wort zusammen mit
+dem naechsten Wort im Text eines, das im selben Dokument vorkommt?
+
+| | vorher | nachher |
+|---|---|---|
+| GB2025 | 11 % | 63 % |
+| IB2023 | 11 % | 60 % |
+| IB2024 | 10 % | 60 % |
+
+100 % sind nicht erreichbar, weil nicht jedes getrennte Wort anderswo ungetrennt
+steht. Die Kennzahlentabelle auf GB2025 S. 30, an der ein blinder Schnitt in
+AP-M3 scheiterte, ist unveraendert.
+
+**Grenzen:**
+
+- Bereits eingelesene Dokumente behalten den alten Text. Sie muessen entfernt und
+  neu hochgeladen werden; Belege in alten Unterhaltungen bleiben, wie sie waren.
+- Auf 34 der 985 Seiten stehen zusammen 73 Zahlenzeilen ohne ihren frueheren
+  Nachbartext. In den angesehenen Stichproben gehoerte der meist nicht dazu,
+  einzeln geprueft sind sie nicht.
+- Tabellen, deren Zellen selbst aus umbrochenem Text bestehen, werden wie Spalten
+  gelesen. Vorher lagen ihre Zellen zeilenweise ineinander.
+- Ob die Antworten besser werden, ist nicht gemessen. Dafuer waere AP-M3 zu
+  wiederholen.
+
+**Lehre:**
+
+1. **Eine Markierung ist auch eine Anzeige fuer den Text darunter.** Wo sie
+   seltsam aussieht, zuerst den Chunk lesen und nicht das Rechteck.
+2. **Eine gruene Fixture sagt nur etwas ueber ihre eigenen Masse.** Die Tabelle
+   neben Fliesstext war mit acht Zeilen gruen. Mit fuenf lief der Schnitt mitten
+   durch sie hindurch, zwischen den beiden Zahlenspalten. Aufgefallen ist es nur,
+   weil eine Mutationsprobe dazu zwang, die Fixture noch einmal anzufassen.

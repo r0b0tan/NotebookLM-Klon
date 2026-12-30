@@ -49,8 +49,11 @@ Seit dem Stand vom 2026-12-29 sind drei Pull Requests dazugekommen:
   zusammen 985 Seiten, gleichzeitig hochgeladen: alle drei bereit nach
   236 Sekunden. Vor #29 gingen zwei von dreien verloren (F-51).
 
-Die Messungen zur Antwortqualitaet stammen vom 2026-12-29 und gelten weiter:
-Suche, Prompt, Zitatpruefung und Zerlegung sind seitdem unveraendert.
+Die Messungen zur Antwortqualitaet stammen vom 2026-12-29. Suche, Prompt,
+Zitatpruefung und Zerlegung sind seitdem unveraendert, **die Extraktion nicht**:
+Seit F-52 werden Spalten nacheinander gelesen. Fuer die zweispaltigen
+Geschaeftsberichte beschreiben die Messungen damit den Stand davor; wiederholt
+sind sie nicht. Die Gegenprobe gilt fuer den Stand bis #29:
 
 ```bash
 git diff --stat 0d6fb13 cea95f1 -- backend/app/rag backend/app/pdf backend/app/api/chat.py
