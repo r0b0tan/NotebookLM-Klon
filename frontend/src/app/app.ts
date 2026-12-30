@@ -6,6 +6,7 @@ import { Banner } from './core/banner';
 import { HinweiseLeiste } from './core/hinweise-leiste';
 import { ToastRegion } from './core/toasts';
 import { Krume } from './core/krume';
+import { Sitzungsende } from './core/sitzungsende';
 import { Topbar } from './core/topbar';
 import { Verbindung } from './core/verbindung';
 
@@ -60,4 +61,14 @@ export class App {
   protected readonly auth = inject(Auth);
   protected readonly krume = inject(Krume);
   protected readonly verbindung = inject(Verbindung);
+
+  /**
+   * Nur angefordert, damit es den Dienst gibt.
+   *
+   * `Sitzungsende` hat keine Oberflaeche -- es hoert zu und fuehrt zur
+   * Anmeldung, wenn die Sitzung von aussen endet. Ohne diese Zeile wuerde es
+   * nie erzeugt, denn niemand sonst fragt danach. Der Rahmen ist der richtige
+   * Ort: Er steht auf jeder Seite.
+   */
+  protected readonly sitzungsende = inject(Sitzungsende);
 }

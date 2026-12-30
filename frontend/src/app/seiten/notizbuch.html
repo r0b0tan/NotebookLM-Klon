@@ -32,7 +32,17 @@
       </button>
     </div>
 
+    <!--
+      `inert`, solange die Blase offen ist.
+
+      Der Schleier nimmt dem Chat die Maus, nicht aber die Tastatur: Ohne das
+      hier lief der Tabulator erst durch Belegziffern und Fragefeld hinter
+      dem Schleier, bevor er in die Blase kam -- gemessen, nicht vermutet.
+      Die Referenz macht es genauso falsch; `inert` ändert kein Pixel und
+      räumt es für Tastatur und Vorlesehilfe zugleich.
+    -->
     <app-chat-karte
+      [attr.inert]="sheetOffen() ? '' : null"
       [verlauf]="verlauf()"
       [quellen]="sources()"
       [fragt]="fragt()"

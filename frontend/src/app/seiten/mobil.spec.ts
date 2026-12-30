@@ -393,6 +393,32 @@ describe('Die Ansicht auf schmalen Geraeten', () => {
       }
     });
   });
+  describe('was hinter dem Schleier liegt', () => {
+    it('ist inert, solange die Blase offen ist', async () => {
+      // Der Schleier nimmt dem Chat die Maus, nicht die Tastatur. Ohne
+      // `inert` lief der Tabulator erst durch Belegziffern und Fragefeld
+      // dahinter. Dass daraus wirklich eine Sperre fuer den Fokus wird,
+      // prueft der Browsertest -- jsdom setzt `inert` nicht um.
+      const fixture = await aufbauen(true);
+      expect(el(fixture, 'app-chat-karte')!.hasAttribute('inert')).toBe(false);
+
+      await belegKlicken(fixture, 1);
+      expect(el(fixture, 'app-chat-karte')!.hasAttribute('inert')).toBe(true);
+
+      pruef(fixture, 'sheet-schliessen')!.click();
+      await beruhigen(fixture);
+      expect(el(fixture, 'app-chat-karte')!.hasAttribute('inert')).toBe(false);
+    });
+
+    it('bleibt am breiten Fenster bedienbar', async () => {
+      // Dort gibt es keinen Schleier ueber dem Chat -- ein `inert` waere hier
+      // kein Schoenheitsfehler, sondern eine tote Haelfte der Seite.
+      const fixture = await aufbauen(false);
+      await belegKlicken(fixture, 1);
+      expect(el(fixture, 'app-chat-karte')!.hasAttribute('inert')).toBe(false);
+    });
+  });
+
   describe('die Wischgeste', () => {
     /* Die Referenz gibt vor: nach oben vergroessern, nach unten verkleinern,
      * aus dem kleinen Zustand nach unten schliessen -- und das alles nur am

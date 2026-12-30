@@ -526,6 +526,63 @@ test.describe('Ein Notizbuch benutzen', () => {
     }
   });
 
+  test('bei offener Blase bleibt der Tabulator in der Blase', async ({ page }) => {
+    // Der Schleier haelt die Maus ab, nicht die Tastatur. Gemessen hat eine
+    // Probe genau das: Tab lief erst durch Belegziffer und Fragefeld hinter
+    // dem Schleier. Seitdem ist der Chat `inert`, solange die Blase offen
+    // ist. Das laesst sich nur im Browser pruefen -- jsdom setzt `inert`
+    // nicht um, dort stuende nur das Attribut.
+    await page.setViewportSize({ width: 390, height: 844 });
+    await anmelden(page);
+    const titel = await notizbuchAnlegen(page, 'Tastatur');
+    try {
+      await hochladen(page, FIXTURE);
+      await page.getByTestId('frage').fill(FRAGE);
+      await page.getByTestId('absenden').click();
+      await expect(page.locator('[data-rolle="assistant"]')).toHaveCount(1, { timeout: 30_000 });
+
+      const beleg = page.locator('[data-rolle="assistant"]').first().getByTestId('beleg-1');
+      await beleg.scrollIntoViewIfNeeded();
+      await beleg.click();
+      await expect(page.locator('#sources')).toHaveClass(/is-open/, { timeout: 30_000 });
+
+      // Zehn Mal Tab und jedes Mal fragen, wo der Fokus steht -- in einem
+      // Zug erhoben, damit Lage und Ziel zusammen gelten (F-39).
+      const stationen: string[] = [];
+      for (let i = 0; i < 10; i++) {
+        await page.keyboard.press('Tab');
+        stationen.push(
+          await page.evaluate(() => {
+            const a = document.activeElement as HTMLElement | null;
+            if (!a || a === document.body) {
+              return 'ausserhalb';
+            }
+            if (a.closest('#sources')) {
+              return 'blase';
+            }
+            if (a.closest('app-chat-karte')) {
+              return 'CHAT';
+            }
+            return 'rahmen';
+          }),
+        );
+      }
+
+      expect(
+        stationen.filter((s) => s === 'CHAT'),
+        `Der Fokus lief hinter den Schleier: ${stationen.join(' -> ')}`,
+      ).toHaveLength(0);
+      // Nach unten abgegrenzt: Die Blase selbst muss erreichbar bleiben,
+      // sonst waere die Pruefung auch mit einer unbedienbaren Seite gruen.
+      expect(
+        stationen.filter((s) => s === 'blase').length,
+        `Die Blase war gar nicht erreichbar: ${stationen.join(' -> ')}`,
+      ).toBeGreaterThan(1);
+    } finally {
+      await aufraeumen(page, titel);
+    }
+  });
+
   test('die Quellenleiste gibt „+ PDF“ wieder frei, wenn man sie schiebt', async ({ page }) => {
     // Auf schmalen Geraeten steht "Quellen verwalten" in der Quellenleiste,
     // festgeklebt am rechten Rand (Paket 4). Bei mehreren Quellen scrollt die
