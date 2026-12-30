@@ -57,6 +57,14 @@ interface Bildmitte {
   readonly y: number;
 }
 
+/** Wo die Maus und wo der Bildausschnitt stand, als die Seite gegriffen wurde. */
+interface Zug {
+  readonly mausX: number;
+  readonly mausY: number;
+  readonly links: number;
+  readonly oben: number;
+}
+
 /**
  * PDF-Betrachter, der **genau eine Seite** rendert - die gerade gebrauchte.
  *
@@ -141,6 +149,10 @@ export class PdfViewer {
   private readonly injector = inject(Injector);
   /** Die Fundstelle, zu der schon gesprungen wurde. */
   private angesprungen: Citation | null = null;
+
+  /** Steht die Seite ueber, gibt es also etwas zu ziehen? */
+  protected readonly ziehbar = signal(false);
+  private zug: Zug | null = null;
 
   constructor() {
     // 1. Dokument laden.
@@ -344,6 +356,51 @@ export class PdfViewer {
       this.renderedPage.set(layout.page.number);
       this.painted.set(true);
     }
+  }
+
+  protected ziehbarPruefen(): void {
+    const host = this.container()?.nativeElement;
+    this.ziehbar.set(
+      !!host && (host.scrollWidth > host.clientWidth || host.scrollHeight > host.clientHeight),
+    );
+  }
+
+  /** Greift die Seite mit der linken Maustaste.
+   *
+   * Nicht bei Beruehrung: Mit dem Finger schiebt der Browser den Bereich schon
+   * selbst, samt Nachlauf. Beides zusammen bewegte die Seite doppelt.
+   */
+  protected zugBeginnen(ereignis: PointerEvent): void {
+    const host = this.container()?.nativeElement;
+    if (!host || ereignis.pointerType === 'touch' || ereignis.button !== 0) {
+      return;
+    }
+    // Mit dem Fang kommen die Bewegungen auch an, wenn die Maus die Karte
+    // verlaesst -- und das Loslassen dort beendet den Zug.
+    (ereignis.currentTarget as HTMLElement).setPointerCapture(ereignis.pointerId);
+    this.zug = {
+      mausX: ereignis.clientX,
+      mausY: ereignis.clientY,
+      links: host.scrollLeft,
+      oben: host.scrollTop,
+    };
+  }
+
+  /** Schiebt den Bildausschnitt der Maus nach, solange sie gedrueckt ist.
+   *
+   * Ob das gilt, sagt der Fang und kein eigenes Kennzeichen: Der Browser gibt
+   * ihn beim Loslassen, beim Abbruch und beim Verschwinden der Seite von
+   * selbst frei. Ein Kennzeichen koennte dabei haengen bleiben, und die Seite
+   * klebte an der Maus.
+   */
+  protected zugFolgen(ereignis: PointerEvent): void {
+    const host = this.container()?.nativeElement;
+    const seite = ereignis.currentTarget as HTMLElement;
+    if (!host || !this.zug || !seite.hasPointerCapture(ereignis.pointerId)) {
+      return;
+    }
+    host.scrollLeft = this.zug.links - (ereignis.clientX - this.zug.mausX);
+    host.scrollTop = this.zug.oben - (ereignis.clientY - this.zug.mausY);
   }
 
   /** Haelt beim Zoomen die Stelle fest, die gerade in der Mitte steht.

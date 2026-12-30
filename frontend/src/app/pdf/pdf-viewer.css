@@ -30,6 +30,17 @@
      verteilt den Rest gleichmaessig und ruecke sie in die Mitte -- so, wie
      `.pdf-page { margin: 0 auto }` es in der Referenz tut. */
   margin-inline: auto;
+  /* Sonst markierte ein Zug, der die Seite verlaesst, den Text daneben. */
+  user-select: none;
+}
+
+/* Die Hand nur, wenn die Seite uebersteht. */
+.seite.ziehbar {
+  cursor: grab;
+}
+
+.seite.ziehbar:active {
+  cursor: grabbing;
 }
 
 .seite canvas {

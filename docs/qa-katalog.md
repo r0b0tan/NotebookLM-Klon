@@ -148,6 +148,7 @@ Eine Datei, die **kein** PDF ist, braucht es auch — etwa ein Bildschirmfoto.
 | QA-30 | Zweiter Beleg | Einen anderen Beleg derselben Antwort anklicken | Es wird umgeschaltet, ohne dass das PDF komplett neu laedt. Siehe F-15. | nein |
 | QA-59 | Stelle beim Zoomen | Von der Markierung wegscrollen, dann vergroessern | Die gelesene Stelle bleibt in der Mitte; der Betrachter springt nicht zur Markierung. | ja |
 | QA-60 | Markierung ausblenden | Beleg anklicken, Auge in der Leiste anklicken, danach den Beleg erneut anklicken | Die Markierung verschwindet, Seite und Stelle bleiben. Der Klick auf den Beleg zeigt sie wieder. | ja |
+| QA-61 | Seite ziehen | Auf 200 % stellen, die Seite mit gedrueckter Maustaste in alle Richtungen ziehen, auch ueber den Rand der Karte hinaus | Die Seite folgt der Maus bis in jede Ecke und bleibt nach dem Loslassen stehen. | ja |
 
 ## 5. Folgefragen im selben Verlauf
 

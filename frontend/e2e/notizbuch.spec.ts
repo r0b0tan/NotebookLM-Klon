@@ -574,6 +574,19 @@ test.describe('Ein Notizbuch benutzen', () => {
       await expect(markierung).toBeAttached();
       expect((await zustand(2)).mitte).toBeCloseTo(0.75, 2);
 
+      // Auch in der Karte folgt die Seite der gedrueckten Maus. Die Karte ist
+      // selbst Ablageflaeche fuer Dateien und darf das nicht abfangen.
+      const lage = () => viewer.evaluate((v) => ({ x: v.scrollLeft, y: v.scrollTop }));
+      const davor = await lage();
+      const griff = { x: flaeche.x + flaeche.width / 2, y: flaeche.y + flaeche.height / 2 };
+      await page.mouse.move(griff.x, griff.y);
+      await page.mouse.down();
+      await page.mouse.move(griff.x + 90, griff.y + 70, { steps: 5 });
+      await page.mouse.up();
+      const danach = await lage();
+      expect(davor.x - danach.x).toBeCloseTo(90, 0);
+      expect(davor.y - danach.y).toBeCloseTo(70, 0);
+
       // Der Klick auf den Beleg blendet wieder ein und holt die Stelle zurueck.
       await page.getByTestId('markierung-umschalten').click();
       await expect(page.getByTestId('markierung')).toHaveCount(0);

@@ -360,6 +360,88 @@ test.describe('Zitat-Navigation', () => {
     expect(large.w).toBeCloseTo(small.w, 2);
   });
 
+  test('die vergroesserte Seite laesst sich mit der Maus in jede Ecke ziehen', async ({ page }) => {
+    // Schmal genug, dass die Seite bei 175 % in beide Richtungen uebersteht.
+    await page.setViewportSize({ width: 900, height: 700 });
+    await openDocument(page, 'duplicate');
+    await setZoom(page, 1.75);
+
+    const viewer = page.getByTestId('pdf-viewer');
+    await viewer.evaluate((v) => v.scrollTo(0, 0));
+    await viewer.scrollIntoViewIfNeeded();
+    const box = (await viewer.boundingBox())!;
+    const mitte = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+    const lage = () =>
+      viewer.evaluate((v) => ({
+        x: v.scrollLeft,
+        y: v.scrollTop,
+        maxX: v.scrollWidth - v.clientWidth,
+        maxY: v.scrollHeight - v.clientHeight,
+      }));
+    const ziehen = async (dx: number, dy: number) => {
+      await page.mouse.move(mitte.x, mitte.y);
+      await page.mouse.down();
+      await page.mouse.move(mitte.x + dx, mitte.y + dy, { steps: 5 });
+      await page.mouse.up();
+    };
+
+    const anfang = await lage();
+    expect(anfang.maxX, 'Seitlich steht nichts ueber').toBeGreaterThan(100);
+    expect(anfang.maxY, 'Nach unten steht nichts ueber').toBeGreaterThan(100);
+
+    // Die Seite folgt der Maus genau: nach links oben gezogen, kommt zum
+    // Vorschein, was rechts unten liegt.
+    await ziehen(-80, -60);
+    expect(await lage()).toMatchObject({ x: 80, y: 60 });
+
+    // Nach dem Loslassen bewegt die Maus nichts mehr.
+    await page.mouse.move(mitte.x + 50, mitte.y + 50);
+    expect(await lage()).toMatchObject({ x: 80, y: 60 });
+
+    // Ueber den Rand des Betrachters hinaus und dort losgelassen: Der Zug geht
+    // draussen weiter, und die Seite klebt danach nicht an der Maus.
+    await viewer.evaluate((v) => v.scrollTo(0, 0));
+    await page.mouse.move(box.x + 40, mitte.y);
+    await page.mouse.down();
+    await page.mouse.move(box.x - 10, mitte.y, { steps: 5 });
+    expect(await lage()).toMatchObject({ x: 50, y: 0 });
+    await page.mouse.up();
+    await page.mouse.move(mitte.x, mitte.y);
+    expect(await lage()).toMatchObject({ x: 50, y: 0 });
+
+    // Bis in die gegenueberliegende Ecke und zurueck.
+    for (let i = 0; i < 12; i++) {
+      await ziehen(-300, -250);
+    }
+    const ecke = await lage();
+    expect(Math.abs(ecke.x - ecke.maxX)).toBeLessThanOrEqual(1);
+    expect(Math.abs(ecke.y - ecke.maxY)).toBeLessThanOrEqual(1);
+    for (let i = 0; i < 12; i++) {
+      await ziehen(300, 250);
+    }
+    expect(await lage()).toMatchObject({ x: 0, y: 0 });
+  });
+
+  test('der Mauszeiger verspricht das Ziehen nur, wo es etwas zu ziehen gibt', async ({ page }) => {
+    await page.setViewportSize({ width: 900, height: 700 });
+    await openDocument(page, 'duplicate');
+    const seite = page.locator('[data-page-wrapper]');
+    const zeiger = () => seite.evaluate((s) => getComputedStyle(s).cursor);
+
+    await setZoom(page, 1.75);
+    await seite.hover();
+    expect(await zeiger()).toBe('grab');
+    await page.mouse.down();
+    expect(await zeiger()).toBe('grabbing');
+    await page.mouse.up();
+
+    // Hoch genug, dass die Seite bei 100 % ganz hineinpasst.
+    await page.setViewportSize({ width: 1300, height: 1500 });
+    await setZoom(page, 1);
+    await seite.hover();
+    expect(await zeiger()).toBe('auto');
+  });
+
   test('gedreht und beschnitten zugleich: Markierung sitzt auf dem Text', async ({ page }) => {
     await openDocument(page, 'rotated_cropbox');
     await selectCitation(page, 'rotated_cropbox-s1-1');

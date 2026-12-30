@@ -2004,6 +2004,9 @@ waechst hier also bewusst.
 3. Der Betrachter springt nur noch beim Klick auf einen Beleg zur Markierung.
    Vorher tat er es nach jedem Zeichnen, also auch nach jedem Zoomschritt und
    beim Zurueckblaettern auf die Seite. Beim Zoomen bleibt die Bildmitte stehen.
+4. Steht die Seite ueber, laesst sie sich mit gedrueckter Maustaste ziehen. *Von
+   Christoph beim Ausprobieren verlangt: Vergroessern allein zeigte einen
+   Ausschnitt, aber nicht den, den man sehen wollte.*
 
 **Verworfen:**
 
