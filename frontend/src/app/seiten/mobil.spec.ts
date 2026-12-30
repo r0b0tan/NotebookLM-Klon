@@ -130,6 +130,26 @@ function pruef(fixture: Fixture, testid: string): HTMLElement | null {
   return el(fixture, `[data-testid="${testid}"]`);
 }
 
+/** Wischt von `von` nach `bis` (Pixel von oben) auf dem genannten Element.
+ *
+ * jsdom kennt weder `TouchEvent` noch `Touch`, deshalb ein gewoehnliches
+ * `Event` mit den beiden Listen, die der Handler liest. Gefahren wird ueber
+ * das DOM und nicht ueber die Methode der Komponente: Sonst bliebe
+ * ungeprueft, dass die Bindung am richtigen Element haengt.
+ */
+function wischen(fixture: Fixture, auswahl: string, von: number, bis: number): void {
+  const ziel = el(fixture, auswahl)!;
+  const tupfer = (typ: string, y: number): void => {
+    const ereignis = new Event(typ, { bubbles: true });
+    const punkt = { clientY: y };
+    Object.defineProperty(ereignis, 'touches', { value: typ === 'touchend' ? [] : [punkt] });
+    Object.defineProperty(ereignis, 'changedTouches', { value: [punkt] });
+    ziel.dispatchEvent(ereignis);
+  };
+  tupfer('touchstart', von);
+  tupfer('touchend', bis);
+}
+
 async function belegKlicken(fixture: Fixture, nummer: number): Promise<void> {
   pruef(fixture, `beleg-${nummer}`)!.click();
   await beruhigen(fixture);
@@ -371,6 +391,108 @@ describe('Die Ansicht auf schmalen Geraeten', () => {
         ) as NodeListOf<HTMLElement>;
         expect(alle, `schmal=${schmal}`).toHaveLength(1);
       }
+    });
+  });
+  describe('die Wischgeste', () => {
+    /* Die Referenz gibt vor: nach oben vergroessern, nach unten verkleinern,
+     * aus dem kleinen Zustand nach unten schliessen -- und das alles nur am
+     * Griff oder am Kopf, nicht im Dokument. Vierzig Pixel sind die Schwelle.
+     *
+     * Vorher gab es dazu keinen einzigen Test: Die Geste tat von Anfang an,
+     * was sie sollte, und wurde gerade deshalb nie geprueft. */
+
+    async function offeneBlase(): Promise<Fixture> {
+      const fixture = await aufbauen(true);
+      await belegKlicken(fixture, 1);
+      return fixture;
+    }
+
+    it('nach oben macht sie gross', async () => {
+      const fixture = await offeneBlase();
+      expect(blase(fixture).voll).toBe(false);
+
+      wischen(fixture, '.sheet__grip', 400, 280);
+      await beruhigen(fixture);
+
+      expect(blase(fixture)).toMatchObject({ offen: true, voll: true });
+    });
+
+    it('noch einmal nach oben laesst sie gross', async () => {
+      // Nach oben vergroessert, es schaltet nicht um: Die Referenz fuegt
+      // `is-full` hinzu, sie wechselt es nicht. Wer hier einen Umschalter
+      // einbaut, klappt die Blase beim zweiten Wisch wieder zusammen.
+      const fixture = await offeneBlase();
+      wischen(fixture, '.sheet__grip', 400, 280);
+      await beruhigen(fixture);
+
+      wischen(fixture, '.sheet__grip', 400, 280);
+      await beruhigen(fixture);
+
+      expect(blase(fixture).voll).toBe(true);
+    });
+
+    it('nach unten macht die grosse Blase wieder klein, ohne sie zu schliessen', async () => {
+      const fixture = await offeneBlase();
+      wischen(fixture, '.sheet__grip', 400, 280);
+      await beruhigen(fixture);
+
+      wischen(fixture, '.sheet__head', 280, 400);
+      await beruhigen(fixture);
+
+      expect(blase(fixture)).toMatchObject({ offen: true, voll: false });
+    });
+
+    it('nach unten schliesst die kleine Blase', async () => {
+      const fixture = await offeneBlase();
+
+      wischen(fixture, '.sheet__head', 280, 400);
+      await beruhigen(fixture);
+
+      expect(blase(fixture)).toMatchObject({ offen: false, schleier: false, ansicht: 'chat' });
+    });
+
+    /* Nach **jedem** Wisch nachsehen, nicht erst am Ende.
+     *
+     * Die erste Fassung dieser beiden Tests wischte hin und zurueck und
+     * verglich den Endzustand -- und war damit blind: Mit abgeschalteter
+     * Schwelle vergroesserte der erste Wisch und der zweite verkleinerte
+     * wieder, unterm Strich sah alles unveraendert aus. Beide Gegenproben
+     * blieben gruen. Dieselbe Falle wie F-45: Eine Pruefung, die zwei
+     * gegenlaeufige Schritte zusammen misst, misst gar nichts. */
+
+    it('ein kurzer Wisch bewegt nichts', async () => {
+      // Sonst schliesst schon ein Wackeln beim Antippen die Blase.
+      const fixture = await offeneBlase();
+
+      wischen(fixture, '.sheet__head', 400, 361);
+      await beruhigen(fixture);
+      expect(blase(fixture), 'nach 39 Pixeln nach oben').toMatchObject({
+        offen: true,
+        voll: false,
+      });
+
+      wischen(fixture, '.sheet__head', 400, 439);
+      await beruhigen(fixture);
+      expect(blase(fixture), 'nach 39 Pixeln nach unten').toMatchObject({
+        offen: true,
+        voll: false,
+      });
+    });
+
+    it('ein Wisch ausserhalb von Griff und Kopf bewegt nichts', async () => {
+      // Im Dokument blaettert und scrollt man -- dabei darf die Blase weder
+      // aufgehen noch zugehen. Geprueft am Fuss der Blase: Der liegt
+      // innerhalb der Karte, gehoert aber nicht zur Greifflaeche.
+      const fixture = await offeneBlase();
+      expect(el(fixture, '#sources .sheet__foot'), 'der Fuss fehlt').not.toBeNull();
+
+      wischen(fixture, '.sheet__foot', 700, 500);
+      await beruhigen(fixture);
+      expect(blase(fixture), 'nach oben gewischt').toMatchObject({ offen: true, voll: false });
+
+      wischen(fixture, '.sheet__foot', 500, 700);
+      await beruhigen(fixture);
+      expect(blase(fixture), 'nach unten gewischt').toMatchObject({ offen: true, voll: false });
     });
   });
 });

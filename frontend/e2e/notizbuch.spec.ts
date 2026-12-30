@@ -15,6 +15,7 @@ import { KONTEN } from './konten';
 const FIXTURE = '../backend/tests/fixtures/rag.pdf';
 const OHNE_TEXT = '../backend/tests/fixtures/no_text.pdf';
 const GROSS = '../backend/tests/fixtures/gross.pdf';
+const MEHRSEITIG = '../backend/tests/fixtures/multipage.pdf';
 const GROSS_FRAGE = 'Wie lautet die Notfallkennung?';
 const GROSS_SEITE = 180;
 const ZWEITE_FRAGE = 'Was regelt Anhang 42?';
@@ -520,6 +521,67 @@ test.describe('Ein Notizbuch benutzen', () => {
       await umschalter.getByTestId('ansicht-quellen').click();
       await expect(page.locator('.workspace')).toHaveAttribute('data-view', 'sources');
       await expect(karte).toBeVisible();
+    } finally {
+      await aufraeumen(page, titel);
+    }
+  });
+
+  test('die Quellenleiste gibt „+ PDF“ wieder frei, wenn man sie schiebt', async ({ page }) => {
+    // Auf schmalen Geraeten steht "Quellen verwalten" in der Quellenleiste,
+    // festgeklebt am rechten Rand (Paket 4). Bei mehreren Quellen scrollt die
+    // Leiste waagerecht, und am Anfang liegt der Knopf ueber "+ PDF". Das ist
+    // gewollt -- aber "+ PDF" muss nach dem Schieben vollstaendig frei und
+    // anklickbar sein. Faellt `flex: none` weg oder wird der Farbverlauf
+    // breiter, waere der Upload auf dem Telefon unerreichbar, und bisher
+    // haette das kein Test bemerkt.
+    await page.setViewportSize({ width: 390, height: 844 });
+    await anmelden(page);
+    const titel = await notizbuchAnlegen(page, 'Leiste');
+    try {
+      await hochladen(page, FIXTURE);
+      await hochladen(page, MEHRSEITIG);
+      await page.getByTestId('ansicht-quellen').click();
+      await expect(page.locator('.workspace')).toHaveAttribute('data-view', 'sources');
+
+      const leiste = page.getByTestId('quellenliste');
+      const plus = page.getByTestId('pdf-hinzufuegen');
+      const punkte = page.getByTestId('quellen-verwalten');
+
+      // Der ⋯-Knopf liegt im Bild, egal wie weit die Leiste geschoben ist.
+      // Dafuer klebt er.
+      for (const wohin of ['anfang', 'ende'] as const) {
+        await leiste.evaluate((e, w) => {
+          e.scrollLeft = w === 'ende' ? e.scrollWidth : 0;
+        }, wohin);
+        const kasten = await punkte.boundingBox();
+        expect(kasten, `⋯ fehlt am ${wohin}`).not.toBeNull();
+        expect(kasten!.x, `⋯ links aus dem Bild am ${wohin}`).toBeGreaterThanOrEqual(-1);
+        expect(kasten!.x + kasten!.width, `⋯ rechts aus dem Bild am ${wohin}`).toBeLessThanOrEqual(
+          391,
+        );
+      }
+
+      // Und ganz nach rechts geschoben gibt er "+ PDF" frei. Beides in einem
+      // Zug erhoben: Ob der Knopf frei liegt, haengt an beiden Kaesten
+      // zugleich (F-39).
+      const lage = await page.evaluate(() => {
+        const l = document.querySelector('[data-testid="quellenliste"]')!;
+        l.scrollLeft = l.scrollWidth;
+        const r = (sel: string) => document.querySelector(sel)?.getBoundingClientRect() ?? null;
+        const rp = r('[data-testid="pdf-hinzufuegen"]');
+        const rk = r('[data-testid="quellen-verwalten"]');
+        if (!rp || !rk) {
+          return null;
+        }
+        return { ueberlappung: Math.round(rp.right - rk.left), plusBreite: Math.round(rp.width) };
+      });
+      expect(lage, 'einer der beiden Knoepfe fehlt').not.toBeNull();
+      expect(lage!.plusBreite, '„+ PDF“ hat keine Breite').toBeGreaterThan(0);
+      expect(lage!.ueberlappung, '„+ PDF“ bleibt vom ⋯ verdeckt').toBeLessThanOrEqual(0);
+
+      // Nach oben abgegrenzt: nicht nur sichtbar, sondern auch benutzbar.
+      await plus.click();
+      await expect(page.getByTestId('dateien')).toHaveCount(1);
     } finally {
       await aufraeumen(page, titel);
     }
