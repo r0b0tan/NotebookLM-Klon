@@ -22,6 +22,11 @@ import { Notizbuch } from './notizbuch';
  * Die Namensliste `FEHLER_TEXT` in der Komponente greift hier bewusst nicht:
  * Sie uebersetzt den `error_code` einer **vorhandenen** Quelle. Bei einer
  * Dublette entsteht gar keine Quelle.
+ *
+ * Seit Paket 3 steht der Satz nicht mehr im Seitenbanner, sondern in der Zeile
+ * der abgewiesenen Datei im Upload-Dialog -- dort, wo der Nutzer gerade
+ * hinsieht. Der Gegenstand der Zusicherung ist derselbe geblieben: der Satz
+ * des Servers, mitsamt dem Namen der Quelle, die schon da ist.
  */
 
 const NOTIZBUCH: Notebook = {
@@ -45,16 +50,22 @@ class ApiDouble {
   messages(): Promise<Message[]> {
     return Promise.resolve([]);
   }
-  quelleHochladen(): Promise<Source> {
+  quelleHochladen(): { ergebnis: Promise<Source>; abbrechen: () => void } {
     this.uploads += 1;
-    return Promise.reject(new ApiError(409, 'duplicate_source', MELDUNG));
+    return {
+      ergebnis: Promise.reject(new ApiError(409, 'duplicate_source', MELDUNG)),
+      abbrechen: () => undefined,
+    };
+  }
+  grenzen(): Promise<{ max_upload_bytes: number }> {
+    return Promise.resolve({ max_upload_bytes: 26_214_400 });
   }
 }
 
-/** Ein Change-Ereignis eines Datei-Eingabefeldes, nachgestellt. */
-function dateiEreignis(): Event {
-  const eingabe = { files: [new File(['%PDF-'], 'bericht.pdf')], value: 'bericht.pdf' };
-  return { target: eingabe } as unknown as Event;
+/** Eine PDF-Datei, die die Vorabpruefung besteht -- abgewiesen wird sie erst
+ *  vom Server, und genau darum geht es hier. */
+function pdf(): File {
+  return new File(['%PDF-'], 'bericht.pdf', { type: 'application/pdf' });
 }
 
 describe('Dieselbe Datei ein zweites Mal', () => {
@@ -92,31 +103,31 @@ describe('Dieselbe Datei ein zweites Mal', () => {
     return fixture;
   }
 
+  async function hochladenLassen(fixture: ComponentFixture<Notizbuch>): Promise<void> {
+    const komponente = fixture.componentInstance as unknown as {
+      dateienAnnehmen(dateien: File[]): Promise<void>;
+    };
+    await komponente.dateienAnnehmen([pdf()]);
+    await beruhigen(fixture);
+  }
+
   it('zeigt die Meldung des Servers, mitsamt dem vorhandenen Dateinamen', async () => {
     const fixture = await seite();
-    const komponente = fixture.componentInstance as unknown as {
-      hochladen(ereignis: Event): Promise<void>;
-    };
 
-    await komponente.hochladen(dateiEreignis());
-    await beruhigen(fixture);
+    await hochladenLassen(fixture);
 
-    const banner = fixture.nativeElement.querySelector('[data-testid="seitenfehler"]');
-    expect(banner).not.toBeNull();
+    const zeile = fixture.nativeElement.querySelector('[data-testid^="meldung-"]');
+    expect(zeile).not.toBeNull();
     // Nach oben abgegrenzt: nicht irgendein Fehlertext, sondern der Satz des
     // Servers mit dem Namen der Quelle, die schon da ist.
-    expect(banner.textContent).toContain('bericht.pdf');
-    expect(banner.textContent).toContain('liegt in diesem Notizbuch bereits');
+    expect(zeile.textContent).toContain('bericht.pdf');
+    expect(zeile.textContent).toContain('liegt in diesem Notizbuch bereits');
   });
 
   it('legt keine Quelle in der Liste an', async () => {
     const fixture = await seite();
-    const komponente = fixture.componentInstance as unknown as {
-      hochladen(ereignis: Event): Promise<void>;
-    };
 
-    await komponente.hochladen(dateiEreignis());
-    await beruhigen(fixture);
+    await hochladenLassen(fixture);
 
     // Der abgewiesene Upload darf die Liste nicht anfassen: Eine Zeile, die
     // nur in der Oberflaeche existiert, verschwindet beim naechsten Neuladen

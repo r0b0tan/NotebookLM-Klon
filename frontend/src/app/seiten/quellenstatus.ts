@@ -1,4 +1,4 @@
-import type { Source } from '../core/api-model';
+import type { Source, SourceStatus } from '../core/api-model';
 
 /* Statustexte und Fortschritt einer Quelle.
  *
@@ -176,4 +176,88 @@ export function statusText(quelle: Source): string {
   return quelle.status === 'ready' && quelle.page_count
     ? `${text} · ${quelle.page_count} Seiten`
     : text;
+}
+
+/* --- Die Sprache der Design-Referenz ------------------------------------- */
+
+/**
+ * Der Statusname, den die Referenz in ihren Klassen fuehrt.
+ *
+ * Die Referenz kennt `queued` und `error`, die Datenbank `pending` und
+ * `failed`. Abgebildet wird hier und nicht im Schema: Eine Enum-Migration
+ * waere ein hoher Preis fuer zwei Woerter, und die Datenbanknamen stehen in
+ * Tests, Migrationen und Backend-Code.
+ */
+export function statusKlasse(status: SourceStatus): 'queued' | 'processing' | 'ready' | 'error' {
+  if (status === 'pending') {
+    return 'queued';
+  }
+  if (status === 'failed') {
+    return 'error';
+  }
+  return status;
+}
+
+/** Das kurze Etikett am Statuszeichen, woertlich wie in der Referenz. */
+const ETIKETT: Record<string, string> = {
+  queued: 'In Warteschlange',
+  processing: 'Wird verarbeitet',
+  ready: 'Bereit',
+  error: 'Fehler',
+};
+
+export function statusEtikett(status: SourceStatus): string {
+  return ETIKETT[statusKlasse(status)];
+}
+
+/**
+ * Eine Dateigroesse, wie sie in der Referenz steht: "24,1 MB".
+ *
+ * Megabyte zu 1000 Kilobyte, nicht zu 1024 - dieselbe Rechnung wie im
+ * Dateimanager des Betriebssystems. Wer 24,1 MB hochlaedt, soll nicht 23,0
+ * lesen und sich fragen, welche Datei das sein soll.
+ */
+export function groesse(bytes: number | null): string {
+  if (bytes === null) {
+    return '';
+  }
+  if (bytes < 1000) {
+    return `${bytes} B`;
+  }
+  if (bytes < 1_000_000) {
+    return `${(bytes / 1000).toFixed(1).replace('.', ',')} kB`;
+  }
+  return `${(bytes / 1_000_000).toFixed(1).replace('.', ',')} MB`;
+}
+
+/**
+ * Die Zusatzangabe unter dem Dateinamen in "Quellen verwalten".
+ *
+ * Sie sagt bei jedem Status etwas anderes, weil bei jedem Status etwas anderes
+ * interessiert: fertig die Groesse des Dokuments, laufend wie weit es ist,
+ * gescheitert warum. Steht nichts Genaueres fest, bleibt sie leer statt etwas
+ * zu behaupten.
+ */
+export function zeilenangabe(quelle: Source): string {
+  if (quelle.status === 'failed') {
+    const code = quelle.error_code ?? '';
+    const grund = FEHLER_TEXT[code] ?? 'Verarbeitung fehlgeschlagen.';
+    const rat = AUSWEG[code];
+    return rat ? `${grund} ${rat}` : grund;
+  }
+  if (quelle.status === 'ready') {
+    const teile = [
+      quelle.page_count ? `${quelle.page_count} Seiten` : '',
+      groesse(quelle.byte_size),
+    ].filter(Boolean);
+    return teile.join(' · ');
+  }
+  if (quelle.status === 'pending') {
+    return 'Wartet auf Verarbeitung';
+  }
+  const stand = fortschritt(quelle);
+  if (stand) {
+    return `${stand.einheit === 'Seiten' ? 'Seite' : 'Textstelle'} ${stand.fertig} von ${stand.gesamt}`;
+  }
+  return phaseText(quelle) ?? 'Wird verarbeitet';
 }

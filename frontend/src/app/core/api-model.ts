@@ -112,4 +112,13 @@ export interface PublicConfig {
    * er gerade das kostenpflichtige Modell befragt. Siehe `e2e/global-setup.ts`.
    */
   readonly llm_provider: string;
+  /**
+   * Obergrenzen des Uploads, wie das Backend sie nennt.
+   *
+   * Gefragt und nicht gewusst: Stuenden die Zahlen zusaetzlich im Bundle,
+   * waeren es zwei Wahrheiten, von denen eine veraltet, ohne dass es
+   * auffaellt -- derselbe Fall wie der QA-Katalog in F-38.
+   */
+  readonly max_upload_bytes: number;
+  readonly max_pages_per_pdf: number;
 }

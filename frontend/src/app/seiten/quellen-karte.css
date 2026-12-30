@@ -23,3 +23,16 @@
 .card.is-collapsed app-banner {
   display: none;
 }
+
+/* Die Karte als Ablageziel.
+ *
+ * Die Referenz kennt nur `.dropzone.is-over` -- und die Ablageflaeche gibt es
+ * nur, solange das Notizbuch leer ist. Zieht jemand eine Datei auf eine Karte,
+ * die schon Quellen hat, gaebe es ohne diese Regel keinerlei Rueckmeldung, und
+ * das Ablegen waere ein Sprung ins Dunkle. Dieselben beiden Angaben wie bei
+ * `.dropzone.is-over`, damit es nicht nach einem zweiten Entwurf aussieht.
+ */
+.card.is-over {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 6%, #fff);
+}

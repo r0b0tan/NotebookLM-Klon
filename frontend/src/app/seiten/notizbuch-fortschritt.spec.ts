@@ -7,6 +7,11 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { Api } from '../core/api';
 import type { Message, Notebook, Source, SourcePhase } from '../core/api-model';
 import { Notizbuch } from './notizbuch';
+// Unmittelbar aus `quellenstatus.ts`, seit die Texte und Zahlen dort liegen:
+// Zuvor fuehrte der Weg ueber eine Weiterleitung an der Komponente, die es
+// nach Paket 3 nicht mehr gibt. Die Zusicherung ist dieselbe und haengt jetzt
+// an der Stelle, an der die Entscheidung wirklich faellt.
+import { fortschritt, phaseText } from './quellenstatus';
 
 /**
  * Der Fortschrittsbalken beim Einlesen.
@@ -121,12 +126,17 @@ describe('Fortschrittsbalken beim Einlesen', () => {
       fixture = await aufbauen(inPhase('lesen', 140, 318));
     });
 
-    it('zeigt ein echtes progress-Element mit Wert und Maximum', () => {
-      const balken = el(fixture, 'balken-q-1') as HTMLProgressElement | null;
+    it('meldet Rolle, Wert und Maximum an Vorlesehilfen', () => {
+      // Kein natives <progress> mehr: Die Design-Referenz faerbt ein
+      // Kindelement (`.progress > i`), und ein <progress> kann keines haben.
+      // Die Zusicherung bleibt dieselbe -- der Balken nennt Rolle, Wert und
+      // Maximum --, nur steht sie jetzt als ARIA daran statt im Element.
+      const balken = el(fixture, 'balken-q-1');
       expect(balken).not.toBeNull();
-      expect(balken!.tagName.toLowerCase()).toBe('progress');
-      expect(balken!.value).toBe(140);
-      expect(balken!.max).toBe(318);
+      expect(balken!.getAttribute('role')).toBe('progressbar');
+      expect(balken!.getAttribute('aria-valuenow')).toBe('140');
+      expect(balken!.getAttribute('aria-valuemin')).toBe('0');
+      expect(balken!.getAttribute('aria-valuemax')).toBe('318');
     });
 
     it('uebersetzt den Phasennamen, statt ihn durchzureichen', () => {
@@ -233,7 +243,7 @@ describe('Fortschrittsbalken beim Einlesen', () => {
       expect(el(fixture, 'fortschritt-q-1')).toBeNull();
     });
 
-    it('liefert auch unmittelbar keine Zahlen fuer eine beendete Quelle', async () => {
+    it('liefert auch unmittelbar keine Zahlen fuer eine beendete Quelle', () => {
       // Direkt an der Methode, nicht ueber das DOM.
       //
       // Im Template blendet bereits `phaseText` alles aus, sobald die Quelle
@@ -243,19 +253,6 @@ describe('Fortschrittsbalken beim Einlesen', () => {
       // stehen, denn sie haengt nicht davon ab, dass jemand die beiden
       // Methoden im Template in dieser Reihenfolge aufruft. Damit sie etwas
       // zusichert, wird sie hier einzeln angefasst.
-      const fixture = await aufbauen(
-        quelle({
-          status: 'failed',
-          error_code: 'ingestion_interrupted',
-          phase: 'lesen',
-          phase_fertig: 240,
-          phase_gesamt: 400,
-        }),
-      );
-      const komponente = fixture.componentInstance as unknown as {
-        fortschritt(q: Source): unknown;
-        phaseText(q: Source): unknown;
-      };
       const beendet = quelle({
         status: 'failed',
         error_code: 'ingestion_interrupted',
@@ -263,8 +260,8 @@ describe('Fortschrittsbalken beim Einlesen', () => {
         phase_fertig: 240,
         phase_gesamt: 400,
       });
-      expect(komponente.phaseText(beendet)).toBeNull();
-      expect(komponente.fortschritt(beendet)).toBeNull();
+      expect(phaseText(beendet)).toBeNull();
+      expect(fortschritt(beendet)).toBeNull();
     });
 
     it('zeigt nichts, solange die Quelle nur wartet', async () => {
@@ -288,8 +285,8 @@ describe('Fortschrittsbalken beim Einlesen', () => {
 
     it('begrenzt einen Stand oberhalb der Gesamtzahl', async () => {
       const fixture = await aufbauen(inPhase('lesen', 400, 318));
-      const balken = el(fixture, 'balken-q-1') as HTMLProgressElement | null;
-      expect(balken!.value).toBe(318);
+      const balken = el(fixture, 'balken-q-1');
+      expect(balken!.getAttribute('aria-valuenow')).toBe('318');
       const text = el(fixture, 'fortschritt-zahlen-q-1')?.textContent ?? '';
       expect(text).toContain('318 von 318');
       expect(text).toContain('100 %');

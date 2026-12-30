@@ -77,7 +77,12 @@ async function notizbuchAnlegen(page: Page, zweck: string): Promise<string> {
 }
 
 async function hochladen(page: Page, datei: string): Promise<void> {
-  await page.getByTestId('datei').setInputFiles(datei);
+  // Seit Paket 3 fuehrt der Weg ueber den Upload-Dialog: In einem leeren
+  // Notizbuch ueber die Ablageflaeche, sonst ueber "+ PDF" im Kartenkopf.
+  const ablage = page.getByTestId('pdfs-waehlen');
+  await ((await ablage.count()) ? ablage : page.getByTestId('pdf-hinzufuegen')).click();
+  await page.getByTestId('dateien').setInputFiles(datei);
+
   // Auf den Endzustand warten, nicht auf eine feste Zeit: Das Einlesen laeuft
   // im Backend als Hintergrundaufgabe.
   await expect(page.locator('[data-testid^="quelle-"]').first()).not.toHaveAttribute(
@@ -85,6 +90,12 @@ async function hochladen(page: Page, datei: string): Promise<void> {
     /pending|processing/,
     { timeout: 90_000 },
   );
+
+  // Der Dialog darf offen bleiben, waehrend verarbeitet wird -- fuer die
+  // folgenden Pruefungen muss er aber weg: Sein Schleier liegt ueber der
+  // Ansicht, und ein Klick darunter ginge ins Leere.
+  await page.getByTestId('upload-fertig').click();
+  await expect(page.getByTestId('dialog-upload')).toHaveCount(0);
 }
 
 async function aufraeumen(page: Page, titel: string): Promise<void> {

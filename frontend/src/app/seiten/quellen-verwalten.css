@@ -1,0 +1,14 @@
+/* Der Dialog bringt seinen eigenen Rahmen mit; dieser Wirt soll keinen
+   zusaetzlichen Kasten in den Baum stellen. */
+:host {
+  display: contents;
+}
+
+/* Die Referenz gibt der Liste keinen eigenen Abstand, sondern stellt sie in
+   einen Rahmen mit `padding: 4px 20px 8px` (zustaende.html, Abschnitt 2).
+   Genauso hier: seitlich sorgt `.dialog__body` schon fuer den Abstand, also
+   bleiben die beiden senkrechten Werte. `.src-list` selbst bleibt damit
+   woertlich die der Referenz. */
+.verwalten__liste {
+  padding: 4px 0 8px;
+}

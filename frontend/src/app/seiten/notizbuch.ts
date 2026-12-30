@@ -10,22 +10,20 @@ import {
 
 import { Api } from '../core/api';
 import { Banner } from '../core/banner';
+import { Dialog } from '../core/dialog';
 import { Hinweise } from '../core/hinweise';
 import { Krume } from '../core/krume';
+import { Toasts } from '../core/toasts';
 import { spektrum } from '../core/quellenfarbe';
 import type { ApiCitation, Message, Notebook, Source } from '../core/api-model';
 import type { Citation } from '../pdf/citation';
-import {
-  ausweg,
-  fehlschlagText,
-  fortschritt,
-  phaseText,
-  statusText,
-  wiederholbar,
-} from './quellenstatus';
+import { fehlschlagText } from './quellenstatus';
 import { type Wortmeldung, zerlegen } from './wortmeldung';
 import { ChatKarte } from './chat-karte';
 import { QuellenKarte } from './quellen-karte';
+import { QuellenVerwalten } from './quellen-verwalten';
+import { UploadDialog } from './upload-dialog';
+import { Uploads } from './uploads';
 
 /** Die beiden Karten der Ansicht. Die Namen sind zugleich ihre Element-IDs
  * (`#chat`, `#sources`), weil das globale Blatt sie so anspricht. */
@@ -80,7 +78,10 @@ const POLL_MAX = 900;
  */
 @Component({
   selector: 'app-notizbuch',
-  imports: [Banner, ChatKarte, QuellenKarte],
+  imports: [Banner, ChatKarte, Dialog, QuellenKarte, QuellenVerwalten, UploadDialog],
+  // Die Warteschlange gehoert diesem Notizbuch, nicht der Anwendung: Zwei
+  // Notizbuecher teilen sich keine Uploads.
+  providers: [Uploads],
   changeDetection: ChangeDetectionStrategy.OnPush,
   // Esc schliesst das Vollbild. Am Host und nicht an `document`, damit der
   // Horcher mit der Komponente verschwindet -- ein vergessener Horcher auf
@@ -96,6 +97,8 @@ export class Notizbuch {
   private readonly api = inject(Api);
   private readonly hinweise = inject(Hinweise);
   private readonly krume = inject(Krume);
+  private readonly toasts = inject(Toasts);
+  protected readonly uploads = inject(Uploads);
 
   protected readonly notebook = signal<Notebook | null>(null);
   protected readonly sources = signal<readonly Source[]>([]);
@@ -103,7 +106,15 @@ export class Notizbuch {
   protected readonly laedt = signal(true);
   protected readonly fehler = signal<string | null>(null);
   protected readonly fragt = signal(false);
-  protected readonly laedtHoch = signal(false);
+
+  /** Welcher Dialog offen ist. Hoechstens einer, deshalb kein Stapel. */
+  protected readonly uploadOffen = signal(false);
+  protected readonly verwaltenOffen = signal(false);
+  /** Die Quelle, die gerade umbenannt oder entfernt werden soll. */
+  protected readonly umbenennenZiel = signal<Source | null>(null);
+  protected readonly entfernenZiel = signal<Source | null>(null);
+  protected readonly neuerName = signal('');
+  protected readonly nameLeer = signal(false);
 
   protected readonly pdfUrl = signal<string | null>(null);
   protected readonly citation = signal<Citation | null>(null);
@@ -150,6 +161,15 @@ export class Notizbuch {
   protected readonly zuMelden = computed(() => this.sources().filter((q) => q.status !== 'ready'));
 
   constructor() {
+    // Eine frisch angelegte Quelle kommt aus der Warteschlange herein. Sie
+    // gehoert in die Liste und braucht eine Statusabfrage - das Einlesen
+    // laeuft im Backend als Hintergrundaufgabe, und ihr Status ist die
+    // einzige Verbindung dorthin.
+    this.uploads.beiNeuerQuelle = (quelle) => {
+      this.sources.set([...this.sources(), quelle]);
+      void this.verarbeitungAbwarten(quelle.id);
+    };
+
     // Effekt statt Konstruktor: Routen-Eingaben sind im Konstruktor noch nicht
     // gesetzt, `this.id()` liefert dort nichts. Der Effekt laeuft, sobald die
     // Eingabe steht - und erneut, wenn in ein anderes Notizbuch gewechselt
@@ -287,23 +307,110 @@ export class Notizbuch {
 
   // --- Quellen -------------------------------------------------------------
 
-  protected async hochladen(ereignis: Event): Promise<void> {
-    const eingabe = ereignis.target as HTMLInputElement;
-    const datei = eingabe.files?.[0];
-    if (!datei) {
+  /**
+   * Nimmt gewaehlte oder gezogene Dateien an.
+   *
+   * Die Groessengrenze kommt vom Backend, nicht aus dem Bundle. Ist sie nicht
+   * zu bekommen, wird **nicht** abgelehnt: Eine geratene Grenze wiese im
+   * Zweifel eine Datei ab, die durchgegangen waere. Dann entscheidet das
+   * Backend, so wie vor Paket 3 auch.
+   */
+  protected async dateienAnnehmen(dateien: File[]): Promise<void> {
+    if (!dateien.length) {
       return;
     }
-    this.laedtHoch.set(true);
-    this.fehler.set(null);
+    this.uploadOffen.set(true);
+    let grenze = Number.POSITIVE_INFINITY;
     try {
-      const quelle = await this.api.quelleHochladen(this.id(), datei);
-      this.sources.set([...this.sources(), quelle]);
-      await this.verarbeitungAbwarten(quelle.id);
+      grenze = (await this.api.grenzen()).max_upload_bytes;
+    } catch {
+      // Absichtlich stumm: Der Upload laeuft trotzdem, und ein Banner ueber
+      // eine nicht abrufbare Konfiguration hilft dem Nutzer hier nicht.
+    }
+    this.uploads.annehmen(this.id(), dateien, grenze);
+  }
+
+  /** Schliesst den Upload-Dialog. Laufendes laeuft weiter. */
+  protected uploadSchliessen(): void {
+    this.uploadOffen.set(false);
+    // Erledigte Zeilen wegraeumen, damit der Dialog beim naechsten Oeffnen
+    // nicht mit dem Protokoll des letzten Mals beginnt.
+    this.uploads.leeren();
+  }
+
+  // --- Umbenennen, Entfernen, Herunterladen --------------------------------
+
+  protected umbenennenOeffnen(quelle: Source): void {
+    this.umbenennenZiel.set(quelle);
+    this.neuerName.set(quelle.filename);
+    this.nameLeer.set(false);
+  }
+
+  protected async umbenennenSpeichern(): Promise<void> {
+    const ziel = this.umbenennenZiel();
+    const name = this.neuerName().trim();
+    if (!ziel) {
+      return;
+    }
+    // Erst trimmen, dann pruefen - dieselbe Reihenfolge wie im Backend und in
+    // der Tabelle. Ein Name aus Leerzeichen ist leer (F-38).
+    if (!name) {
+      this.nameLeer.set(true);
+      return;
+    }
+    this.umbenennenZiel.set(null);
+    try {
+      const neu = await this.api.quelleUmbenennen(ziel.id, name);
+      this.sources.set(this.sources().map((q) => (q.id === neu.id ? neu : q)));
+      this.toasts.zeigen(`„${neu.filename}“ gespeichert`);
     } catch (fehler) {
       this.fehler.set(this.text(fehler));
-    } finally {
-      this.laedtHoch.set(false);
-      eingabe.value = '';
+    }
+  }
+
+  protected async entfernenBestaetigen(): Promise<void> {
+    const ziel = this.entfernenZiel();
+    if (!ziel) {
+      return;
+    }
+    this.entfernenZiel.set(null);
+    try {
+      await this.api.quelleEntfernen(ziel.id);
+      this.sources.set(this.sources().filter((q) => q.id !== ziel.id));
+      // Stand die entfernte Quelle im Betrachter, zeigt er jetzt auf eine
+      // Datei, die es nicht mehr gibt.
+      if (this.aktiveQuelle() === ziel.id) {
+        this.aktiveQuelle.set(null);
+        this.pdfUrl.set(null);
+        this.citation.set(null);
+        this.aktiverBeleg.set(null);
+      }
+      this.dateiUrls.delete(ziel.id);
+      this.toasts.zeigen(`${ziel.filename} entfernt`);
+      this.automatischWaehlen();
+    } catch (fehler) {
+      this.fehler.set(this.text(fehler));
+    }
+  }
+
+  /**
+   * Laedt die Datei herunter.
+   *
+   * Ueber eine eigens erzeugte Signed URL mit `Content-Disposition`, nicht
+   * ueber die gemerkte des Betrachters: Jene zeigt die Datei an. Der Anker
+   * wird im Code erzeugt und gleich wieder weggeworfen - ein dauerhafter Link
+   * im Markup traege eine URL, die nach fuenf Minuten ablaeuft.
+   */
+  protected async herunterladen(quelle: Source): Promise<void> {
+    try {
+      const { url } = await this.api.dateiUrl(quelle.id, true);
+      const anker = document.createElement('a');
+      anker.href = url;
+      anker.download = quelle.filename;
+      anker.rel = 'noopener';
+      anker.click();
+    } catch (fehler) {
+      this.fehler.set(this.text(fehler));
     }
   }
 
@@ -391,20 +498,12 @@ export class Notizbuch {
     );
   }
 
-  /** Der Text fuer den Hinweisstreifen: was war, und was nun zu tun ist. */
-  /* Weiterleitungen in `quellenstatus.ts`.
+  /** Der Text fuer den Hinweisstreifen: was war, und was nun zu tun ist.
    *
-   * Die Texte stehen dort, weil die Quellen-Karte dieselben braucht. Hier
-   * bleiben sie als Methoden erreichbar, weil der Fortschrittsblock weiterhin
-   * aus dieser Vorlage kommt -- und weil zwei bestehende Zusicherungen
-   * `phaseText` und `fortschritt` unmittelbar auf dieser Komponente aufrufen.
+   * Die einzige Weiterleitung, die hier bleibt: Seit der Fortschritt in der
+   * Quellen-Karte steht, braucht diese Vorlage die uebrigen Texte nicht mehr.
    */
-  protected fehlschlagText = fehlschlagText;
-  protected wiederholbar = wiederholbar;
-  protected ausweg = ausweg;
-  protected phaseText = phaseText;
-  protected fortschritt = fortschritt;
-  protected statusText = statusText;
+  private readonly fehlschlagText = fehlschlagText;
 
   // --- Fragen --------------------------------------------------------------
 

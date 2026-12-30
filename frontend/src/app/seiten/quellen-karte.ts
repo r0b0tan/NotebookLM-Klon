@@ -6,7 +6,14 @@ import { Leer } from '../core/leer';
 import { quellenfarbe } from '../core/quellenfarbe';
 import type { Citation } from '../pdf/citation';
 import { PdfViewer } from '../pdf/pdf-viewer';
-import { statusText } from './quellenstatus';
+import {
+  ausweg,
+  fortschritt,
+  phaseText,
+  statusText,
+  wiederholbar,
+  zeilenangabe,
+} from './quellenstatus';
 
 /** Die Quellenkarte: Reiter, Seitenwechsler und Betrachter.
  *
@@ -31,18 +38,30 @@ export class QuellenKarte {
   readonly spektrum = input.required<string>();
   readonly eingeklappt = input(false);
   readonly vollbild = input(false);
-  readonly laedtHoch = input(false);
 
   readonly quelleGewaehlt = output<string>();
-  readonly dateiGewaehlt = output<Event>();
+  /** Dateien, die auf die Karte gezogen wurden. */
+  readonly dateien = output<File[]>();
+  /** „+ PDF“ und „PDFs auswählen“: beide öffnen den Upload-Dialog. */
+  readonly hinzufuegen = output<void>();
+  readonly verwalten = output<void>();
+  readonly erneut = output<string>();
   readonly einklappen = output<void>();
   readonly vollbildUmschalten = output<void>();
+
+  /** Hängt gerade eine Datei über der Karte? */
+  protected readonly ueber = signal(false);
 
   /** Die angezeigte Seite. Der Betrachter schreibt hier ebenfalls hinein. */
   protected readonly seite = signal(1);
   protected readonly seitenzahl = signal(0);
 
   protected readonly statusText = statusText;
+  protected readonly wiederholbar = wiederholbar;
+  protected readonly ausweg = ausweg;
+  protected readonly angabe = zeilenangabe;
+  protected readonly phaseText = phaseText;
+  protected readonly fortschritt = fortschritt;
 
   protected readonly bereite = computed(
     () => this.quellen().filter((q) => q.status === 'ready').length,
@@ -89,6 +108,38 @@ export class QuellenKarte {
       ? 'Wähle oben eine Quelle aus oder klicke in einer Antwort auf eine Belegziffer.'
       : 'Sobald ein PDF eingelesen ist, steht es hier zum Lesen bereit.',
   );
+
+  /**
+   * Die Quelle, über die der Betrachter gerade etwas zu sagen hat.
+   *
+   * Die gewählte, wenn sie noch nicht lesbar ist -- sonst die erste, die noch
+   * arbeitet oder gescheitert ist. Ohne diesen Rückfall bliebe die Fläche beim
+   * ersten Upload leer: Gewählt ist dann nichts, weil es nichts Bereites zu
+   * wählen gibt, und gerade dann will man sehen, dass etwas läuft.
+   */
+  protected readonly imBlick = computed(() => {
+    const gewaehlt = this.quellen().find((q) => q.id === this.aktiveQuelle());
+    if (gewaehlt && gewaehlt.status !== 'ready') {
+      return gewaehlt;
+    }
+    return this.quellen().find((q) => q.status !== 'ready') ?? null;
+  });
+
+  protected ziehen(ereignis: DragEvent): void {
+    // Ohne `preventDefault` öffnet der Browser die Datei im Tab, sobald sie
+    // losgelassen wird -- und die Anwendung ist weg.
+    ereignis.preventDefault();
+    this.ueber.set(true);
+  }
+
+  protected fallengelassen(ereignis: DragEvent): void {
+    ereignis.preventDefault();
+    this.ueber.set(false);
+    const dateien = Array.from(ereignis.dataTransfer?.files ?? []);
+    if (dateien.length) {
+      this.dateien.emit(dateien);
+    }
+  }
 
   protected blaettern(schritt: number): void {
     const ziel = this.seite() + schritt;

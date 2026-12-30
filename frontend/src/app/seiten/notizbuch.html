@@ -27,76 +27,133 @@
       [pdfUrl]="pdfUrl()"
       [citation]="citation()"
       [spektrum]="spektrum()"
-      [laedtHoch]="laedtHoch()"
       [eingeklappt]="eingeklappt() === 'sources'"
       [vollbild]="vollbild() === 'sources'"
       (quelleGewaehlt)="quelleWaehlen($event)"
-      (dateiGewaehlt)="hochladen($event)"
+      (dateien)="dateienAnnehmen($event)"
+      (hinzufuegen)="uploadOffen.set(true)"
+      (verwalten)="verwaltenOffen.set(true)"
+      (erneut)="erneutVerarbeiten($event)"
       (einklappen)="einklappenUmschalten('sources')"
       (vollbildUmschalten)="vollbildUmschalten('sources')"
-    >
-      <!--
-        Fortschritt und Fehlschlag je Quelle.
-
-        Projiziert statt in der Karte gebaut, weil `phaseText` und
-        `fortschritt` an dieser Komponente haengen -- zwei bestehende
-        Zusicherungen rufen sie hier auf. Paket 3 gibt diesen Angaben ihren
-        eigentlichen Platz unter "Quellen verwalten"; bis dahin stehen sie
-        unter dem Kartenkopf, aber nur, solange es etwas zu melden gibt.
-      -->
-      @if (zuMelden().length) {
-        <div quellenstatus class="quellenstatus card__body">
-          @for (quelle of zuMelden(); track quelle.id) {
-            <div class="quellenstatus__zeile" [attr.data-status]="quelle.status">
-              <span class="quellenstatus__name">{{ quelle.filename }}</span>
-
-              @if (phaseText(quelle); as phase) {
-                <div class="fortschritt" [attr.data-testid]="'fortschritt-' + quelle.id">
-                  <span class="phase" [attr.data-testid]="'phase-' + quelle.id">{{ phase }}</span>
-                  @if (fortschritt(quelle); as f) {
-                    <!--
-                      Echtes <progress>: Es bringt role="progressbar" samt Wert
-                      und Maximum von sich aus mit. Ein gefaerbtes div muesste
-                      all das nachbilden.
-
-                      Bewusst keine Live-Region: Der Wert aendert sich im
-                      Sekundentakt, eine Vorlesehilfe wuerde ihn im
-                      Sekundentakt ansagen. Der Wert ist abrufbar, er draengt
-                      sich nur nicht auf.
-                    -->
-                    <progress
-                      [value]="f.fertig"
-                      [max]="f.gesamt"
-                      [attr.aria-label]="phase + ': ' + f.prozent + ' Prozent'"
-                      [attr.data-testid]="'balken-' + quelle.id"
-                    ></progress>
-                    <span class="zahlen" [attr.data-testid]="'fortschritt-zahlen-' + quelle.id">
-                      {{ f.fertig }} von {{ f.gesamt }} {{ f.einheit }} · {{ f.prozent }} %
-                    </span>
-                  }
-                </div>
-              } @else {
-                <span class="quellenstatus__text">{{ statusText(quelle) }}</span>
-              }
-
-              @if (wiederholbar(quelle)) {
-                <button
-                  class="btn btn--sm"
-                  type="button"
-                  [attr.data-testid]="'erneut-' + quelle.id"
-                  (click)="erneutVerarbeiten(quelle.id)"
-                >
-                  Erneut verarbeiten
-                </button>
-              } @else if (quelle.status === 'failed' && ausweg(quelle); as hinweis) {
-                <span class="quellenstatus__text" [attr.data-testid]="'ausweg-' + quelle.id">
-                  {{ hinweis }}
-                </span>
-              }
-            </div>
-          }
-        </div>
-      }
-    </app-quellen-karte>
+    />
   </main>
+
+  @if (uploadOffen()) {
+    <app-upload-dialog
+      [notizbuch]="notebook()?.title ?? ''"
+      [zeilen]="uploads.zeilen()"
+      [quellen]="sources()"
+      (dateien)="dateienAnnehmen($event)"
+      (abbrechen)="uploads.abbrechen($event)"
+      (erneut)="uploads.erneut(id(), $event)"
+      (schliessen)="uploadSchliessen()"
+    />
+  }
+
+  @if (verwaltenOffen()) {
+    <app-quellen-verwalten
+      [quellen]="sources()"
+      (umbenennen)="umbenennenOeffnen($event)"
+      (entfernen)="entfernenZiel.set($event)"
+      (herunterladen)="herunterladen($event)"
+      (erneut)="erneutVerarbeiten($event)"
+      (hinzufuegen)="uploadOffen.set(true)"
+      (schliessen)="verwaltenOffen.set(false)"
+    />
+  }
+
+  @if (umbenennenZiel(); as ziel) {
+    <app-dialog
+      titelId="quelle-umbenennen-titel"
+      pruefname="dialog-quelle-umbenennen"
+      (schliessen)="umbenennenZiel.set(null)"
+    >
+      <form (submit)="$event.preventDefault(); umbenennenSpeichern()">
+        <div class="dialog__body">
+          <h3 class="dialog__title" id="quelle-umbenennen-titel">Quelle umbenennen</h3>
+          <label class="field">
+            <span class="field__label">Name</span>
+            <input
+              class="input"
+              name="name"
+              data-testid="quelle-name"
+              [class.is-invalid]="nameLeer()"
+              [attr.aria-invalid]="nameLeer()"
+              [attr.aria-describedby]="nameLeer() ? 'quelle-name-fehler' : null"
+              [value]="neuerName()"
+              (input)="neuerName.set($any($event.target).value); nameLeer.set(false)"
+            />
+            @if (nameLeer()) {
+              <span class="field__error" id="quelle-name-fehler" data-testid="quelle-name-fehler">
+                <svg
+                  class="icon"
+                  viewBox="0 0 16 16"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  style="width: 14px; height: 14px"
+                >
+                  <circle cx="8" cy="8" r="6.5" />
+                  <path d="M8 4.5v4M8 11v.5" />
+                </svg>
+                Bitte gib einen Namen ein.
+              </span>
+            }
+          </label>
+        </div>
+        <div class="dialog__foot">
+          <button class="btn btn--ghost" type="button" (click)="umbenennenZiel.set(null)">
+            Abbrechen
+          </button>
+          <button class="btn btn--primary" type="submit" data-testid="quelle-speichern">
+            Speichern
+          </button>
+        </div>
+      </form>
+    </app-dialog>
+  }
+
+  @if (entfernenZiel(); as ziel) {
+    <app-dialog
+      titelId="quelle-entfernen-titel"
+      textId="quelle-entfernen-text"
+      [warnung]="true"
+      pruefname="dialog-quelle-entfernen"
+      (schliessen)="entfernenZiel.set(null)"
+    >
+      <div class="dialog__body">
+        <div class="dialog__icon dialog__icon--danger">
+          <svg
+            width="20"
+            height="20"
+            viewBox="0 0 16 16"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.8"
+            aria-hidden="true"
+          >
+            <path d="M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.6 8.5h5.8l.6-8.5" />
+          </svg>
+        </div>
+        <h3 class="dialog__title" id="quelle-entfernen-titel">„{{ ziel.filename }}“ entfernen?</h3>
+        <p class="dialog__text" id="quelle-entfernen-text">
+          Antworten nutzen dieses PDF danach nicht mehr. Der bisherige Chat bleibt.
+        </p>
+      </div>
+      <div class="dialog__foot">
+        <button class="btn btn--ghost" type="button" (click)="entfernenZiel.set(null)">
+          Abbrechen
+        </button>
+        <button
+          class="btn btn--danger"
+          type="button"
+          data-testid="quelle-entfernen-bestaetigen"
+          (click)="entfernenBestaetigen()"
+        >
+          Entfernen
+        </button>
+      </div>
+    </app-dialog>
+  }
 }

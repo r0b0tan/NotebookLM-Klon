@@ -1,9 +1,19 @@
+<!--
+  Die ganze Karte ist Ablageziel, nicht nur die Fläche darin: Die Referenz
+  sagt „Dateien lassen sich auch direkt auf die Quellen-Karte ziehen“. Sichtbar
+  wird es an der Ablagefläche (`.is-over`), solange es eine gibt — bei
+  vorhandenen Quellen zeigt der Rahmen der Karte es an.
+-->
 <section
   class="card"
   id="sources"
   aria-label="Quellen"
   [class.is-collapsed]="eingeklappt()"
   [class.is-fullscreen]="vollbild()"
+  [class.is-over]="ueber()"
+  (dragover)="ziehen($event)"
+  (dragleave)="ueber.set(false)"
+  (drop)="fallengelassen($event)"
 >
   <div class="spectrum" [style.--spectrum]="spektrum()"></div>
 
@@ -45,27 +55,35 @@
       <!--
         Erst wenn es Quellen gibt. Bei leerer Karte zeigt die Referenz im Kopf
         nur den Titel; hinzugefuegt wird dort ueber die Ablageflaeche.
-
-        Das Dateifeld steckt in der Beschriftung. Mehrfachauswahl, Ziehen und
-        Ablegen, Fortschritt und Abbruch sind Paket 3; hier steht nur das, was
-        es vorher auch schon gab, im Gewand der Referenz.
       -->
       @if (quellen().length) {
-        <label class="src-tab src-tab--add card__extra">
+        <button
+          class="src-tab src-tab--add card__extra"
+          type="button"
+          data-testid="pdf-hinzufuegen"
+          (click)="hinzufuegen.emit()"
+        >
           + PDF
-          <input
-            class="sr-only"
-            type="file"
-            accept="application/pdf"
-            data-testid="datei"
-            [disabled]="laedtHoch()"
-            (change)="dateiGewaehlt.emit($event)"
-          />
-        </label>
+        </button>
       }
     </div>
 
     <div class="card__tools">
+      @if (quellen().length) {
+        <button
+          class="icon-btn card__extra"
+          type="button"
+          aria-label="Quellen verwalten"
+          data-testid="quellen-verwalten"
+          (click)="verwalten.emit()"
+        >
+          <svg viewBox="0 0 16 16" fill="currentColor">
+            <circle cx="3" cy="8" r="1.5" />
+            <circle cx="8" cy="8" r="1.5" />
+            <circle cx="13" cy="8" r="1.5" />
+          </svg>
+        </button>
+      }
       <button
         class="icon-btn"
         type="button"
@@ -94,9 +112,6 @@
       </button>
     </div>
   </div>
-
-  <!-- Fortschritt und Fehlschlaege je Quelle; Paket 3 gibt ihnen ihren Platz. -->
-  <ng-content select="[quellenstatus]" />
 
   @if (gescheitert().length) {
     <app-banner
@@ -144,39 +159,118 @@
   } @else if (quellen().length === 0) {
     <!-- Noch gar keine Quelle: die Ablageflaeche aus der Referenz. -->
     <div class="card__body viewer" style="align-items: stretch">
-      <div class="dropzone" style="flex: 1; justify-content: center" data-testid="keine-quellen">
+      <div
+        class="dropzone"
+        style="flex: 1; justify-content: center"
+        data-testid="keine-quellen"
+        [class.is-over]="ueber()"
+      >
         <div class="dropzone__icon">
           <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2">
             <path d="M10 13V3M6 7l4-4 4 4M3 13v3a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-3" />
           </svg>
         </div>
         <strong>Erstes PDF hinzufügen</strong>
-        <!--
-          Die Referenz sagt hier "Hierher ziehen oder auswählen. Mehrere
-          Dateien gehen auf einmal." Beides trifft erst mit Paket 3 zu.
-          Bis dahin steht hier, was die Anwendung wirklich kann -- ein
-          Versprechen, das sie nicht haelt, waere schlimmer als ein
-          schlichterer Satz.
-        -->
-        <p>Wähle ein PDF aus. Danach kannst du Fragen dazu stellen.</p>
-        <label class="btn btn--primary" style="margin-top: 8px">
-          PDF auswählen
-          <input
-            class="sr-only"
-            type="file"
-            accept="application/pdf"
-            data-testid="datei"
-            [disabled]="laedtHoch()"
-            (change)="dateiGewaehlt.emit($event)"
-          />
-        </label>
+        <p>Hierher ziehen oder auswählen. Mehrere Dateien gehen auf einmal.</p>
+        <button
+          class="btn btn--primary"
+          type="button"
+          style="margin-top: 8px"
+          data-testid="pdfs-waehlen"
+          (click)="hinzufuegen.emit()"
+        >
+          PDFs auswählen
+        </button>
+      </div>
+    </div>
+  } @else if (imBlick(); as q) {
+    <!--
+      Eine Quelle, die noch nicht lesbar ist: Der Betrachter sagt, woran es
+      liegt, statt leer zu bleiben. Markup aus Abschnitt 2 der Referenz.
+
+      Der Balken darin hat in der Referenz keine Entsprechung -- sie zeigt nur
+      den Satz "Seite 84 von 318". Er steht hier, weil das Einlesen eines
+      Geschäftsberichts Minuten dauert und eine Zahl ohne Balken den
+      Unterschied zwischen „langsam“ und „steht“ nicht zeigt.
+    -->
+    <div class="card__body viewer" style="align-items: stretch">
+      <div class="empty" [attr.data-testid]="'quelle-leer-' + q.id">
+        @if (q.status === 'failed') {
+          <div class="empty__art empty__art--mono" aria-hidden="true"><i></i><i></i><i></i></div>
+          <h4 class="empty__title">{{ q.filename }} konnte nicht gelesen werden</h4>
+          <p class="empty__text">{{ angabe(q) }}</p>
+          @if (wiederholbar(q)) {
+            <button
+              class="btn btn--primary"
+              type="button"
+              style="margin-top: 8px"
+              [attr.data-testid]="'erneut-' + q.id"
+              (click)="erneut.emit(q.id)"
+            >
+              Erneut verarbeiten
+            </button>
+          } @else if (ausweg(q); as hinweis) {
+            <p class="empty__text" [attr.data-testid]="'ausweg-' + q.id">{{ hinweis }}</p>
+          }
+        } @else {
+          <span
+            class="spinner"
+            style="width: 28px; height: 28px; border-width: 3px; color: var(--glow-blue)"
+          ></span>
+          <h4 class="empty__title">{{ q.filename }} wird verarbeitet</h4>
+          <p class="empty__text">
+            Sobald das PDF bereit ist, erscheint es hier und fließt in die Antworten ein.
+          </p>
+
+          <!--
+            Der Fortschritt nur, solange eine Phase läuft. Steht keine, gibt es
+            nichts zu zeigen: weder Beschriftung noch Balken noch Zahlen. Diese
+            Bedingung trägt die Zusicherung „verschwindet rückstandsfrei“ --
+            auch für den harten Abbruch, nach dem in der Zeile noch Zähler
+            stehen, obwohl niemand mehr arbeitet.
+          -->
+          @if (phaseText(q); as phase) {
+            <p class="empty__text" [attr.data-testid]="'fortschritt-' + q.id">
+              <span [attr.data-testid]="'phase-' + q.id">{{ phase }}</span>
+            </p>
+          }
+          @if (fortschritt(q); as f) {
+            <!--
+              Kein natives <progress>: Die Referenz färbt ein Kindelement
+              (`.progress > i`), und ein <progress> kann keines haben. Rolle,
+              Wert und Maximum stehen deshalb als ARIA daran.
+
+              Bewusst keine Live-Region: Der Wert ändert sich im Sekundentakt,
+              eine Vorlesehilfe würde ihn im Sekundentakt ansagen. Er ist
+              abrufbar, er drängt sich nur nicht auf.
+            -->
+            <div
+              class="progress"
+              role="progressbar"
+              [attr.aria-valuenow]="f.fertig"
+              aria-valuemin="0"
+              [attr.aria-valuemax]="f.gesamt"
+              [attr.aria-valuetext]="f.prozent + ' Prozent'"
+              [attr.aria-label]="
+                (phaseText(q) ?? 'Wird verarbeitet') + ': ' + f.prozent + ' Prozent'
+              "
+              [attr.data-testid]="'balken-' + q.id"
+              style="width: 100%; max-width: 320px"
+            >
+              <i [style.--p.%]="f.prozent"></i>
+            </div>
+            <p class="empty__text" [attr.data-testid]="'fortschritt-zahlen-' + q.id">
+              {{ f.fertig }} von {{ f.gesamt }} {{ f.einheit }} · {{ f.prozent }} %
+            </p>
+          }
+        }
       </div>
     </div>
   } @else {
     <!--
-      Quellen sind da, nur zeigt der Betrachter noch keine. Das ist etwas
-      anderes als "noch kein PDF" und bekommt deshalb einen eigenen Text --
-      und eine eigene Kennung, damit ein Test die beiden nicht verwechselt.
+      Quellen sind da und bereit, nur zeigt der Betrachter noch keine. Das ist
+      etwas anderes als "noch kein PDF" und bekommt deshalb einen eigenen Text
+      -- und eine eigene Kennung, damit ein Test die beiden nicht verwechselt.
     -->
     <div class="card__body viewer" style="align-items: stretch">
       <app-leer

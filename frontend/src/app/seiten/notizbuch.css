@@ -1,6 +1,6 @@
 /* Die Ansicht selbst steht global in `styles.css`, woertlich aus der Referenz:
  * `.workspace`, `.card`, `.chat__log`, `.pager`, `.viewer` und der Rest.
- * Hier bleibt nur zweierlei.
+ * Hier bleibt nur noch der Ladezustand.
  */
 
 :host {
@@ -12,78 +12,4 @@
   font-size: 14px;
   font-weight: 600;
   color: var(--muted);
-}
-
-/* ---------------------------------------------------------------------------
- * Vorlaeufig: Fortschritt und Fehlschlag je Quelle.
- *
- * Diese Angaben haben in der Referenz der Notizbuch-Ansicht keinen Platz --
- * dort sind alle Quellen fertig. Ihr Platz entsteht in Paket 3 unter "Quellen
- * verwalten" (Abschnitte 1 und 2 von `zustaende.html`). Bis dahin stehen sie
- * unter dem Kartenkopf, aber nur, solange es etwas zu melden gibt: Ist alles
- * bereit, ist der Block nicht da, und die Karte sieht aus wie die Referenz.
- *
- * Dieser ganze Abschnitt faellt mit Paket 3 weg.
- * ------------------------------------------------------------------------- */
-.quellenstatus {
-  flex: none;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 12px 16px;
-  border-bottom: 1px solid var(--border);
-  background: var(--surface-2);
-}
-
-.quellenstatus__zeile {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  font-size: 13px;
-  font-weight: 600;
-  min-width: 0;
-}
-
-.quellenstatus__name {
-  flex: none;
-  max-width: 40%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.quellenstatus__text {
-  color: var(--muted);
-  min-width: 0;
-}
-
-.quellenstatus__zeile[data-status='failed'] .quellenstatus__text {
-  color: var(--danger);
-}
-
-.fortschritt {
-  flex: 1;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-}
-
-.fortschritt .phase {
-  flex: none;
-  color: var(--muted);
-}
-
-.fortschritt progress {
-  flex: 1;
-  min-width: 80px;
-  height: 6px;
-  accent-color: var(--accent);
-}
-
-.fortschritt .zahlen {
-  flex: none;
-  font-size: 12px;
-  color: var(--muted);
-  font-variant-numeric: tabular-nums;
 }

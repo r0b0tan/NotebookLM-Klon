@@ -1,0 +1,22 @@
+/* Der Dialog bringt seinen eigenen Rahmen mit; dieser Wirt soll keinen
+   zusaetzlichen Kasten in den Baum stellen. */
+:host {
+  display: contents;
+}
+
+/* Die Ablageflaeche ist hier ein <label> und nicht das <div> der Referenz,
+   damit ein Klick die Dateiauswahl oeffnet und die Tastatur sie erreicht.
+   `.dropzone` im globalen Stylesheet setzt `display: grid` -- ein Label ist
+   von sich aus inline, und ohne diesen Zeiger faende niemand den Unterschied.
+   Der Zeiger macht sichtbar, dass die ganze Flaeche klickbar ist. */
+.dropzone {
+  cursor: pointer;
+}
+
+/* Der Knopf "Dateien auswählen" ist in der Referenz ein <button> im Absatz.
+   Im Label waere ein Knopf im Knopf -- ein Klick darauf oeffnete die Auswahl
+   zweimal. Deshalb ein <span> mit derselben Klasse, das die Zeigerform des
+   Labels erbt. */
+.dropzone .btn--link {
+  cursor: inherit;
+}

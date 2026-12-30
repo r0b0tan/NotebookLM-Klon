@@ -27,12 +27,21 @@ import {
  * gestaltet `.backdrop` und `.dialog` selbst, bis hin zum Bottom-Sheet auf
  * schmalen Geraeten -- das waere dann zweimal beschrieben.
  */
+/**
+ * Die offenen Dialoge, in der Reihenfolge ihres Erscheinens.
+ *
+ * Modulweit und nicht als Dienst: Der Stapel beschreibt eine Eigenschaft des
+ * Dokuments -- es gibt nur eines -- und nicht einen Zustand, den jemand
+ * einspeisen koennte.
+ */
+const STAPEL: Dialog[] = [];
+
 @Component({
   selector: 'app-dialog',
   changeDetection: ChangeDetectionStrategy.OnPush,
   styleUrl: './dialog.css',
   host: {
-    '(document:keydown.escape)': 'schliessen.emit()',
+    '(document:keydown.escape)': 'beiEscape()',
   },
   template: `
     <div class="backdrop">
@@ -66,11 +75,41 @@ export class Dialog implements OnDestroy {
   readonly schliessen = output<void>();
 
   private readonly kasten = viewChild.required<ElementRef<HTMLElement>>('kasten');
+
+  /**
+   * Esc schliesst -- aber nur das Innerste.
+   *
+   * Seit in einem Dialog ein Menue stehen kann ("Quellen verwalten"), gibt es
+   * zwei Dinge, die Esc schliessen koennte. Beide horchen auf `document`, und
+   * dort entscheidet die Reihenfolge der Anmeldung, nicht die Verschachtelung:
+   * Der Dialog entsteht zuerst, also lief sein Horcher zuerst, und ein Esc bei
+   * offenem Menue schloss den ganzen Dialog mitsamt Menue. Gemessen am
+   * 2026-12-30 im Abgleich.
+   *
+   * Deshalb wird nicht auf die Reihenfolge gebaut, sondern nachgesehen: Steht
+   * im Dialog ein offenes Menue, schliesst dieses sich selbst, und der Dialog
+   * bleibt. Das Menue rendert `.menu` nur, solange es offen ist.
+   */
+  protected beiEscape(): void {
+    // Nur der oberste Dialog. Zwei uebereinander -- "Quellen verwalten" und
+    // darueber die Rueckfrage vor dem Entfernen -- horchen beide auf
+    // `document`, und ein Esc raeumte beide zugleich weg. Der Nutzer wollte
+    // die Rueckfrage zuruecknehmen und stand wieder in der Ansicht.
+    if (STAPEL.at(-1) !== this) {
+      return;
+    }
+    if (this.kasten().nativeElement.querySelector('.menu')) {
+      return;
+    }
+    this.schliessen.emit();
+  }
   /** Wo der Fokus lag, bevor der Dialog aufging. */
   private readonly vorher = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement.ownerDocument
     .activeElement as HTMLElement | null;
 
   constructor() {
+    STAPEL.push(this);
+
     // Erst nach dem Rendern: Vorher gibt es das Feld noch nicht, auf das der
     // Fokus gehoert. Dieselbe Falle wie beim Zeichnen an `querySelector`.
     afterNextRender(() => {
@@ -91,6 +130,10 @@ export class Dialog implements OnDestroy {
    * Auslappen-Knopf".
    */
   ngOnDestroy(): void {
+    const stelle = STAPEL.indexOf(this);
+    if (stelle >= 0) {
+      STAPEL.splice(stelle, 1);
+    }
     this.vorher?.focus();
   }
 
