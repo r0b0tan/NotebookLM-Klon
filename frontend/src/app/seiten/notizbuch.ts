@@ -12,7 +12,6 @@ import { Api } from '../core/api';
 import { Banner } from '../core/banner';
 import { Dialog, dialogOffen } from '../core/dialog';
 import { Fenster } from '../core/fenster';
-import { Hinweise } from '../core/hinweise';
 import { Krume } from '../core/krume';
 import { Toasts } from '../core/toasts';
 import { spektrum } from '../core/quellenfarbe';
@@ -97,7 +96,6 @@ export class Notizbuch {
   readonly id = input.required<string>();
 
   private readonly api = inject(Api);
-  private readonly hinweise = inject(Hinweise);
   private readonly krume = inject(Krume);
   private readonly toasts = inject(Toasts);
   protected readonly uploads = inject(Uploads);
@@ -514,10 +512,17 @@ export class Notizbuch {
           stillstand = 0;
         }
         if (quelle.status === 'failed') {
-          // Der Status an der Quelle bleibt stehen; der Streifen sagt es
-          // zusaetzlich. Nach einer Minute Wartezeit wechselt sonst nur ein
-          // Wort in der Liste, und genau das wird uebersehen.
-          this.hinweise.melden(this.fehlschlagText(quelle), `quelle-${quelle.id}`);
+          // Warnung, nicht Fehler: Den **Zustand** traegt die Quellenkarte --
+          // der Reiter, der Betrachter und das Banner, das alle betroffenen
+          // Dateien nennt. Der Toast ist nur die Nachricht, dass es gerade
+          // passiert ist, und darf deshalb gehen. Noetig ist er trotzdem:
+          // Nach einer Minute Wartezeit wechselt sonst nur ein Wort in der
+          // Liste, und genau das wird uebersehen.
+          this.toasts.zeigen('Eine Quelle konnte nicht gelesen werden', {
+            art: 'warnung',
+            text: this.fehlschlagText(quelle),
+            herkunft: `quelle-${quelle.id}`,
+          });
           return;
         }
         if (quelle.status === 'ready') {

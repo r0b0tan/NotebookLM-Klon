@@ -237,7 +237,7 @@ describe('Uebersicht: suchen, sortieren, leere Flaechen', () => {
     // Die Meldung selbst rendert `app-toasts` im Rahmen; hier wird
     // zugesichert, dass die Seite sie ueberhaupt ausloest.
     const toasts = TestBed.inject((await import('../core/toasts')).Toasts);
-    expect(toasts.alle().map((t) => t.text)).toContain('Notizbuch gelöscht');
+    expect(toasts.alle().map((t) => t.titel)).toContain('Notizbuch gelöscht');
   });
 
   it('ein Klick im Menue oeffnet nicht nebenbei das Notizbuch', async () => {

@@ -3,7 +3,6 @@ import { RouterOutlet } from '@angular/router';
 
 import { Auth } from './core/auth';
 import { Banner } from './core/banner';
-import { HinweiseLeiste } from './core/hinweise-leiste';
 import { ToastRegion } from './core/toasts';
 import { Krume } from './core/krume';
 import { Sitzungsende } from './core/sitzungsende';
@@ -28,7 +27,7 @@ import { Verbindung } from './core/verbindung';
  */
 @Component({
   selector: 'app-root',
-  imports: [RouterOutlet, Topbar, HinweiseLeiste, ToastRegion, Banner],
+  imports: [RouterOutlet, Topbar, ToastRegion, Banner],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styleUrl: './app.css',
   template: `
@@ -53,7 +52,6 @@ import { Verbindung } from './core/verbindung';
     }
 
     <router-outlet />
-    <app-hinweise />
     <app-toasts />
   `,
 })

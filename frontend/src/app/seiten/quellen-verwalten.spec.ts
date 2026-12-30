@@ -257,7 +257,7 @@ describe('Quellen verwalten', () => {
       // verschwinden.
       const texte = TestBed.inject(Toasts)
         .alle()
-        .map((t) => t.text);
+        .map((t) => t.titel);
       expect(texte).toEqual(['„Geschäftsbericht 2024.pdf“ gespeichert']);
     });
 
@@ -348,7 +348,7 @@ describe('Quellen verwalten', () => {
       expect(
         TestBed.inject(Toasts)
           .alle()
-          .map((t) => t.text),
+          .map((t) => t.titel),
       ).toEqual(['bericht.pdf entfernt']);
     });
 
