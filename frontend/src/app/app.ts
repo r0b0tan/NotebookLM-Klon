@@ -2,9 +2,12 @@ import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { RouterOutlet } from '@angular/router';
 
 import { Auth } from './core/auth';
+import { Banner } from './core/banner';
 import { HinweiseLeiste } from './core/hinweise-leiste';
 import { ToastRegion } from './core/toasts';
+import { Krume } from './core/krume';
 import { Topbar } from './core/topbar';
+import { Verbindung } from './core/verbindung';
 
 /**
  * Rahmen der Anwendung: Kopfleiste und Platz fuer die jeweilige Seite.
@@ -24,13 +27,30 @@ import { Topbar } from './core/topbar';
  */
 @Component({
   selector: 'app-root',
-  imports: [RouterOutlet, Topbar, HinweiseLeiste, ToastRegion],
+  imports: [RouterOutlet, Topbar, HinweiseLeiste, ToastRegion, Banner],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styleUrl: './app.css',
   template: `
     @if (auth.angemeldet()) {
-      <app-topbar />
+      <app-topbar [krume]="krume.titel()" />
     }
+
+    <!--
+      Seitenbanner direkt unter der Kopfleiste, ueber die volle Breite, und es
+      bleibt stehen, bis das Problem behoben ist. Hier und nicht in der Seite:
+      Eine unterbrochene Verbindung betrifft jede Seite gleichermassen, und
+      beim Wechsel der Seite darf die Meldung nicht verschwinden.
+    -->
+    @if (verbindung.meldung(); as m) {
+      <app-banner
+        art="error"
+        [seite]="true"
+        [titel]="m.titel"
+        [text]="m.text"
+        pruefname="verbindungsbanner"
+      />
+    }
+
     <router-outlet />
     <app-hinweise />
     <app-toasts />
@@ -38,4 +58,6 @@ import { Topbar } from './core/topbar';
 })
 export class App {
   protected readonly auth = inject(Auth);
+  protected readonly krume = inject(Krume);
+  protected readonly verbindung = inject(Verbindung);
 }

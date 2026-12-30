@@ -3,6 +3,7 @@ import { Injectable, inject } from '@angular/core';
 import type { Answer, Message, Notebook, NotebookListItem, SignedUrl, Source } from './api-model';
 import { Auth } from './auth';
 import { ApiError, fehlerAusAntwort } from './fehler';
+import { Verbindung } from './verbindung';
 
 /**
  * Zugriff auf die eigene API.
@@ -15,6 +16,7 @@ import { ApiError, fehlerAusAntwort } from './fehler';
 @Injectable({ providedIn: 'root' })
 export class Api {
   private readonly auth = inject(Auth);
+  private readonly verbindung = inject(Verbindung);
 
   private async anfrage<T>(pfad: string, init: RequestInit = {}, erwarteInhalt = true): Promise<T> {
     const token = await this.auth.token();
@@ -28,7 +30,29 @@ export class Api {
       kopf.set('Content-Type', 'application/json');
     }
 
-    const response = await fetch(`/api${pfad}`, { ...init, headers: kopf });
+    // Die einzige Stelle, an der diese Anwendung das Netz anfasst - und
+    // deshalb die einzige, an der sich ablesen laesst, ob der Server erreichbar
+    // ist. Kein Health-Endpunkt, kein Polling: gemessen wird an den Aufrufen,
+    // die ohnehin stattfinden.
+    let response: Response;
+    try {
+      response = await fetch(`/api${pfad}`, { ...init, headers: kopf });
+    } catch {
+      // `fetch` wirft nur, wenn gar keine Antwort zustande kam: DNS, Abbruch,
+      // kein Netz. Ein 500 ist kein Wurf, sondern eine Antwort.
+      this.verbindung.netzwerkfehler();
+      const meldung = this.verbindung.meldung();
+      throw new ApiError(
+        0,
+        'network_error',
+        meldung ? `${meldung.titel} ${meldung.text}` : 'Verbindung zum Server nicht möglich.',
+      );
+    }
+
+    // Eine Antwort ist da. Damit steht die Strecke - auch wenn der Status ein
+    // Fehler ist. Was der Server inhaltlich meldet, wird darunter behandelt.
+    this.verbindung.erfolg();
+
     if (!response.ok) {
       throw await fehlerAusAntwort(response);
     }
