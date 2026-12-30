@@ -6,6 +6,7 @@ import {
   inject,
   input,
   signal,
+  untracked,
 } from '@angular/core';
 
 import { Api } from '../core/api';
@@ -190,6 +191,19 @@ export class Notizbuch {
   protected readonly bereiteQuellen = computed(
     () => this.sources().filter((q) => q.status === 'ready').length,
   );
+  private readonly laedtHoch = computed(() => this.uploads.laeuft());
+
+  /** Wird noch etwas hochgeladen oder eingelesen?
+   *
+   * Der Upload zaehlt mit: Eine kleine Datei ist fertig eingelesen, bevor eine
+   * grosse ueberhaupt beim Server ist. In der Quellenliste steht dann nur die
+   * fertige, und es saehe aus, als waere alles getan.
+   */
+  private readonly inArbeit = computed(
+    () =>
+      this.laedtHoch() ||
+      this.sources().some((q) => q.status === 'pending' || q.status === 'processing'),
+  );
   protected readonly kannFragen = computed(() => this.bereiteQuellen() > 0 && !this.fragt());
 
   /** Welche Karte zur Leiste eingeklappt ist - hoechstens eine.
@@ -242,6 +256,15 @@ export class Notizbuch {
       const id = this.id();
       this.zuruecksetzen();
       void this.laden(id);
+    });
+
+    // Scheitert der letzte Upload oder wird er abgebrochen, arbeitet nichts
+    // mehr -- aber es fragt auch niemand mehr einen Status ab, der das
+    // Oeffnen sonst anstoesst.
+    effect(() => {
+      if (!this.laedtHoch()) {
+        untracked(() => this.automatischWaehlen());
+      }
     });
 
     // Der Schleier hinter einer Vollbildkarte. Er haengt am `body`, weil das
@@ -339,9 +362,13 @@ export class Notizbuch {
    * man den Inhalt sehen, ohne erst klicken zu muessen. Bei mehreren wird
    * nicht geraten: Jede Datei, die hier automatisch aufginge, waere ein
    * vollstaendiger Download, den niemand verlangt hat.
+   *
+   * Und erst, wenn nichts mehr arbeitet (E-38): Solange noch Dokumente
+   * eingelesen werden, bleibt die Uebersicht stehen. Ein Sprung in das erste
+   * fertige naehme dem Nutzer den Blick auf alle anderen.
    */
   private automatischWaehlen(): void {
-    if (this.aktiveQuelle()) {
+    if (this.aktiveQuelle() || this.inArbeit()) {
       return;
     }
     const bereit = this.sources().filter((q) => q.status === 'ready');

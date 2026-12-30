@@ -51,6 +51,7 @@ Detailanalyse zu allem hier: [discovery.md](discovery.md)
 | E-33 | Lokal darf uebersprungen werden, im CI-Schritt nicht | **entschieden** |
 | E-34 | Chatmodell gpt-6-luna mit Denkaufwand `low` | **entschieden** |
 | E-37 | Dokumente werden nacheinander eingelesen | **entschieden** |
+| E-38 | Die Uebersicht bleibt stehen, bis das letzte Dokument eingelesen ist | **entschieden** |
 
 ---
 
@@ -1083,7 +1084,8 @@ lesen, nur nachschlagen.
 1. Zwei Bereiche. Quellen und Fundstelle liegen zusammen im Dokumentbereich,
    weil beides dieselbe Frage beantwortet: welches Dokument sehe ich gerade.
 2. Das Dokument oeffnet sich von selbst, **wenn genau eine Quelle bereit ist**.
-   Bei mehreren wird gewaehlt.
+   Bei mehreren wird gewaehlt. *Seit E-38 zusaetzlich erst, wenn nichts mehr
+   hochgeladen oder eingelesen wird.*
 3. Die Unterhaltung bekommt Messenger-Geometrie — Blasen links und rechts —,
    aber die Farben der Anwendung, kein fremdes Messenger-Gruen.
 
@@ -1938,5 +1940,33 @@ Wiederholungen beim Einbetten.*
 Minuten. Der erste ist dafuer nach knapp anderthalb Minuten benutzbar. Die
 Warteschlange gilt fuer alle Nutzer zusammen und geht der Reihe nach: Auch ein
 einseitiges PDF wartet, bis die grossen davor fertig sind.
+
+**Im Video in einem Satz:** _(von mir)_
+
+---
+
+## E-38 — Die Uebersicht bleibt stehen, bis das letzte Dokument eingelesen ist
+
+**Status:** entschieden · *Von Christoph am 2026-12-30 beim Ausprobieren
+vorgegeben; die Formulierung dieses Eintrags stammt vom Agenten.*
+
+**Lage:** Bei mehreren Dokumenten sprang die Ansicht in das erste fertige PDF,
+waehrend die uebrigen noch arbeiteten. Damit war nicht mehr zu sehen, wie weit
+die anderen sind. Seit E-37 ist „eines fertig, der Rest wartet" der Normalfall
+und dauert bei grossen Berichten Minuten.
+
+**Entscheidung:**
+
+1. Solange etwas hochgeladen oder eingelesen wird, oeffnet sich nichts von
+   selbst. Die Uebersicht zeigt **alle** Quellen mit ihrem Stand, auch die
+   fertigen.
+2. Fertige lassen sich ueber ihren Reiter jederzeit oeffnen. Reiter unfertiger
+   Quellen sind gesperrt, das war schon vorher so.
+3. Ist alles durch, gilt E-27: Eine einzige bereite Quelle oeffnet sich, bei
+   mehreren wird gewaehlt.
+
+**Grenze:** Wer waehrenddessen ein Dokument oeffnet, sieht den Stand der anderen
+nur noch an den Reitern und unter „Quellen verwalten". Einen eigenen Rueckweg in
+die Uebersicht gibt es nicht.
 
 **Im Video in einem Satz:** _(von mir)_

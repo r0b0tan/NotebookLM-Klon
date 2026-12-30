@@ -124,11 +124,11 @@ function zeilen(fixture: Fixture): Array<{ id: string; name: string; erneut: boo
     return [];
   }
   return [...liste.querySelectorAll('.src-row')].map((zeile: Element) => {
-    const id = zeile.getAttribute('data-testid')!.replace('unfertig-', '');
+    const id = zeile.getAttribute('data-testid')!.replace('stand-', '');
     return {
       id,
       name: zeile.querySelector('.src-row__name')!.textContent!.trim(),
-      erneut: zeile.querySelector(`[data-testid="unfertig-erneut-${id}"]`) !== null,
+      erneut: zeile.querySelector(`[data-testid="stand-erneut-${id}"]`) !== null,
     };
   });
 }
@@ -146,14 +146,14 @@ describe('Welche Quelle im Betrachter steht', () => {
       expect(reiter(fixture)).toEqual([{ id: 'q-1', gewaehlt: true, gesperrt: false }]);
     });
 
-    it('zaehlt nur bereite Quellen -- eine wartende macht die Wahl nicht mehrdeutig', async () => {
-      // Sonst bliebe der Betrachter leer, bis die zweite Datei durch ist,
-      // obwohl es nichts zu entscheiden gibt.
+    it('wartet damit, solange noch eine andere arbeitet', async () => {
+      // Bis E-38 ging sie sofort auf. Dann war nicht mehr zu sehen, wie weit
+      // die uebrigen sind -- siehe `uebersicht-einlesen.spec.ts`.
       const { fixture, api } = await aufbauen([quelle(), quelle({ id: 'q-2', status: 'pending' })]);
 
-      expect(api.geholt).toEqual(['q-1']);
+      expect(api.geholt).toEqual([]);
       expect(reiter(fixture)).toEqual([
-        { id: 'q-1', gewaehlt: true, gesperrt: false },
+        { id: 'q-1', gewaehlt: false, gesperrt: false },
         { id: 'q-2', gewaehlt: false, gesperrt: true },
       ]);
     });
@@ -271,17 +271,22 @@ describe('Welche Quelle im Betrachter steht', () => {
       expect(zeilen(fixture).map((z) => z.name)).toEqual(['erste.pdf', 'zweite.pdf']);
     });
 
-    it('weicht dem Dokument, sobald es eines zu lesen gibt', async () => {
-      // Die Liste ist der Lueckenbuesser fuer "nichts zu lesen". Ist eine
-      // Quelle bereit, gehoert die Flaeche dem PDF -- die arbeitenden stehen
-      // dann in ihren Reitern und, falls sie scheitern, im Banner darueber.
+    it('weicht dem Dokument erst, wenn der Nutzer eines oeffnet', async () => {
+      // Bis E-38 gehoerte die Flaeche dem ersten fertigen PDF. Jetzt bleibt
+      // die Uebersicht, bis alle durch sind -- oder bis jemand waehlt.
       const { fixture } = await aufbauen([
         quelle(),
         quelle({ id: 'q-2', filename: 'zweite.pdf', status: 'processing' }),
         quelle({ id: 'q-3', filename: 'dritte.pdf', status: 'processing' }),
       ]);
 
-      expect(fixture.nativeElement.querySelector('[data-testid="mehrere-liste"]')).toBeNull();
+      expect(zeilen(fixture).map((z) => z.id)).toEqual(['q-1', 'q-2', 'q-3']);
+      expect(fixture.nativeElement.querySelector('[data-testid="pdf-viewer"]')).toBeNull();
+
+      (fixture.nativeElement.querySelector('[data-testid="quelle-q-1"]') as HTMLElement).click();
+      await beruhigen(fixture);
+
+      expect(zeilen(fixture)).toEqual([]);
       expect(fixture.nativeElement.querySelector('[data-testid="pdf-viewer"]')).not.toBeNull();
     });
 

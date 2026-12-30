@@ -142,15 +142,29 @@ export class QuellenKarte {
       : 'Sobald ein PDF eingelesen ist, steht es hier zum Lesen bereit.',
   );
 
-  /** Alle Quellen, die noch nicht zu lesen sind -- in Arbeit oder gescheitert. */
-  protected readonly unfertige = computed(() => this.quellen().filter((q) => q.status !== 'ready'));
+  /** Wie viele Quellen noch warten oder eingelesen werden. */
+  private readonly inArbeit = computed(
+    () => this.quellen().filter((q) => q.status !== 'ready' && q.status !== 'failed').length,
+  );
 
   /**
-   * Mehrere unfertige Quellen und keine davon ausdrücklich gewählt.
+   * Die Zeilen der Übersicht.
    *
-   * Dann greift `imBlick` auf die **erste** zurück, und die Fläche spricht nur
-   * über sie: Wer drei Dateien auf einmal einwirft, sieht zwei davon nur als
-   * ausgegraute Reiter. Die Referenz sagt „Status sitzt an der Quelle selbst
+   * Solange gearbeitet wird, **alle** Quellen, auch die fertigen: Eine Zeile,
+   * die beim Fertigwerden verschwindet, macht aus der Übersicht eine Restliste,
+   * und genau der Bearbeitungsstand ist dann nicht mehr abzulesen (E-38). Ist
+   * nichts mehr in Arbeit, bleiben die gescheiterten übrig.
+   */
+  protected readonly uebersicht = computed(() =>
+    this.inArbeit() > 0 ? this.quellen() : this.quellen().filter((q) => q.status === 'failed'),
+  );
+
+  /**
+   * Mehrere Quellen in der Übersicht und keine unfertige ausdrücklich gewählt.
+   *
+   * Ohne sie griffe `imBlick` auf die **erste** unfertige zurück, und die
+   * Fläche spräche nur über sie: Wer drei Dateien auf einmal einwirft, sähe die
+   * übrigen nur als Reiter. Die Referenz sagt „Status sitzt an der Quelle selbst
    * … im PDF-Bereich, solange die **gewählte** Quelle nicht bereit ist" -- für
    * den Fall ohne Wahl trifft sie keine Aussage, und eine Liste ist die
    * einzige Antwort, die keine Datei verschweigt.
@@ -158,21 +172,29 @@ export class QuellenKarte {
    * Wählt der Nutzer eine der arbeitenden Quellen an, bekommt er wieder die
    * ausführliche Einzelansicht. Das ist dann wörtlich der Fall der Referenz.
    */
-  protected readonly mehrereUnfertig = computed(() => {
+  protected readonly zeigtUebersicht = computed(() => {
     const gewaehlt = this.quellen().find((q) => q.id === this.aktiveQuelle());
     if (gewaehlt && gewaehlt.status !== 'ready') {
       return false;
     }
-    return this.unfertige().length > 1;
+    return this.uebersicht().length > 1;
   });
 
   /** Überschrift über der Liste: nennt, wie viele noch arbeiten. */
   protected readonly mehrereTitel = computed(() => {
-    const arbeiten = this.unfertige().filter((q) => q.status !== 'failed').length;
+    const arbeiten = this.inArbeit();
     if (arbeiten === 0) {
       return 'Keine dieser Quellen konnte gelesen werden';
     }
     return arbeiten === 1 ? '1 Quelle wird verarbeitet' : `${arbeiten} Quellen werden verarbeitet`;
+  });
+
+  /** Der Satz unter der Überschrift: was sich mit den Fertigen schon tun lässt. */
+  protected readonly mehrereText = computed(() => {
+    if (this.inArbeit() > 0 && this.bereite() > 0) {
+      return 'Was bereit ist, kannst du oben schon öffnen und dazu Fragen stellen.';
+    }
+    return 'Sobald ein PDF bereit ist, kannst du es oben öffnen, und es fließt in die Antworten ein.';
   });
 
   /**
