@@ -297,5 +297,9 @@ hier.
 - Last und gleichzeitige Nutzer.
 - Was der Arbeitgeber ausdruecklich nicht erwartet — alles ausserhalb der
   neun Funktionen.
-- Das Loeschen einer Quelle und einen Passwort-Reset: beides gibt es nicht.
-  Siehe die Stand-Zeile im README.
+- Einen Passwort-Reset: den gibt es nicht, bewusst weggeschnitten in E-13.
+- Das Umbenennen, Herunterladen und Entfernen einer Quelle. Das **gibt es**
+  seit Paket 3 von E-35, aber es steht nicht in den neun Funktionen -- nach der
+  Regel oben bekommt es hier deshalb keine Faelle. Abgesichert ist es
+  automatisch: `backend/tests/integration/test_quelle_verwalten.py` sowie
+  `quellen-verwalten.spec.ts` und `quellen-karte.spec.ts`.
