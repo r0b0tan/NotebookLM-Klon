@@ -31,6 +31,12 @@ class Settings(BaseSettings):
     # eine Quelle, die fuer immer "wird verarbeitet" anzeigt und weder
     # benutzbar noch wiederholbar ist.
     ingestion_timeout_seconds: int = Field(default=600, alias="INGESTION_TIMEOUT_SECONDS")
+    # Wie viele Dokumente zugleich eingelesen werden, die uebrigen warten. Eins,
+    # weil drei grosse Berichte auf einmal das Token-Kontingent des
+    # Einbettungsmodells sprengen: gemessen 1,55 Mio. Token gegen ein Limit von
+    # 1,0 Mio. je Minute, zwei von drei Dokumenten verloren (F-51). Mehr lohnt
+    # auch sonst kaum, das Lesen ist Rechenarbeit auf einem Kern.
+    ingestion_concurrency: int = Field(default=1, ge=1, alias="INGESTION_CONCURRENCY")
 
     # --- Modelle ----------------------------------------------------------
     # "openai" oder "fake". "fake" schaltet deterministische Doubles ein und

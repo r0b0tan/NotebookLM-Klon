@@ -22,6 +22,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Annotated
 
 from fastapi import APIRouter, BackgroundTasks, Depends, File, UploadFile, status
+from fastapi.concurrency import run_in_threadpool
 from fastapi.exceptions import HTTPException
 from pydantic import BaseModel, Field
 from storage3.types import URLOptions
@@ -30,6 +31,7 @@ from app.auth import CurrentUserDep
 from app.config import Settings, get_settings
 from app.db import service_client, user_client
 from app.errors import DAUERHAFTE_FEHLER, MESSAGES, ErrorCode, api_error, not_found
+from app.rag.einlesegrenze import einleseplatz, in_obhut
 from app.rag.ingest import FORTSCHRITT_LEER, IngestionError, ingest_source
 from app.rag.llm import embedding_kennung
 
@@ -222,7 +224,7 @@ def _ist_dublettenkonflikt(exc: Exception) -> bool:
     return UNIQUE_VERLETZT in text and DUBLETTEN_INDEX in text
 
 
-def _ingest_in_background(
+async def _ingest_in_background(
     settings: Settings, source_id: str, notebook_id: str, storage_path: str
 ) -> None:
     """Laeuft nach der Antwort auf den Upload.
@@ -232,17 +234,23 @@ def _ingest_in_background(
     Request-Timeout. Der Fortschritt steht im Status der Quelle, den die
     Oberflaeche abfragt.
 
+    Ist gerade kein Platz frei, wartet die Quelle auf ``pending``, und die
+    Oberflaeche zeigt "In Warteschlange". Warum nicht alle zugleich laufen,
+    steht in `app.rag.einlesegrenze`.
+
     Fehler duerfen hier nicht nach oben durchschlagen: Die HTTP-Antwort ist
     laengst raus. Der Fehlercode steht danach an der Quelle.
     """
     try:
-        ingest_source(
-            service=service_client(settings),
-            settings=settings,
-            source_id=source_id,
-            notebook_id=notebook_id,
-            storage_path=storage_path,
-        )
+        async with einleseplatz(source_id, settings.ingestion_concurrency):
+            await run_in_threadpool(
+                ingest_source,
+                service=service_client(settings),
+                settings=settings,
+                source_id=source_id,
+                notebook_id=notebook_id,
+                storage_path=storage_path,
+            )
     except IngestionError as exc:
         logger.info("Quelle %s abgewiesen: %s", source_id, exc.code)
     except Exception:
@@ -264,9 +272,15 @@ def _abgebrochene_freigeben(settings: Settings, zeilen: list[dict]) -> list[dict
     wenn jemand hinsieht. Der Preis ist, dass eine Quelle, die niemand abfragt,
     auch nicht befreit wird - was niemanden stoert.
 
-    Die Grenze darf nicht zu knapp sein: Ein laufendes Einlesen mit vielen
-    Seiten dauert. ``INGESTION_TIMEOUT_SECONDS`` steht deshalb auf zehn
-    Minuten, nicht auf zehn Sekunden.
+    Ausgenommen ist, worum sich dieser Prozess gerade kuemmert (`in_obhut`).
+    Hinter mehreren grossen Berichten wartet eine Quelle leicht laenger als
+    die Frist, ohne dass etwas abgebrochen waere. Nach einem Neustart weiss der
+    Prozess von keiner Quelle mehr, und die Frist gilt wieder fuer alle.
+
+    Die Grenze darf trotzdem nicht zu knapp sein: Bei mehr als einem Prozess
+    sieht der eine nicht, woran der andere arbeitet.
+    ``INGESTION_TIMEOUT_SECONDS`` steht deshalb auf zehn Minuten, nicht auf
+    zehn Sekunden.
     """
     grenze = settings.ingestion_timeout_seconds
     if grenze <= 0:
@@ -277,6 +291,7 @@ def _abgebrochene_freigeben(settings: Settings, zeilen: list[dict]) -> list[dict
         zeile
         for zeile in zeilen
         if zeile["status"] in ("pending", "processing")
+        and not in_obhut(zeile["id"])
         and datetime.fromisoformat(zeile["updated_at"]) < schwelle
     ]
     if not haengend:
