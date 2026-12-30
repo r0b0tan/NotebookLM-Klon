@@ -71,7 +71,7 @@ async function notizbuchAnlegen(page: Page, zweck: string): Promise<string> {
   await page.getByTestId('anlegen').click();
   await page.getByRole('link', { name: titel }).click();
   await mitSeitenfehler(page, () =>
-    expect(page.getByTestId('notizbuch-titel')).toHaveText(titel, { timeout: 20_000 }),
+    expect(page.getByTestId('krume')).toHaveText(titel, { timeout: 20_000 }),
   );
   return titel;
 }
@@ -151,7 +151,7 @@ test.describe('Ein Notizbuch benutzen', () => {
       await expect(antwort).toContainText('Kuendigungsfrist');
       // Die Belegziffer muss anklickbar sein, nicht nur dastehen.
       await expect(antwort.getByTestId('beleg-1')).toBeVisible();
-      await expect(antwort).toContainText('Seite 2');
+      await expect(antwort).toContainText('S. 2');
 
       // --- Aufs Zitat klicken ---
       await antwort.getByTestId('beleg-1').click();
@@ -169,14 +169,14 @@ test.describe('Ein Notizbuch benutzen', () => {
       await expect(page.locator('[data-rolle="assistant"]')).toHaveCount(2, {
         timeout: 30_000,
       });
-      await expect(page.locator('.wortmeldung')).toHaveCount(4);
+      await expect(page.locator('[data-rolle]')).toHaveCount(4);
 
       // --- Neu laden ---
       await page.reload();
-      await expect(page.getByTestId('notizbuch-titel')).toHaveText(titel, {
+      await expect(page.getByTestId('krume')).toHaveText(titel, {
         timeout: 20_000,
       });
-      await expect(page.locator('.wortmeldung')).toHaveCount(4);
+      await expect(page.locator('[data-rolle]')).toHaveCount(4);
 
       /*
        * Gefragt wird, ob die erste Frage den Neuladen ueberlebt hat -- nicht,
@@ -323,7 +323,7 @@ test.describe('Ein Notizbuch benutzen', () => {
       });
 
       const antwort = page.locator('[data-rolle="assistant"]').first();
-      await expect(antwort).toContainText(`Seite ${GROSS_SEITE}`);
+      await expect(antwort).toContainText(`S. ${GROSS_SEITE}`);
 
       await antwort.getByTestId('beleg-1').click();
       const viewer = page.getByTestId('pdf-viewer');
@@ -411,7 +411,7 @@ test.describe('Ein Notizbuch benutzen', () => {
        */
       const zweite = page.locator('[data-rolle="assistant"]').filter({ hasText: 'Anhang 42' });
       await expect(zweite).toHaveCount(1);
-      await expect(zweite).toContainText(`Seite ${ZWEITE_SEITE}`);
+      await expect(zweite).toContainText(`S. ${ZWEITE_SEITE}`);
       await zweite.getByTestId('beleg-1').click();
 
       await expect(viewer).toHaveAttribute('data-rendered-page', String(ZWEITE_SEITE), {

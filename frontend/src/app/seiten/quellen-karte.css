@@ -1,0 +1,25 @@
+/* `display: contents`: Die Karte ist in der Referenz unmittelbares Kind des
+ * Rasters `.workspace` und bekommt von dort ihre Hoehe. Ein Wirtskasten
+ * dazwischen waere das Rasterkind, und die Karte haette nur die Hoehe ihres
+ * Inhalts -- `.card.is-collapsed .card__head { height: 100% }` liefe dann ins
+ * Leere, und die eingeklappte Leiste waere so hoch wie ihr Titel statt so hoch
+ * wie die Karte. Nachgemessen: 101 statt 726 Pixel.
+ */
+:host {
+  display: contents;
+}
+
+/* `.card`, `.sources__tabs`, `.src-tab`, `.pager`, `.viewer` und `.dropzone`
+ * stehen global in `styles.css`, woertlich aus der Referenz. Hier nur, was die
+ * Referenz nicht zeigen kann.
+ */
+
+/* Die eingeklappte Karte ist 64 Pixel breit. `.card__body` und `.card__extra`
+ * blendet die Referenz dort aus; der Betrachter traegt diese Klassen nicht,
+ * weil er eine eigene Komponente ist. Ohne diese Zeile staende ein PDF in
+ * einer Leiste von 64 Pixeln.
+ */
+.card.is-collapsed app-pdf-viewer,
+.card.is-collapsed app-banner {
+  display: none;
+}

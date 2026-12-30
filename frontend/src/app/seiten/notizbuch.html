@@ -1,134 +1,55 @@
 @if (laedt()) {
-  <p role="status">Wird geladen …</p>
+  <p class="laedt" role="status">Wird geladen …</p>
 } @else {
-  <header class="seitenkopf">
-    <h1 data-testid="notizbuch-titel">{{ notebook()?.title }}</h1>
-  </header>
-
-  @if (fehler()) {
-    <p class="fehler" role="alert" data-testid="seitenfehler">{{ fehler() }}</p>
+  @if (fehler(); as meldung) {
+    <app-banner art="error" [titel]="meldung" pruefname="seitenfehler" />
   }
 
-  <div class="raster">
-    <!-- Unterhaltung -->
-    <section class="unterhaltung" aria-labelledby="chat-titel">
-      <h2 id="chat-titel">Fragen</h2>
+  <main class="workspace" [attr.data-collapsed]="eingeklappt()">
+    <app-chat-karte
+      [verlauf]="verlauf()"
+      [quellen]="sources()"
+      [fragt]="fragt()"
+      [aktiverBeleg]="aktiverBeleg()"
+      [(frage)]="frage"
+      [spektrum]="spektrum()"
+      [eingeklappt]="eingeklappt() === 'chat'"
+      [vollbild]="vollbild() === 'chat'"
+      (gefragt)="fragen($event)"
+      (belegGewaehlt)="belegOeffnen($event.beleg, $event.wortmeldungId)"
+      (einklappen)="einklappenUmschalten('chat')"
+      (vollbildUmschalten)="vollbildUmschalten('chat')"
+    />
 
-      <div class="verlauf" #verlaufsbereich data-testid="verlauf">
-        @for (wortmeldung of verlauf(); track wortmeldung.id) {
-          <article
-            class="wortmeldung"
-            [class.eigen]="wortmeldung.rolle === 'user'"
-            [attr.data-rolle]="wortmeldung.rolle"
-            [attr.data-testid]="'wortmeldung-' + wortmeldung.rolle"
-          >
-            <p>
-              @for (teil of wortmeldung.teile; track $index) {
-                @if (teil.beleg) {
-                  <button
-                    type="button"
-                    class="beleg"
-                    [class.aktiv]="aktiverBeleg() === wortmeldung.id + '-' + teil.beleg.marker"
-                    [attr.data-testid]="'beleg-' + teil.beleg.marker"
-                    [attr.title]="teil.beleg.filename + ', Seite ' + teil.beleg.page_number"
-                    (click)="belegOeffnen(teil.beleg, wortmeldung.id)"
-                  >
-                    {{ teil.text }}
-                  </button>
-                } @else {
-                  <span>{{ teil.text }}</span>
-                }
-              }
-            </p>
+    <app-quellen-karte
+      [quellen]="sources()"
+      [aktiveQuelle]="aktiveQuelle()"
+      [pdfUrl]="pdfUrl()"
+      [citation]="citation()"
+      [spektrum]="spektrum()"
+      [laedtHoch]="laedtHoch()"
+      [eingeklappt]="eingeklappt() === 'sources'"
+      [vollbild]="vollbild() === 'sources'"
+      (quelleGewaehlt)="quelleWaehlen($event)"
+      (dateiGewaehlt)="hochladen($event)"
+      (einklappen)="einklappenUmschalten('sources')"
+      (vollbildUmschalten)="vollbildUmschalten('sources')"
+    >
+      <!--
+        Fortschritt und Fehlschlag je Quelle.
 
-            @if (wortmeldung.belege.length) {
-              <ul class="belegliste">
-                @for (beleg of wortmeldung.belege; track beleg.marker) {
-                  <li>
-                    <button
-                      type="button"
-                      [attr.data-testid]="'belegquelle-' + beleg.marker"
-                      [attr.title]="beleg.filename + ', Seite ' + beleg.page_number"
-                      (click)="belegOeffnen(beleg, wortmeldung.id)"
-                    >
-                      <span class="ziffer">{{ beleg.marker }}</span>
-                      {{ beleg.filename }} · Seite {{ beleg.page_number }}
-                    </button>
-                  </li>
-                }
-              </ul>
-            }
-          </article>
-        } @empty {
-          <p class="leer" data-testid="kein-verlauf">Noch keine Frage gestellt.</p>
-        }
+        Projiziert statt in der Karte gebaut, weil `phaseText` und
+        `fortschritt` an dieser Komponente haengen -- zwei bestehende
+        Zusicherungen rufen sie hier auf. Paket 3 gibt diesen Angaben ihren
+        eigentlichen Platz unter "Quellen verwalten"; bis dahin stehen sie
+        unter dem Kartenkopf, aber nur, solange es etwas zu melden gibt.
+      -->
+      @if (zuMelden().length) {
+        <div quellenstatus class="quellenstatus card__body">
+          @for (quelle of zuMelden(); track quelle.id) {
+            <div class="quellenstatus__zeile" [attr.data-status]="quelle.status">
+              <span class="quellenstatus__name">{{ quelle.filename }}</span>
 
-        @if (fragt()) {
-          <p class="tippt" role="status" data-testid="antwort-laeuft">
-            <span class="punkte"><i></i><i></i><i></i></span>
-            Antwort wird gesucht …
-          </p>
-        }
-      </div>
-
-      <div class="eingabe">
-        @if (bereiteQuellen() === 0) {
-          <p class="hinweis" data-testid="keine-bereite-quelle">
-            Erst ein PDF hochladen und die Verarbeitung abwarten.
-          </p>
-        }
-        <form class="frageform" (ngSubmit)="fragen()">
-          <textarea
-            name="frage"
-            rows="2"
-            aria-label="Frage an die Quellen"
-            placeholder="Frage zu den hochgeladenen PDFs"
-            data-testid="frage"
-            [(ngModel)]="frage"
-            [disabled]="fragt()"
-          ></textarea>
-          <button type="submit" data-testid="absenden" [disabled]="!kannFragen()">Fragen</button>
-        </form>
-      </div>
-    </section>
-
-    <!-- Dokument: Quellen und Fundstelle in einem Bereich -->
-    <section class="dokument" aria-labelledby="dokument-titel">
-      <div class="dokumentkopf">
-        <h2 id="dokument-titel">Dokument</h2>
-
-        <label class="hochladen">
-          <input
-            type="file"
-            accept="application/pdf"
-            data-testid="datei"
-            [disabled]="laedtHoch()"
-            (change)="hochladen($event)"
-          />
-          <span>{{ laedtHoch() ? 'Wird eingelesen …' : 'PDF hinzufügen' }}</span>
-        </label>
-      </div>
-
-      @if (sources().length === 0) {
-        <p class="leer" data-testid="keine-quellen">Noch kein PDF hochgeladen.</p>
-      } @else {
-        <ul class="quellen" data-testid="quellenliste">
-          @for (quelle of sources(); track quelle.id) {
-            <li [attr.data-status]="quelle.status" [attr.data-testid]="'quelle-' + quelle.id">
-              <button
-                type="button"
-                class="quelle"
-                [class.aktiv]="aktiveQuelle() === quelle.id"
-                [attr.aria-pressed]="aktiveQuelle() === quelle.id"
-                [disabled]="quelle.status !== 'ready'"
-                [attr.data-testid]="'waehlen-' + quelle.id"
-                (click)="quelleWaehlen(quelle.id)"
-              >
-                <span class="name">{{ quelle.filename }}</span>
-                <span class="status" [class.fehler]="quelle.status === 'failed'">
-                  {{ statusText(quelle) }}
-                </span>
-              </button>
               @if (phaseText(quelle); as phase) {
                 <div class="fortschritt" [attr.data-testid]="'fortschritt-' + quelle.id">
                   <span class="phase" [attr.data-testid]="'phase-' + quelle.id">{{ phase }}</span>
@@ -154,39 +75,28 @@
                     </span>
                   }
                 </div>
+              } @else {
+                <span class="quellenstatus__text">{{ statusText(quelle) }}</span>
               }
+
               @if (wiederholbar(quelle)) {
                 <button
+                  class="btn btn--sm"
                   type="button"
-                  class="erneut"
                   [attr.data-testid]="'erneut-' + quelle.id"
                   (click)="erneutVerarbeiten(quelle.id)"
                 >
                   Erneut verarbeiten
                 </button>
-              } @else if (quelle.status === 'failed' && ausweg(quelle)) {
-                <span class="ausweg" [attr.data-testid]="'ausweg-' + quelle.id">
-                  {{ ausweg(quelle) }}
+              } @else if (quelle.status === 'failed' && ausweg(quelle); as hinweis) {
+                <span class="quellenstatus__text" [attr.data-testid]="'ausweg-' + quelle.id">
+                  {{ hinweis }}
                 </span>
               }
-            </li>
+            </div>
           }
-        </ul>
+        </div>
       }
-
-      <div class="betrachter">
-        @if (pdfUrl(); as url) {
-          <app-pdf-viewer [src]="url" [citation]="citation()" />
-        } @else {
-          <p class="leer" data-testid="kein-dokument">
-            @if (bereiteQuellen() === 0) {
-              Sobald ein PDF eingelesen ist, steht es hier zum Lesen bereit.
-            } @else {
-              Eine Quelle oben auswählen oder in der Antwort auf eine Belegziffer klicken.
-            }
-          </p>
-        }
-      </div>
-    </section>
-  </div>
+    </app-quellen-karte>
+  </main>
 }

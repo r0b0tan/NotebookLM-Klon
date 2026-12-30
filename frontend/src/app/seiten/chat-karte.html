@@ -1,0 +1,164 @@
+<section
+  class="card"
+  id="chat"
+  aria-label="Chat"
+  [class.is-collapsed]="eingeklappt()"
+  [class.is-fullscreen]="vollbild()"
+>
+  <div class="spectrum" [style.--spectrum]="spektrum()"></div>
+
+  <div class="card__head">
+    <h2 class="card__title">Chat</h2>
+    <span class="status" data-testid="chat-status">
+      @if (quellen().length) {
+        <span class="dots" aria-hidden="true">
+          @for (quelle of quellen(); track quelle.id) {
+            <i [style.background]="punktfarbe($index, quelle)"></i>
+          }
+        </span>
+      }
+      {{ statusText() }}
+    </span>
+    <div class="card__tools">
+      <button
+        class="icon-btn"
+        type="button"
+        data-action="collapse"
+        data-testid="chat-einklappen"
+        [attr.aria-label]="eingeklappt() ? 'Chat ausklappen' : 'Chat einklappen'"
+        [attr.aria-expanded]="!eingeklappt()"
+        (click)="einklappen.emit()"
+      >
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M10 3 5 8l5 5" />
+        </svg>
+      </button>
+      <button
+        class="icon-btn"
+        type="button"
+        data-action="fullscreen"
+        data-testid="chat-vollbild"
+        [attr.aria-label]="vollbild() ? 'Chat-Vollbild beenden' : 'Chat im Vollbild'"
+        [attr.aria-pressed]="vollbild()"
+        (click)="vollbildUmschalten.emit()"
+      >
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4" />
+        </svg>
+      </button>
+    </div>
+  </div>
+
+  @if (verlauf().length || fragt()) {
+    <div class="card__body chat__log" #verlaufsbereich data-testid="verlauf">
+      @for (wortmeldung of verlauf(); track wortmeldung.id) {
+        @if (wortmeldung.rolle === 'user') {
+          <div class="msg-user" data-rolle="user" data-testid="wortmeldung-user">
+            @for (teil of wortmeldung.teile; track $index) {
+              {{ teil.text }}
+            }
+          </div>
+        } @else {
+          <div class="msg-ai" data-rolle="assistant" data-testid="wortmeldung-assistant">
+            <div class="msg-ai__bar"></div>
+            <div>
+              <p>
+                @for (teil of wortmeldung.teile; track $index) {
+                  @if (teil.beleg; as beleg) {
+                    <button
+                      type="button"
+                      class="fn"
+                      [class.is-active]="istAktiv(wortmeldung.id, beleg.marker)"
+                      [style.--c]="farbe(beleg.source_id)"
+                      [attr.data-testid]="'beleg-' + beleg.marker"
+                      [attr.title]="beleg.filename + ', Seite ' + beleg.page_number"
+                      (click)="belegGewaehlt.emit({ beleg, wortmeldungId: wortmeldung.id })"
+                    >
+                      {{ beleg.marker }}
+                    </button>
+                  } @else {
+                    {{ teil.text }}
+                  }
+                }
+              </p>
+
+              @for (beleg of wortmeldung.belege; track beleg.marker) {
+                <button
+                  type="button"
+                  class="cite"
+                  [class.is-active]="istAktiv(wortmeldung.id, beleg.marker)"
+                  [style.--c]="farbe(beleg.source_id)"
+                  [attr.data-testid]="'belegquelle-' + beleg.marker"
+                  (click)="belegGewaehlt.emit({ beleg, wortmeldungId: wortmeldung.id })"
+                >
+                  {{ beleg.filename }} · S. {{ beleg.page_number }}
+                </button>
+              }
+            </div>
+          </div>
+        }
+      }
+
+      @if (fragt()) {
+        <div class="msg-ai" data-testid="antwort-laeuft">
+          <div class="msg-ai__bar"></div>
+          <div>
+            <span class="typing" role="status" aria-label="Antwort wird erstellt">
+              <i></i><i></i><i></i>
+            </span>
+          </div>
+        </div>
+      }
+    </div>
+  } @else {
+    <app-leer
+      [titel]="leerTitel()"
+      [text]="leerText()"
+      [balken]="bereite() ? 2 : 3"
+      [grau]="bereite() === 0"
+      pruefname="kein-verlauf"
+    />
+  }
+
+  @if (hinweis(); as h) {
+    <div
+      class="hint card__extra"
+      role="status"
+      [class.hint--warning]="h.warnung"
+      [attr.data-testid]="h.pruefname"
+    >
+      @if (h.warnung) {
+        <svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M8 2 1.5 13.5h13L8 2Z" />
+          <path d="M8 6.5v3M8 11.5v.5" />
+        </svg>
+      } @else {
+        <span class="spinner" aria-hidden="true"></span>
+      }
+      <span class="hint__text">{{ h.text }}</span>
+    </div>
+  }
+
+  <form class="card__extra composer" (submit)="absenden($event)">
+    <label class="sr-only" for="frage-eingabe">Frage</label>
+    <input
+      class="input"
+      id="frage-eingabe"
+      name="frage"
+      autocomplete="off"
+      placeholder="Frage zu allen Quellen …"
+      data-testid="frage"
+      [disabled]="fragt()"
+      [value]="frage()"
+      (input)="frage.set($any($event.target).value)"
+    />
+    <button
+      class="btn btn--primary"
+      type="submit"
+      data-testid="absenden"
+      [disabled]="!kannFragen()"
+    >
+      Fragen
+    </button>
+  </form>
+</section>

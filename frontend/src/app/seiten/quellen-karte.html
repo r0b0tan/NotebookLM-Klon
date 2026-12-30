@@ -1,0 +1,191 @@
+<section
+  class="card"
+  id="sources"
+  aria-label="Quellen"
+  [class.is-collapsed]="eingeklappt()"
+  [class.is-fullscreen]="vollbild()"
+>
+  <div class="spectrum" [style.--spectrum]="spektrum()"></div>
+
+  <div class="card__head">
+    <div
+      class="sources__tabs"
+      role="tablist"
+      aria-label="Quellen"
+      [attr.data-testid]="quellen().length ? 'quellenliste' : null"
+    >
+      <h2 class="card__title" style="margin-right: 6px">Quellen</h2>
+
+      @for (quelle of quellen(); track quelle.id) {
+        <button
+          class="src-tab card__extra"
+          type="button"
+          role="tab"
+          [style.--c]="farbe($index, quelle)"
+          [attr.aria-selected]="aktiveQuelle() === quelle.id"
+          [attr.data-status]="quelle.status"
+          [attr.data-testid]="'quelle-' + quelle.id"
+          [disabled]="quelle.status !== 'ready'"
+          [attr.title]="quelle.filename + ' – ' + statusText(quelle)"
+          (click)="quelleGewaehlt.emit(quelle.id)"
+        >
+          {{ quelle.filename }}
+          <!--
+            Der Status steht als Text in der Schaltflaeche, aber nur fuer
+            Vorlesehilfen. Die Referenz zeigt im Reiter den Dateinamen und
+            sonst nichts; sichtbar sagen den Stand die Statuszeile im Kopf der
+            Chatkarte, die Hinweiszeile darueber und das Warnbanner darunter.
+            Wer nicht sieht, bekommt ihn hier - an der Quelle selbst, statt
+            ihn sich aus drei Stellen zusammenzusuchen.
+          -->
+          <span class="sr-only">{{ statusText(quelle) }}</span>
+        </button>
+      }
+
+      <!--
+        Erst wenn es Quellen gibt. Bei leerer Karte zeigt die Referenz im Kopf
+        nur den Titel; hinzugefuegt wird dort ueber die Ablageflaeche.
+
+        Das Dateifeld steckt in der Beschriftung. Mehrfachauswahl, Ziehen und
+        Ablegen, Fortschritt und Abbruch sind Paket 3; hier steht nur das, was
+        es vorher auch schon gab, im Gewand der Referenz.
+      -->
+      @if (quellen().length) {
+        <label class="src-tab src-tab--add card__extra">
+          + PDF
+          <input
+            class="sr-only"
+            type="file"
+            accept="application/pdf"
+            data-testid="datei"
+            [disabled]="laedtHoch()"
+            (change)="dateiGewaehlt.emit($event)"
+          />
+        </label>
+      }
+    </div>
+
+    <div class="card__tools">
+      <button
+        class="icon-btn"
+        type="button"
+        data-action="collapse"
+        data-testid="quellen-einklappen"
+        [attr.aria-label]="eingeklappt() ? 'Quellen ausklappen' : 'Quellen einklappen'"
+        [attr.aria-expanded]="!eingeklappt()"
+        (click)="einklappen.emit()"
+      >
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M6 3l5 5-5 5" />
+        </svg>
+      </button>
+      <button
+        class="icon-btn"
+        type="button"
+        data-action="fullscreen"
+        data-testid="quellen-vollbild"
+        [attr.aria-label]="vollbild() ? 'Quellen-Vollbild beenden' : 'Quellen im Vollbild'"
+        [attr.aria-pressed]="vollbild()"
+        (click)="vollbildUmschalten.emit()"
+      >
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4" />
+        </svg>
+      </button>
+    </div>
+  </div>
+
+  <!-- Fortschritt und Fehlschlaege je Quelle; Paket 3 gibt ihnen ihren Platz. -->
+  <ng-content select="[quellenstatus]" />
+
+  @if (gescheitert().length) {
+    <app-banner
+      art="warning"
+      pruefname="quellen-warnung"
+      [titel]="warnungTitel()"
+      [text]="warnungText()"
+    />
+  }
+
+  @if (pdfUrl(); as url) {
+    <div class="card__body pager" data-testid="seitenwechsler">
+      <button
+        class="icon-btn"
+        type="button"
+        aria-label="Vorherige Seite"
+        data-testid="seite-zurueck"
+        [disabled]="seite() <= 1"
+        (click)="blaettern(-1)"
+      >
+        ‹
+      </button>
+      <span data-testid="seitenanzeige" aria-live="polite">
+        Seite <b>{{ seite() }}</b> / {{ seitenzahl() }}
+      </span>
+      <button
+        class="icon-btn"
+        type="button"
+        aria-label="Nächste Seite"
+        data-testid="seite-vor"
+        [disabled]="seite() >= seitenzahl()"
+        (click)="blaettern(1)"
+      >
+        ›
+      </button>
+    </div>
+
+    <app-pdf-viewer
+      [src]="url"
+      [citation]="citation()"
+      [style.--c]="aktiveFarbe()"
+      [(seite)]="seite"
+      (seitenzahl)="seitenzahl.set($event)"
+    />
+  } @else if (quellen().length === 0) {
+    <!-- Noch gar keine Quelle: die Ablageflaeche aus der Referenz. -->
+    <div class="card__body viewer" style="align-items: stretch">
+      <div class="dropzone" style="flex: 1; justify-content: center" data-testid="keine-quellen">
+        <div class="dropzone__icon">
+          <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M10 13V3M6 7l4-4 4 4M3 13v3a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-3" />
+          </svg>
+        </div>
+        <strong>Erstes PDF hinzufügen</strong>
+        <!--
+          Die Referenz sagt hier "Hierher ziehen oder auswählen. Mehrere
+          Dateien gehen auf einmal." Beides trifft erst mit Paket 3 zu.
+          Bis dahin steht hier, was die Anwendung wirklich kann -- ein
+          Versprechen, das sie nicht haelt, waere schlimmer als ein
+          schlichterer Satz.
+        -->
+        <p>Wähle ein PDF aus. Danach kannst du Fragen dazu stellen.</p>
+        <label class="btn btn--primary" style="margin-top: 8px">
+          PDF auswählen
+          <input
+            class="sr-only"
+            type="file"
+            accept="application/pdf"
+            data-testid="datei"
+            [disabled]="laedtHoch()"
+            (change)="dateiGewaehlt.emit($event)"
+          />
+        </label>
+      </div>
+    </div>
+  } @else {
+    <!--
+      Quellen sind da, nur zeigt der Betrachter noch keine. Das ist etwas
+      anderes als "noch kein PDF" und bekommt deshalb einen eigenen Text --
+      und eine eigene Kennung, damit ein Test die beiden nicht verwechselt.
+    -->
+    <div class="card__body viewer" style="align-items: stretch">
+      <app-leer
+        [titel]="leerTitel()"
+        [text]="leerText()"
+        [grau]="bereite() === 0"
+        [balken]="3"
+        pruefname="kein-dokument"
+      />
+    </div>
+  }
+</section>

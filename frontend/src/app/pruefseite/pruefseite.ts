@@ -43,6 +43,9 @@ export class Pruefseite {
   protected readonly citationId = signal<string | null>(null);
   protected readonly zoom = signal<number>(ZOOM_LEVELS[0]);
   protected readonly loadError = signal<string | null>(null);
+  /** Seite und Seitenzahl kommen seit Paket 2 vom Betrachter nach aussen. */
+  protected readonly seite = signal(1);
+  protected readonly seitenzahl = signal(0);
 
   protected readonly selected = computed(
     () => this.documents().find((doc) => doc.id === this.selectedId()) ?? null,
@@ -90,6 +93,13 @@ export class Pruefseite {
       this.loadError.set(
         'Spike-Daten nicht gefunden. Erzeugen mit: ./.venv/bin/python backend/scripts/export_spike_data.py',
       );
+    }
+  }
+
+  protected blaettern(schritt: number): void {
+    const ziel = this.seite() + schritt;
+    if (ziel >= 1 && ziel <= this.seitenzahl()) {
+      this.seite.set(ziel);
     }
   }
 }
