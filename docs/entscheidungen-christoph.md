@@ -38,10 +38,15 @@ Detailanalyse zu allem hier: [discovery.md](discovery.md)
 | E-15 | pdfplumber statt PyMuPDF (Lizenz) | **entschieden** |
 | E-16 | Exakte Vektorsuche statt HNSW-Index | **entschieden** |
 | E-17 | Registrierung geschlossen, zwei Prüfer-Accounts | **entschieden** |
-| E-18 | Viewer rendert bedarfsweise statt durchgehend scrollbar | **entschieden**, noch nicht gebaut |
+| E-18 | Viewer rendert bedarfsweise statt durchgehend scrollbar | **entschieden** |
 | E-19 | Chunk-Groesse 600 statt 1200 Zeichen (gemessen) | **entschieden** |
 | E-20 | Modell-Doubles liegen im Anwendungspaket, nicht unter tests/ | **entschieden** |
 | E-21 | Folgefragen: zwei Suchen, zusammengefuehrt ueber RRF | **entschieden** |
+| E-22 | Das Tageslimit wird serverseitig durchgesetzt, in einem gleitenden Fenster | **entschieden** |
+| E-23 | Eine abgebrochene Verarbeitung loest sich beim Nachfragen selbst | **entschieden** |
+| E-24 | Alte Belegziffern verlassen den Prompt | **entschieden** |
+| E-25 | Supabase-Clients werden wiederverwendet | **entschieden** |
+| E-26 | Der Ausstellungszeitpunkt eines Tokens wird nicht geprueft | **entschieden** |
 | E-27 | Zwei Bereiche statt drei; Dokument zeigt sich ungefragt | **entschieden** |
 | E-28 | Deployment-Artefakte: ein Image, ein Worker, Anbieter abfragbar | **entschieden** |
 | E-29 | Testmechanik laeuft im Unit-Lauf mit, getrennt durch die Dateiendung | **entschieden** |
@@ -50,6 +55,8 @@ Detailanalyse zu allem hier: [discovery.md](discovery.md)
 | E-32 | Dieselbe Datei nicht zweimal im selben Notizbuch | **entschieden** |
 | E-33 | Lokal darf uebersprungen werden, im CI-Schritt nicht | **entschieden** |
 | E-34 | Chatmodell gpt-6-luna mit Denkaufwand `low` | **entschieden** |
+| E-35 | Spectrum Glow: die Oberflaeche kommt aus fertigen Referenzen, paketweise | **entschieden** |
+| E-36 | Eine Sitzung, die von aussen endet, fuehrt zur Anmeldung | offen, gebaut |
 | E-37 | Dokumente werden nacheinander eingelesen | **entschieden** |
 
 ---
@@ -436,7 +443,7 @@ Missbrauchsfläche ohne Gegenwert.
 
 ## E-18 — Viewer rendert bedarfsweise statt durchgehend scrollbar
 
-**Status:** entschieden am 2026-12-22 · **noch nicht umgesetzt**, vor der Abgabe
+**Status:** entschieden am 2026-12-22 · *umgesetzt am 2026-12-23*
 
 **Entscheidung:** Vor der Abgabe auf bedarfsweises Rendern umstellen. Klick auf
 ein Zitat auf Seite 180 zeigt direkt diese Seite mit Markierung. Einen
@@ -1866,7 +1873,10 @@ werden -- so greift die Regel der Referenz unveraendert.
 
 ## E-36 — Eine Sitzung, die von aussen endet, fuehrt zur Anmeldung
 
-**Entscheidung vom 2026-12-30.** Aufgefallen beim Durchgehen des normalen
+**Status:** offen · *Vorschlag umgesetzt am 2026-12-30 und mit #28 gemergt, von
+Christoph noch nicht ausdruecklich bestaetigt.*
+
+**Vorschlag vom 2026-12-30.** Aufgefallen beim Durchgehen des normalen
 Nutzerwegs nach E-35.
 
 **Was war.** Endete die Sitzung, ohne dass der Nutzer es veranlasst hatte --
