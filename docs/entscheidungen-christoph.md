@@ -1751,9 +1751,59 @@ Zitatmarkierung in der Farbe ihrer Quelle einfaerben.
 - Der Leerzustand des Betrachters zeigt bei laufender Verarbeitung einen
   Fortschrittsbalken, den die Referenz dort nicht hat. Die Angabe gab es vor
   Paket 3 schon, und sie ersatzlos wegzunehmen waere eine Verschlechterung.
-- **Auf schmalen Geraeten ist „Quellen verwalten" nicht erreichbar.** Der
-  ⋯-Knopf sitzt wie in der Referenz in `.card__tools`, und `styles.css` blendet
-  diese Leiste unter 768 Pixeln selbst aus. Umbenennen, Herunterladen und
-  Entfernen fehlen dort also -- Hochladen bleibt ueber „+ PDF" moeglich. Das
-  ist die Referenz 1:1; ob es so bleiben soll, gehoert nach Paket 4 entschieden.
+- **Auf schmalen Geraeten war „Quellen verwalten" zunaechst nicht
+  erreichbar.** Der ⋯-Knopf sitzt wie in der Referenz in `.card__tools`, und
+  `styles.css` blendet diese Leiste unter 768 Pixeln selbst aus. Mit Paket 4
+  ist das entschieden und behoben (siehe unten).
+
+**Zwei Entscheidungen zu Paket 4**, von Christoph am 2026-12-30 vorgegeben:
+
+- *„Passwort vergessen?":* **weglassen.** Die Referenz zeigt den Link neben der
+  Passwort-Beschriftung. Es gibt keinen Weg dahinter -- Konten werden angelegt
+  (E-17) -- und ein Link, der nirgendwohin fuehrt, ist schlimmer als keiner.
+  Die Zeile `.field__row` bleibt, nur ohne Link.
+- *Quellen auf schmalen Geraeten:* **den ⋯-Knopf in die Quellenleiste holen.**
+  Damit ist die offene Frage aus Paket 3 beantwortet: Umbenennen, Herunterladen
+  und Entfernen sind auch unter 768 Pixeln erreichbar, ohne `.card__tools`
+  entgegen der Referenz wieder einzublenden.
+
+**Wie die Fundstelle auf schmalen Geraeten gebaut ist.** Die Referenz hat dort
+zwei getrennte Dinge: die Quellenkarte und daneben ein `<aside class="sheet">`
+mit eigenem Inhalt. Nachgebaut ist es mit **einer** Karte: `#sources` traegt
+unter 768 Pixeln zusaetzlich `.sheet`, Griff, Kopf und Fuss erscheinen nur in
+diesem Fall, und der Betrachter dazwischen bleibt **dieselbe Instanz**. Das war
+die Vorgabe aus der Freigabe von Paket 1 („keine zwei gleichzeitig aktiven
+Viewer-Instanzen") und erspart das Umziehen eines gerenderten Canvas. Dass die
+Referenz `.viewer` und `.sheet__body` unter 768 Pixeln dieselben Angaben gibt
+-- bis hin zum selben Scrollbalken -- macht den Zusammenfall sauber; der
+Abgleich misst beide gegeneinander.
+
+Drei Angaben mussten dafuer zurueckgeholt werden: `.workspace .card` in
+`styles.css` ist zwei Klassen weit und gewinnt gegen `.sheet`, also waeren
+abgerundete Oberkante, Schatten und `overflow` der Karte statt der Blase
+gezogen. Sie stehen jetzt mit den Werten der Referenz in `quellen-karte.css`.
+Gefunden hat sie der Abgleich, nicht das Auge.
+
+**„Zurueck zur Antwort"** steht im Markup als **Geschwister** der Blase, nicht
+darin: Die Referenz schaltet den Knopf ueber `.sheet.is-full ~ .back-to-answer`
+sichtbar. Haengte er innerhalb, muesste die Sichtbarkeit von Hand gebunden
+werden -- so greift die Regel der Referenz unveraendert.
+
+**Was in Paket 4 bewusst anders ist als die Referenz:**
+
+- Der Link „Passwort vergessen?" fehlt (siehe oben). Dadurch steht in der
+  Zeile `.field__row` nur die Beschriftung.
+- Die Blase ist die Quellenkarte selbst statt eines zweiten Elements (siehe
+  oben). Nach aussen -- Masse, Farben, Schatten, Verhalten -- ist sie die der
+  Referenz.
+- Der ⋯-Knopf steht unter 768 Pixeln in `.sources__tabs` statt in
+  `.card__tools`. Die Leiste scrollt waagerecht; `position: sticky` haelt ihn
+  am rechten Rand, sonst waere er bei vielen Quellen aus dem Bild.
+- **Der Seiteninhalt passt auf 393 Pixeln nicht ins Bild.** Der Betrachter
+  rendert eine Seite in Naturgroesse (gemessen: 595 Pixel breit bei einer
+  Flaeche von 369), also muss man waagerecht schieben. Das ist Bestandsverhalten
+  und war vor Paket 4 genauso; die Referenz zeigt an dieser Stelle einen
+  Textblock, der sich umbricht, und sagt deshalb nichts dazu. Eine Anpassung
+  („auf Breite einpassen") waere eine Funktionsaenderung am Betrachter und
+  steht bewusst aus.
 

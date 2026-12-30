@@ -2658,3 +2658,80 @@ Aufgefallen ist es am Abschnitt „Scrollbars": `document.styleSheets` lieferte
 genau ein Blatt mit `href: null`. Wer einen neuen Abschnitt gegen die Referenz
 prueft, laedt `styles.css` dort nach -- oder vergleicht gegen eine Seite, deren
 Kopie nachgezogen wurde.
+
+## F-47 — Ein freundlicheres Double als die Wirklichkeit
+
+**Status: behoben am 2026-12-30.** Aus Paket 4 (E-35).
+
+**Symptom:** Auf der neuen Anmeldeseite stand nach einem Fehlversuch
+
+> **Anmeldung fehlgeschlagen.**
+> Anmeldung fehlgeschlagen. E-Mail oder Passwort stimmt nicht.
+
+Die Ueberschrift zweimal, einmal fett und einmal im Fliesstext. Elf Unit-Tests
+zur Anmeldeseite waren gruen, darunter einer, der ausdruecklich das Banner
+prueft.
+
+**Ursache, zwei Haelften.** Die erste: `Auth.anmelden` wirft seit E-17 die
+Meldung `"Anmeldung fehlgeschlagen. E-Mail oder Passwort stimmt nicht."` --
+Ueberschrift und Grund in einem Satz, weil die alte Oberflaeche nur eine Zeile
+hatte. Das neue Banner der Referenz hat zwei Felder, `titel` und `text`; die
+Seite setzte den Titel fest und reichte die ganze Dienstmeldung als Text durch.
+
+Die zweite Haelfte ist die interessante: Das `AuthDouble` im Test warf
+`new Error('E-Mail oder Passwort stimmt nicht.')` -- den Text, den ich beim
+Schreiben des Tests fuer richtig *hielt*, nicht den, den der Dienst wirklich
+wirft. Der Test prueft `toContain` auf beide Teile und war damit gruen, waehrend
+die Anwendung die Ueberschrift doppelt zeigte. Das Double war freundlicher als
+die Wirklichkeit.
+
+**Warum der Stilabgleich es zuerst verdeckte.** Der erste Lauf des Abgleichs
+meldete null Abweichungen am Banner. Dabei lief das Backend auf Port 8001,
+waehrend der Entwicklungsserver `/api` auf 8000 weiterleitet -- die Anmeldung
+scheiterte also an der Verbindung und zeigte eine *andere*, kuerzere Meldung,
+die zufaellig genauso hoch umbrach wie die der Referenz. Erst mit laufendem
+Backend standen dort 89 statt 68 Pixel.
+
+**Behebung.** Die Meldung heisst jetzt `ANMELDUNG_FEHLGESCHLAGEN` und steht
+exportiert in `auth.ts` -- nur der Grund, ohne Ueberschrift. Der Test benutzt
+dieselbe Konstante statt eines ausgedachten Texts und grenzt nach oben ab:
+jeder der beiden Saetze **genau einmal** im Banner. In `auth.spec.ts` kommt
+dazu, dass die Dienstmeldung die Ueberschrift *nicht* enthaelt. Gegenprobe: Mit
+dem alten Text faellt beides (zwei Tests rot), mit dem neuen ist es gruen.
+
+**Lehre:** Ein Double, dessen Werte man sich beim Testschreiben ausdenkt, prueft
+die eigene Vorstellung. Wo der Wortlaut selbst die Zusicherung ist, gehoert er
+in eine Konstante, die Produktionscode und Test teilen -- sonst beschreibt der
+Test eine Anwendung, die es nicht gibt. Das ist F-09 noch einmal, von der
+anderen Seite: dort log das Double ueber sein Verhalten, hier ueber seine Daten.
+Und: `toContain` grenzt nur nach unten ab. „Der Satz steht da" ist auch erfuellt,
+wenn er zweimal dasteht.
+
+## F-48 — Dieselben Tests, mal gruen, mal acht rot
+
+**Status: behoben am 2026-12-30.** Aus Paket 4 (E-35).
+
+**Symptom:** Nach den neuen Unit-Tests zur Anmeldeseite schlug etwa jeder
+dritte Lauf von `ng test` fehl -- immer dieselben acht Faelle, immer in
+`auth.spec.ts`, immer mit der Beschwerde, der Supabase-Client sei nicht das
+erwartete Double. Nichts am Code dazwischen hatte sich geaendert.
+
+**Ursache:** `@angular/build:unit-test` setzt die Option `isolate`
+**standardmaessig auf `false`**. Alle Testdateien eines Arbeiters teilen sich
+dann eine Modulregistrierung. `auth.spec.ts` ersetzt `@supabase/supabase-js`
+per `vi.mock`; `anmeldung.spec.ts` zieht ueber die echte `Auth` dasselbe Modul
+herein, ohne es zu ersetzen. Wer zuerst laed, gewinnt -- und die Reihenfolge
+haengt daran, welcher Arbeiter wann fertig wird. Gefunden durch Hin- und
+Herschieben der drei neuen Dateien: ohne sie zwanzig gruene Laeufe, mit ihnen
+die Schwankung.
+
+**Behebung:** `"isolate": true` in `angular.json`. Der Lauf dauert dadurch
+6,6 statt 4,0 Sekunden; ueber acht Laeufe hintereinander blieb er stabil bei
+265 gruenen Tests.
+
+**Lehre:** Ein Lauf, der *manchmal* gruen ist, ist rot. Und die Voreinstellung
+eines Werkzeugs ist eine Entscheidung, auch wenn niemand sie getroffen hat:
+`isolate: false` ist schnell, solange keine Datei globale Module ersetzt --
+sobald eine es tut, haengt das Ergebnis an der Laufreihenfolge. Der Hinweis
+steht jetzt in `CLAUDE.md`, damit die naechste Schwankung nicht wieder bei
+null anfaengt.
