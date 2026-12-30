@@ -9,6 +9,18 @@
          ist ohne diese Angabe immer null. -->
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <link rel="icon" type="image/x-icon" href="favicon.ico" />
+    <!-- Die Schrift liegt lokal (public/fonts, Begruendung in HERKUNFT.md) und
+         wird erst entdeckt, wenn das Stylesheet geparst ist. Der Hinweis holt
+         sie parallel dazu und verkuerzt den Moment, in dem die Seite in der
+         Systemschrift steht (`font-display: swap`).
+
+         Nur das Latin-Subset: `latin-ext` braucht die Oberflaeche erst bei
+         Zeichen, die in ihr nicht vorkommen -- es vorzuladen waere Last ohne
+         Nutzen. `crossorigin` ist nicht optional: Schriften werden auch von
+         der eigenen Adresse im CORS-Modus geholt, und ohne das Attribut
+         passt der vorgeladene Eintrag nicht zur spaeteren Anfrage, die Datei
+         kaeme zweimal. -->
+    <link rel="preload" href="/fonts/manrope-latin.woff2" as="font" type="font/woff2" crossorigin />
   </head>
   <body>
     <app-root></app-root>
