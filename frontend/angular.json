@@ -30,8 +30,7 @@
               }
             ],
             "styles": [
-              "src/styles.css",
-              "src/uebergang-altbestand.css"
+              "src/styles.css"
             ]
           },
           "configurations": {
@@ -102,7 +101,8 @@
             ],
             "setupFiles": [
               "src/test-setup.ts"
-            ]
+            ],
+            "isolate": true
           }
         }
       }
