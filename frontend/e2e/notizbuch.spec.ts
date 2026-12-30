@@ -477,6 +477,113 @@ test.describe('Ein Notizbuch benutzen', () => {
     }
   });
 
+  test('zoomen und die Markierung ausblenden, ohne die Stelle zu verlieren', async ({ page }) => {
+    /*
+     * E-39: die Werkzeugleiste an der echten Karte.
+     *
+     * Dass die Markierung bei 175 % auf dem Text sitzt, prueft
+     * `zitat-navigation.spec.ts` an den Pixeln. Hier geht es um das, was erst
+     * in der Karte entsteht: die Leiste links, die gezeichnete Stufe, die
+     * gehaltene Bildmitte und der Schalter.
+     */
+    /** Alles in einem Zug, sonst mischen sich zwei Renderzustaende (F-39). */
+    async function zustand(zoom: number) {
+      const griff = await page.waitForFunction((soll) => {
+        const viewer = document.querySelector<HTMLElement>('[data-testid="pdf-viewer"]');
+        const canvas = viewer?.querySelector('canvas');
+        if (
+          !viewer ||
+          !canvas ||
+          viewer.dataset['painted'] !== 'true' ||
+          Number(viewer.dataset['renderedZoom']) !== soll
+        ) {
+          return null;
+        }
+        const rahmen = viewer.getBoundingClientRect();
+        const blatt = canvas.getBoundingClientRect();
+        const marke = viewer.querySelector('[data-testid="markierung"]')?.getBoundingClientRect();
+        return {
+          breite: canvas.width,
+          mitte: (rahmen.top + viewer.clientHeight / 2 - blatt.top) / blatt.height,
+          marke: marke
+            ? {
+                x: (marke.left - blatt.left) / blatt.width,
+                y: (marke.top - blatt.top) / blatt.height,
+                w: marke.width / blatt.width,
+              }
+            : null,
+        };
+      }, zoom);
+      return (await griff.jsonValue())!;
+    }
+
+    await anmelden(page);
+    const titel = await notizbuchAnlegen(page, 'Zoom');
+
+    try {
+      await hochladen(page, FIXTURE);
+      await page.getByTestId('frage').fill(FRAGE);
+      await page.getByTestId('absenden').click();
+      const antwort = page.locator('[data-rolle="assistant"]').first();
+      await antwort.getByTestId('beleg-1').click({ timeout: 60_000 });
+      const viewer = page.getByTestId('pdf-viewer');
+      const markierung = page.getByTestId('markierung').first();
+      await expect(markierung).toBeVisible();
+      const normal = await zustand(1);
+
+      // Die Leiste steht links neben dem Dokument, von oben nach unten, und
+      // beide sind gleich hoch.
+      const leiste = (await page.getByTestId('werkzeugleiste').boundingBox())!;
+      const flaeche = (await viewer.boundingBox())!;
+      expect(leiste.x + leiste.width).toBeLessThanOrEqual(flaeche.x + 1);
+      expect(leiste.height).toBeGreaterThan(leiste.width * 4);
+      expect(Math.abs(leiste.height - flaeche.height)).toBeLessThanOrEqual(1);
+
+      // Drei schnelle Klicks: Gezeichnet wird am Ende die letzte Stufe, und
+      // die Markierung sitzt an derselben Stelle der Seite.
+      for (let i = 0; i < 3; i++) {
+        await page.getByTestId('zoom-groesser').click();
+      }
+      await expect(page.getByTestId('zoom-stufe')).toHaveText('175 %');
+      const gross = await zustand(1.75);
+      expect(gross.breite / normal.breite).toBeCloseTo(1.75, 1);
+      expect(gross.marke!.x).toBeCloseTo(normal.marke!.x, 2);
+      expect(gross.marke!.y).toBeCloseTo(normal.marke!.y, 2);
+      expect(gross.marke!.w).toBeCloseTo(normal.marke!.w, 2);
+
+      // Weit weg von der Markierung lesen und weiter zoomen: Die Stelle in der
+      // Bildmitte bleibt, statt dass der Betrachter zur Markierung springt.
+      await viewer.evaluate((v) => {
+        const blatt = v.querySelector('canvas')!.getBoundingClientRect();
+        const rahmen = v.getBoundingClientRect();
+        v.scrollTop += blatt.top + blatt.height * 0.75 - rahmen.top - v.clientHeight / 2;
+      });
+      const vorher = await zustand(1.75);
+      expect(vorher.mitte).toBeCloseTo(0.75, 2);
+      expect(Math.abs(vorher.mitte - vorher.marke!.y), 'Die Markierung ist zu nah').toBeGreaterThan(
+        0.2,
+      );
+      await page.getByTestId('zoom-groesser').click();
+      expect((await zustand(2)).mitte).toBeCloseTo(0.75, 2);
+
+      // Ausblenden nimmt nur die Markierung weg, Einblenden springt nicht.
+      await page.getByTestId('markierung-umschalten').click();
+      await expect(page.getByTestId('markierung')).toHaveCount(0);
+      expect((await zustand(2)).mitte).toBeCloseTo(0.75, 2);
+      await page.getByTestId('markierung-umschalten').click();
+      await expect(markierung).toBeAttached();
+      expect((await zustand(2)).mitte).toBeCloseTo(0.75, 2);
+
+      // Der Klick auf den Beleg blendet wieder ein und holt die Stelle zurueck.
+      await page.getByTestId('markierung-umschalten').click();
+      await expect(page.getByTestId('markierung')).toHaveCount(0);
+      await antwort.getByTestId('beleg-1').click();
+      await expect(markierung).toBeInViewport();
+    } finally {
+      await aufraeumen(page, titel);
+    }
+  });
+
   test('Aussehen und Verhalten schalten bei derselben Breite um', async ({ page }) => {
     // Die Grenze steht an zwei Orten: in der Medienabfrage von `styles.css`
     // und in `core/fenster.ts`. Gehen sie auseinander, gibt es einen Streifen,

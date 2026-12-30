@@ -15,13 +15,65 @@
  */
 
 /* Die eingeklappte Karte ist 64 Pixel breit. `.card__body` und `.card__extra`
- * blendet die Referenz dort aus; der Betrachter traegt diese Klassen nicht,
- * weil er eine eigene Komponente ist. Ohne diese Zeile staende ein PDF in
- * einer Leiste von 64 Pixeln.
+ * blendet die Referenz dort aus -- Werkzeugleiste und Betrachter stecken
+ * deshalb in einem `.card__body`. Das Banner traegt die Klasse nicht, weil es
+ * eine eigene Komponente ist.
  */
-.card.is-collapsed app-pdf-viewer,
 .card.is-collapsed app-banner {
   display: none;
+}
+
+/* Werkzeugleiste links, Dokument rechts. Der Rahmen uebernimmt in der Karte
+ * die Rolle, die vorher der Betrachter hatte: Er fuellt den Rest und laesst
+ * sich zusammendruecken, damit das Dokument scrollt und nicht die Karte.
+ */
+.betrachter {
+  --betrachterhoehe: 100%;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+
+.werkzeuge {
+  flex: none;
+  width: 48px;
+  padding: 12px 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  overflow-y: auto;
+  background: var(--surface);
+  border-right: 1px solid var(--border);
+}
+
+.werkzeuge .icon-btn {
+  flex: none;
+}
+
+.werkzeuge .icon-btn:disabled {
+  opacity: 0.4;
+}
+
+.werkzeuge .werkzeuge__stufe {
+  width: 44px;
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.werkzeuge__trenner {
+  flex: none;
+  width: 24px;
+  margin: 6px 0;
+  border: 0;
+  border-top: 1px solid var(--border);
+}
+
+/* Eingeblendet traegt der Knopf die Farbe der Markierung selbst. */
+.werkzeuge__markierung[aria-pressed='true'] {
+  color: var(--c);
+  background: color-mix(in srgb, var(--c) 14%, transparent);
 }
 
 /* Die Karte als Ablageziel.

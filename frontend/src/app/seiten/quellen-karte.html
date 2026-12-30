@@ -252,13 +252,95 @@
       </div>
     }
 
-    <app-pdf-viewer
-      [src]="url"
-      [citation]="citation()"
-      [style.--c]="aktiveFarbe()"
-      [(seite)]="seite"
-      (seitenzahl)="seitenzahl.set($event)"
-    />
+    <!--
+      Werkzeugleiste und Betrachter nebeneinander. Die Leiste hat in der
+      Referenz keine Entsprechung (E-39). In der Blase fehlt sie; der Rahmen
+      bleibt auch dort stehen, damit der Wechsel den Betrachter nicht zerstört
+      und das PDF nicht neu lädt.
+    -->
+    <div class="card__body betrachter" [style.--c]="aktiveFarbe()">
+      @if (!alsSheet()) {
+        <div
+          class="werkzeuge"
+          role="toolbar"
+          aria-label="Ansicht des Dokuments"
+          aria-orientation="vertical"
+          data-testid="werkzeugleiste"
+        >
+          <button
+            class="icon-btn"
+            type="button"
+            aria-label="Vergrößern"
+            title="Vergrößern"
+            data-testid="zoom-groesser"
+            [disabled]="groessteStufe()"
+            (click)="zoomen(1)"
+          >
+            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.75">
+              <circle cx="7" cy="7" r="5" />
+              <path d="M10.7 10.7 14.5 14.5M4.8 7h4.4M7 4.8v4.4" />
+            </svg>
+          </button>
+          <button
+            class="icon-btn werkzeuge__stufe"
+            type="button"
+            title="Auf 100 % zurücksetzen"
+            data-testid="zoom-stufe"
+            [attr.aria-label]="'Zoom ' + zoomProzent() + ', auf 100 % zurücksetzen'"
+            (click)="zoomZuruecksetzen()"
+          >
+            {{ zoomProzent() }}
+          </button>
+          <button
+            class="icon-btn"
+            type="button"
+            aria-label="Verkleinern"
+            title="Verkleinern"
+            data-testid="zoom-kleiner"
+            [disabled]="kleinsteStufe()"
+            (click)="zoomen(-1)"
+          >
+            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.75">
+              <circle cx="7" cy="7" r="5" />
+              <path d="M10.7 10.7 14.5 14.5M4.8 7h4.4" />
+            </svg>
+          </button>
+
+          <!-- Nur mit Fundstelle: Ohne sie gäbe es nichts ein- oder auszublenden. -->
+          @if (citation()) {
+            <hr class="werkzeuge__trenner" />
+            <button
+              class="icon-btn werkzeuge__markierung"
+              type="button"
+              aria-label="Markierung anzeigen"
+              data-testid="markierung-umschalten"
+              [attr.title]="
+                markierungSichtbar() ? 'Markierung ausblenden' : 'Markierung einblenden'
+              "
+              [attr.aria-pressed]="markierungSichtbar()"
+              (click)="markierungUmschalten()"
+            >
+              <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.75">
+                <path d="M1.5 8S4 3.5 8 3.5 14.5 8 14.5 8 12 12.5 8 12.5 1.5 8 1.5 8Z" />
+                <circle cx="8" cy="8" r="2" />
+                @if (!markierungSichtbar()) {
+                  <path d="M2.5 13.5l11-11" />
+                }
+              </svg>
+            </button>
+          }
+        </div>
+      }
+
+      <app-pdf-viewer
+        [src]="url"
+        [citation]="citation()"
+        [zoom]="zoom()"
+        [markierungSichtbar]="markierungSichtbar()"
+        [(seite)]="seite"
+        (seitenzahl)="seitenzahl.set($event)"
+      />
+    </div>
 
     @if (alsSheet()) {
       <div class="sheet__foot" [appUnterkante]="UNTERKANTE_RANG.blasenfuss">
