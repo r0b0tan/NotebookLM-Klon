@@ -287,15 +287,37 @@
         </div>
         <strong>Erstes PDF hinzufügen</strong>
         <p>Hierher ziehen oder auswählen. Mehrere Dateien gehen auf einmal.</p>
+        <!--
+          Oeffnet die Dateiauswahl unmittelbar, nicht erst den Upload-Dialog:
+          Der leere Zustand ist selbst schon die Ablageflaeche, ein Dialog mit
+          derselben Flaeche darin waere ein Klick ohne Inhalt. Der Dialog geht
+          danach von sich aus auf und zeigt den Fortschritt -- genau der Weg,
+          den eine auf die Karte gezogene Datei schon immer nimmt.
+
+          Der Knopf bleibt ein <button> und die Eingabe liegt daneben: Ein
+          <label> drumherum waere zwar kuerzer, nimmt aber den sichtbaren
+          Fokusring, weil dann die abgeblendete Eingabe den Fokus traegt.
+        -->
         <button
           class="btn btn--primary"
           type="button"
           style="margin-top: 8px"
           data-testid="pdfs-waehlen"
-          (click)="hinzufuegen.emit()"
+          (click)="auswahlOeffnen()"
         >
           PDFs auswählen
         </button>
+        <input
+          #dateiwahl
+          class="sr-only"
+          type="file"
+          accept="application/pdf"
+          multiple
+          tabindex="-1"
+          aria-hidden="true"
+          data-testid="dateien-leer"
+          (change)="gewaehlt($event)"
+        />
       </div>
     </div>
   } @else if (imBlick(); as q) {

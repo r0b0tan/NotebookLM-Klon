@@ -11,10 +11,11 @@ import { Notizbuch } from './notizbuch';
 /**
  * Die Wege, auf denen eine Datei in ein Notizbuch kommt.
  *
- * Drei Eingaenge fuehren zum selben Dialog: „+ PDF“ im Kartenkopf, „PDFs
- * auswählen“ in der leeren Ablageflaeche und das Ziehen auf die Karte. Und
- * eines gilt fuer alle drei: Die Groessengrenze kommt vom Backend, nicht aus
- * dem Bundle.
+ * Drei Eingaenge: „+ PDF“ im Kartenkopf oeffnet den Dialog, „PDFs auswählen“
+ * in der leeren Ablageflaeche und das Ziehen auf die Karte gehen direkt in die
+ * Dateiauswahl. Der Dialog kommt dort erst mit der ersten Datei und zeigt den
+ * Fortschritt. Und eines gilt fuer alle drei: Die Groessengrenze kommt vom
+ * Backend, nicht aus dem Bundle.
  */
 
 const NOTIZBUCH: Notebook = {
@@ -101,6 +102,14 @@ async function ablegen(fixture: Fixture, ziel: Element, dateien: File[]): Promis
   await beruhigen(fixture);
 }
 
+/** Stellt das Waehlen von Dateien in einer Dateieingabe nach. */
+async function waehlen(fixture: Fixture, testid: string, dateien: File[]): Promise<void> {
+  const eingabe = el(fixture, testid) as HTMLInputElement;
+  Object.defineProperty(eingabe, 'files', { value: dateien, configurable: true });
+  eingabe.dispatchEvent(new Event('change', { bubbles: true }));
+  await beruhigen(fixture);
+}
+
 describe('Der Weg zum Upload', () => {
   let api: ApiDouble;
 
@@ -109,15 +118,40 @@ describe('Der Weg zum Upload', () => {
     api = new ApiDouble();
   });
 
-  it('öffnet den Dialog über die leere Ablagefläche', async () => {
+  it('öffnet aus dem leeren Zustand die Dateiauswahl, nicht den Dialog', async () => {
+    // Der leere Zustand ist selbst die Ablageflaeche. Ein Dialog, der nur
+    // dieselbe Flaeche noch einmal zeigt, ist ein Klick ohne Inhalt.
     const fixture = await seite(api);
-    expect(el(fixture, 'dialog-upload')).toBeNull();
+    const eingabe = el(fixture, 'dateien-leer') as HTMLInputElement;
+    let geoeffnet = 0;
+    eingabe.addEventListener('click', () => (geoeffnet += 1));
 
     el(fixture, 'pdfs-waehlen')!.click();
     await beruhigen(fixture);
 
+    expect(geoeffnet).toBe(1);
+    expect(el(fixture, 'dialog-upload')).toBeNull();
+  });
+
+  it('zeigt den Fortschritt, sobald im leeren Zustand eine Datei gewählt ist', async () => {
+    const fixture = await seite(api);
+
+    await waehlen(fixture, 'dateien-leer', [pdf()]);
+
+    expect(api.hochgeladen).toEqual(['akte.pdf']);
     expect(el(fixture, 'dialog-upload')).not.toBeNull();
     expect(el(fixture, 'dialog-upload')!.textContent).toContain('Berichte');
+  });
+
+  it('lässt dieselbe Datei ein zweites Mal wählen', async () => {
+    // Ohne das Zuruecksetzen bleibt der Wert der Eingabe stehen, und ein
+    // zweiter Versuch mit derselben Datei loest kein `change` mehr aus --
+    // nach einem Fehlschlag waere der Knopf dann tot.
+    const fixture = await seite(api);
+
+    await waehlen(fixture, 'dateien-leer', [pdf()]);
+
+    expect((el(fixture, 'dateien-leer') as HTMLInputElement).value).toBe('');
   });
 
   describe('Ziehen und Ablegen', () => {
@@ -195,10 +229,11 @@ describe('Der Weg zum Upload', () => {
 
       el(fixture, 'upload-fertig')!.click();
       await beruhigen(fixture);
-      el(fixture, 'pdfs-waehlen')!.click();
-      await beruhigen(fixture);
+      // Wieder auf macht ihn die naechste Datei -- einen Knopf dafuer gibt es
+      // im leeren Notizbuch nicht mehr, seit die Ablageflaeche direkt waehlt.
+      await waehlen(fixture, 'dateien-leer', [pdf('d.pdf')]);
 
-      expect(el(fixture, 'upload-liste')!.querySelectorAll('.upload-item')).toHaveLength(3);
+      expect(el(fixture, 'upload-liste')!.querySelectorAll('.upload-item')).toHaveLength(4);
     });
   });
 });

@@ -2,10 +2,12 @@ import {
   ChangeDetectionStrategy,
   Component,
   computed,
+  ElementRef,
   inject,
   input,
   output,
   signal,
+  viewChild,
 } from '@angular/core';
 
 import { Banner } from '../core/banner';
@@ -170,6 +172,35 @@ export class QuellenKarte {
     ereignis.preventDefault();
     this.ueber.set(false);
     const dateien = Array.from(ereignis.dataTransfer?.files ?? []);
+    if (dateien.length) {
+      this.dateien.emit(dateien);
+    }
+  }
+
+  /** Die abgeblendete Dateieingabe des leeren Zustands.
+   *
+   * Als Query, nicht per `querySelector`: Die Ablageflaeche haengt an einem
+   * `@if`, steht also erst nach dem Rendern im Baum. Siehe die Warnung in
+   * CLAUDE.md.
+   */
+  private readonly dateiwahl = viewChild<ElementRef<HTMLInputElement>>('dateiwahl');
+
+  /** Oeffnet die Dateiauswahl des Betriebssystems. */
+  protected auswahlOeffnen(): void {
+    this.dateiwahl()?.nativeElement.click();
+  }
+
+  /** Nimmt die ausgewaehlten Dateien an und gibt die Eingabe wieder frei.
+   *
+   * Das Zuruecksetzen ist noetig, damit **dieselbe** Datei ein zweites Mal
+   * gewaehlt werden kann: Ohne es bleibt der Wert stehen und `change` feuert
+   * nicht noch einmal. Wichtig genug hier, weil ein erster Versuch an der
+   * Groessengrenze oder am Dateityp scheitern kann.
+   */
+  protected gewaehlt(ereignis: Event): void {
+    const eingabe = ereignis.target as HTMLInputElement;
+    const dateien = Array.from(eingabe.files ?? []);
+    eingabe.value = '';
     if (dateien.length) {
       this.dateien.emit(dateien);
     }

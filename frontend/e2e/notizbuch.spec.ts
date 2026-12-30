@@ -89,11 +89,18 @@ async function hochladen(page: Page, datei: string): Promise<void> {
     await expect(page.locator('.workspace')).toHaveAttribute('data-view', 'sources');
   }
 
-  // Seit Paket 3 fuehrt der Weg ueber den Upload-Dialog: In einem leeren
-  // Notizbuch ueber die Ablageflaeche, sonst ueber "+ PDF" im Kartenkopf.
-  const ablage = page.getByTestId('pdfs-waehlen');
-  await ((await ablage.count()) ? ablage : page.getByTestId('pdf-hinzufuegen')).click();
-  await page.getByTestId('dateien').setInputFiles(datei);
+  // Zwei Wege, und sie unterscheiden sich: Im leeren Notizbuch waehlt die
+  // Ablageflaeche die Datei unmittelbar aus -- dort gibt es keinen Dialog, der
+  // erst aufgehen muesste. Sonst fuehrt "+ PDF" im Kartenkopf zum Dialog und
+  // dessen Eingabe nimmt die Datei. Hier steht deshalb der Weg, den auch ein
+  // Mensch nimmt, nicht ein fuer beide passend gemachter Mittelweg.
+  const leer = page.getByTestId('dateien-leer');
+  if (await leer.count()) {
+    await leer.setInputFiles(datei);
+  } else {
+    await page.getByTestId('pdf-hinzufuegen').click();
+    await page.getByTestId('dateien').setInputFiles(datei);
+  }
 
   // Auf den Endzustand warten, nicht auf eine feste Zeit: Das Einlesen laeuft
   // im Backend als Hintergrundaufgabe.
