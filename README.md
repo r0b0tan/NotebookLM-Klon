@@ -344,6 +344,7 @@ certbot sind damit ungetestet.
 | [docs/discovery.md](docs/discovery.md) | Analyse vom 22.12.: Anforderungen, Architekturvarianten, Risiken, Teststrategie. Historischer Stand, mit Nachtraegen oben |
 | [docs/entscheidungen-christoph.md](docs/entscheidungen-christoph.md) | Entscheidungs-Logbuch mit Begruendungen |
 | [docs/fundstuecke.md](docs/fundstuecke.md) | Protokoll der interessanten Fehler, mit Ursache und Lehre |
+| [docs/abgabestand.md](docs/abgabestand.md) | Stand der Abgabe: was integriert ist, was offen ist, und wie kritisch |
 | [docs/offene-arbeitspakete.md](docs/offene-arbeitspakete.md) | Was bekannt, aber nicht erledigt ist — mit dem Grund dafuer |
 | [design-reference/](design-reference/) | Die fertigen HTML/CSS-Vorlagen, nach denen die Oberflaeche gebaut ist. Referenz, kein Produktcode -- die `.ref__`-Klassen gehoeren nur zur Vorlagenseite |
 | [AGENTS.md](AGENTS.md) | Arbeitsregeln fuer Coding Agents |

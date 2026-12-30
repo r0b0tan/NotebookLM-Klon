@@ -60,6 +60,26 @@ dort nicht hingehoert.
   Rund 50 Einbettungen je Lauf, also Bruchteile eines Cents. Der Marker ist
   **getrennt** von `eval` abgewaehlt, damit auch `-m eval` nichts bezahlt.
   Ergebnis: `docs/messungen/e21-echtes-embedding.md`, ebenfalls ueberschreibend.
+- **Die RAG-Baseline zu AP-M3 kostet ebenfalls Geld und laeuft nur mit
+  `pytest tests/integration/test_eval_rag_geschaeftsberichte.py -m kostet -s`.**
+  Sie liest drei DB-Geschaeftsberichte mit zusammen 985 Seiten ein (rund 8920
+  Chunks, etwa vier Minuten) und stellt zwoelf Fragen an `gpt-6-luna`. Die PDFs
+  liegen **ausserhalb** des Repositorys; wo, sagt
+  `GESCHAEFTSBERICHTE_VERZEICHNIS`, sonst wird `~/db-geschaeftsberichte`
+  erwartet. Ergebnis: `docs/messungen/ap-m3-rag-baseline.md`, ueberschreibend.
+  Die Ursachenanalyse dazu steht in `docs/messungen/ap-m3-ursachenanalyse.md`
+  und ist **nicht** wiederholend erzeugt -- sie haelt eine einmalige
+  Untersuchung fest.
+- **Diese Datei bringt die Zahl der abgewaehlten Tests von 7 auf 19.** Zwoelf
+  Faelle aus zwei parametrisierten Tests. Die Zahl der bestandenen Tests bleibt
+  bei 441. Wer ploetzlich 19 statt 7 Abwahlen sieht, sieht diese Datei und keine
+  stillgelegte Pruefung -- die umgekehrte Falle steht in F-20, F-28 und F-29.
+- **Eine Messung mit einem Durchgang je Frage kann einen Fall in beide
+  Richtungen ausweisen.** In AP-M3 antwortete dieselbe Frage bei identischem
+  Kontext fuenfmal von dreizehn richtig und achtmal falsch. Die Baseline sah
+  einen Fehlschlag, der erste Variantenlauf einen Treffer. Wer eine Aussage
+  ueber Antwortqualitaet trifft, braucht Wiederholungen -- sonst misst er den
+  Zufall. Siehe die Gegenproben in `ap-m3-ursachenanalyse.md`.
 - **Das Doppel hat in E-21 nicht ungenau gemessen, sondern verkehrt herum** --
   acht von zehn Feldern wichen vom echten Modell ab, und die empfohlene
   Strategie war mit echten Vektoren wirkungslos. Wer eine Strategie bewertet,

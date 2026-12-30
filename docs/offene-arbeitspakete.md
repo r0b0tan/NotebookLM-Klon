@@ -65,5 +65,8 @@ Löschen eines Notizbuchs im Storage nachsieht; dann der Fix.
   anschlägt. Mit `gpt-6-luna` und `langchain-openai` 1.8.11 **gemessen: kommt
   als `str`** — widerlegt ist der Fall damit nicht, nur heute nicht eingetreten.
   Siehe `docs/messungen/ap-m1-gpt-6-luna.md`.
-- **Elf bereits gemergte Branches liegen noch auf `origin`.** Kosmetisch.
+- **Bereits gemergte Branches liegen noch auf `origin`.** Kosmetisch.
   `git ls-remote --heads origin`.
+- **E-34 ist bestätigt und PR #26 ist am 2026-12-29 nach `master` gemergt.**
+  Die Messungen zu AP-M3 bis AP-M5 liegen in **PR #27**, der nur Dokumentation
+  und eine abgewählte Messmechanik enthält.
