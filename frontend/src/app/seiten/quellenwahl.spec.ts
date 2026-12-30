@@ -117,6 +117,22 @@ function leerTitel(fixture: Fixture): string | null {
   return fixture.nativeElement.querySelector('.viewer .empty__title')?.textContent?.trim() ?? null;
 }
 
+/** Die Zeilen der Liste fuer mehrere unfertige Quellen, in einem Zug erhoben. */
+function zeilen(fixture: Fixture): Array<{ id: string; name: string; erneut: boolean }> {
+  const liste = fixture.nativeElement.querySelector('[data-testid="mehrere-liste"]');
+  if (!liste) {
+    return [];
+  }
+  return [...liste.querySelectorAll('.src-row')].map((zeile: Element) => {
+    const id = zeile.getAttribute('data-testid')!.replace('unfertig-', '');
+    return {
+      id,
+      name: zeile.querySelector('.src-row__name')!.textContent!.trim(),
+      erneut: zeile.querySelector(`[data-testid="unfertig-erneut-${id}"]`) !== null,
+    };
+  });
+}
+
 describe('Welche Quelle im Betrachter steht', () => {
   beforeEach(() => {
     TestBed.resetTestingModule();
@@ -226,8 +242,57 @@ describe('Welche Quelle im Betrachter steht', () => {
       ]);
       expect(api.geholt).toEqual([]);
       // Der Betrachter sagt dann nicht "Quelle auswaehlen" -- es gibt keine
-      // zu waehlen. Er nennt die Datei, auf die gerade gewartet wird.
+      // zu waehlen. Bei mehreren unfertigen nennt er sie **alle**: Vorher
+      // sprach er nur ueber die erste, und wer drei Dateien auf einmal
+      // einwarf, sah von zweien nur einen ausgegrauten Reiter.
+      expect(leerTitel(fixture)).toBe('1 Quelle wird verarbeitet');
+      expect(zeilen(fixture)).toEqual([
+        { id: 'q-1', name: 'erste.pdf', erneut: false },
+        { id: 'q-2', name: 'zweite.pdf', erneut: true },
+      ]);
+    });
+
+    it('nennt die Einzelne weiterhin beim Namen', async () => {
+      // Die Liste gilt erst ab zwei. Bei einer bleibt es beim Wortlaut der
+      // Referenz -- "<Datei> wird verarbeitet".
+      const { fixture } = await aufbauen([quelle({ status: 'processing' })]);
+
       expect(leerTitel(fixture)).toBe('erste.pdf wird verarbeitet');
+      expect(fixture.nativeElement.querySelector('[data-testid="mehrere-liste"]')).toBeNull();
+    });
+
+    it('zeigt beide, solange keine fertig ist', async () => {
+      const { fixture } = await aufbauen([
+        quelle({ status: 'processing' }),
+        quelle({ id: 'q-2', filename: 'zweite.pdf', status: 'processing' }),
+      ]);
+
+      expect(leerTitel(fixture)).toBe('2 Quellen werden verarbeitet');
+      expect(zeilen(fixture).map((z) => z.name)).toEqual(['erste.pdf', 'zweite.pdf']);
+    });
+
+    it('weicht dem Dokument, sobald es eines zu lesen gibt', async () => {
+      // Die Liste ist der Lueckenbuesser fuer "nichts zu lesen". Ist eine
+      // Quelle bereit, gehoert die Flaeche dem PDF -- die arbeitenden stehen
+      // dann in ihren Reitern und, falls sie scheitern, im Banner darueber.
+      const { fixture } = await aufbauen([
+        quelle(),
+        quelle({ id: 'q-2', filename: 'zweite.pdf', status: 'processing' }),
+        quelle({ id: 'q-3', filename: 'dritte.pdf', status: 'processing' }),
+      ]);
+
+      expect(fixture.nativeElement.querySelector('[data-testid="mehrere-liste"]')).toBeNull();
+      expect(fixture.nativeElement.querySelector('[data-testid="pdf-viewer"]')).not.toBeNull();
+    });
+
+    it('sagt es deutlich, wenn gar keine mehr arbeitet', async () => {
+      const { fixture } = await aufbauen([
+        quelle({ status: 'failed', error_code: 'no_text' }),
+        quelle({ id: 'q-2', filename: 'zweite.pdf', status: 'failed', error_code: 'no_text' }),
+      ]);
+
+      expect(leerTitel(fixture)).toBe('Keine dieser Quellen konnte gelesen werden');
+      expect(zeilen(fixture)).toHaveLength(2);
     });
   });
 });

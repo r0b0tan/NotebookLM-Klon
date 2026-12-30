@@ -17,6 +17,7 @@ import { Leer } from '../core/leer';
 import { quellenfarbe } from '../core/quellenfarbe';
 import type { Citation } from '../pdf/citation';
 import { PdfViewer } from '../pdf/pdf-viewer';
+import { Statuszeichen } from './statuszeichen';
 import {
   ausweg,
   fortschritt,
@@ -36,7 +37,7 @@ import {
  */
 @Component({
   selector: 'app-quellen-karte',
-  imports: [Banner, Leer, PdfViewer],
+  imports: [Banner, Leer, PdfViewer, Statuszeichen],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './quellen-karte.html',
   styleUrl: './quellen-karte.css',
@@ -144,6 +145,39 @@ export class QuellenKarte {
       ? 'Wähle oben eine Quelle aus oder klicke in einer Antwort auf eine Belegziffer.'
       : 'Sobald ein PDF eingelesen ist, steht es hier zum Lesen bereit.',
   );
+
+  /** Alle Quellen, die noch nicht zu lesen sind -- in Arbeit oder gescheitert. */
+  protected readonly unfertige = computed(() => this.quellen().filter((q) => q.status !== 'ready'));
+
+  /**
+   * Mehrere unfertige Quellen und keine davon ausdrücklich gewählt.
+   *
+   * Dann greift `imBlick` auf die **erste** zurück, und die Fläche spricht nur
+   * über sie: Wer drei Dateien auf einmal einwirft, sieht zwei davon nur als
+   * ausgegraute Reiter. Die Referenz sagt „Status sitzt an der Quelle selbst
+   * … im PDF-Bereich, solange die **gewählte** Quelle nicht bereit ist" -- für
+   * den Fall ohne Wahl trifft sie keine Aussage, und eine Liste ist die
+   * einzige Antwort, die keine Datei verschweigt.
+   *
+   * Wählt der Nutzer eine der arbeitenden Quellen an, bekommt er wieder die
+   * ausführliche Einzelansicht. Das ist dann wörtlich der Fall der Referenz.
+   */
+  protected readonly mehrereUnfertig = computed(() => {
+    const gewaehlt = this.quellen().find((q) => q.id === this.aktiveQuelle());
+    if (gewaehlt && gewaehlt.status !== 'ready') {
+      return false;
+    }
+    return this.unfertige().length > 1;
+  });
+
+  /** Überschrift über der Liste: nennt, wie viele noch arbeiten. */
+  protected readonly mehrereTitel = computed(() => {
+    const arbeiten = this.unfertige().filter((q) => q.status !== 'failed').length;
+    if (arbeiten === 0) {
+      return 'Keine dieser Quellen konnte gelesen werden';
+    }
+    return arbeiten === 1 ? '1 Quelle wird verarbeitet' : `${arbeiten} Quellen werden verarbeitet`;
+  });
 
   /**
    * Die Quelle, über die der Betrachter gerade etwas zu sagen hat.
