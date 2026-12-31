@@ -954,6 +954,32 @@ test.describe('Ein Notizbuch benutzen', () => {
     }
   });
 
+  test('„PDFs hinzufügen“ öffnet den Upload vor „Quellen verwalten“', async ({ page }) => {
+    await anmelden(page);
+    const titel = await notizbuchAnlegen(page, 'Dialoge');
+    try {
+      await hochladen(page, FIXTURE);
+      await page.getByTestId('quellen-verwalten').click();
+      const verwalten = page.getByTestId('dialog-verwalten');
+      await verwalten.getByRole('button', { name: 'PDFs hinzufügen' }).click();
+
+      const upload = page.getByTestId('dialog-upload');
+      await expect(upload).toBeVisible();
+      const vorn = await upload.evaluate((dialog) => {
+        const { x, y, width, height } = dialog.getBoundingClientRect();
+        return dialog.contains(document.elementFromPoint(x + width / 2, y + height / 2));
+      });
+      expect(vorn, 'Der Upload-Dialog liegt obenauf').toBe(true);
+
+      // Escape nimmt nur den oberen Dialog weg.
+      await page.keyboard.press('Escape');
+      await expect(upload).toHaveCount(0);
+      await expect(verwalten).toBeVisible();
+    } finally {
+      await aufraeumen(page, titel);
+    }
+  });
+
   test('auf einem schmalen Geraet bleibt alles erreichbar', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await anmelden(page);

@@ -3099,3 +3099,20 @@ Fokus setzt es nach dem Rendern.
 2. **`detectChanges()` im Unit-Test kann einen Zeitfehler verdecken.** Der Test zum
    Fokus rendert selbst, gleich nach dem Klick. In der Anwendung kommt das Rendern
    spaeter.
+
+## F-57 — Der Upload-Dialog lag hinter dem Dialog, der ihn oeffnet
+
+**Status: behoben am 2026-12-31.** Gefunden von Christoph in der Abnahme von Hand.
+
+**Symptom:** „PDFs hinzufuegen" in „Quellen verwalten" tat scheinbar nichts. Der
+Upload-Dialog war offen, lag aber verdeckt hinter der Liste.
+
+**Ursache:** Alle Dialoge haben denselben `z-index`. Dann entscheidet die Reihenfolge
+in der Vorlage, nicht die des Oeffnens, und der Upload-Dialog stand vor „Quellen
+verwalten".
+
+**Behebung:** Er steht jetzt dahinter. Der Test fragt den Browser, was in der Mitte des
+Dialogs obenauf liegt; `toBeVisible()` war auch mit dem Fehler erfuellt.
+
+**Lehre:** Wer aus einem Dialog einen zweiten oeffnet, stellt ihn in der Vorlage hinter
+den ersten.
