@@ -32,8 +32,12 @@ services:
     # http://<host>:8000 unverschluesselt und am Proxy vorbei erreichbar, und
     # zwar ohne dass eine ufw-Regel das verhindert: Docker schreibt seine
     # Regeln vor die von ufw.
+    #
+    # Der Port auf dem Host ist einstellbar, weil 8000 auf der Maschine schon
+    # vergeben sein kann. Die Adresse davor ist es bewusst nicht. Im Container
+    # bleibt es bei 8000; der `proxy_pass` im nginx muss zu HOST_PORT passen.
     ports:
-      - "127.0.0.1:8000:8000"
+      - "127.0.0.1:${HOST_PORT:-8000}:8000"
     # Speichergrenze, damit ein grosses Dokument nicht die Nachbarn erlegt.
     #
     # Die Zielmaschine hat 4 GB und beherbergt noch anderes. Ohne Grenze sucht

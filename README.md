@@ -274,6 +274,7 @@ stat -c '%a' .env                           # erwartet: 600
 grep -c '^SUPABASE_URL=https' .env          # erwartet: 1, also keine lokale URL
 
 # 2. Anwendung starten
+ss -ltn | grep ':8000 '                     # erwartet: nichts, sonst HOST_PORT in der .env setzen
 docker compose up -d --build
 docker compose ps                           # erwartet: Status "healthy"
 curl -s http://127.0.0.1:8000/api/health    # erwartet: {"status":"ok"}
@@ -318,7 +319,7 @@ hineinschaut. Siehe F-13.
   erreicht die Anwendung nie, deren eigene Pruefung auf `MAX_UPLOAD_BYTES`
   (25 MiB) kaeme nicht zum Zuge, und der Nutzer saehe eine nginx-Fehlerseite
   statt der fachlichen Meldung. Gemessen, siehe F-27.
-- **`ports: "127.0.0.1:8000:8000"` in `compose.yaml`.** Mit `0.0.0.0` traegt
+- **`127.0.0.1` unter `ports` in `compose.yaml`.** Mit `0.0.0.0` traegt
   Docker den Port selbst in die Firewall ein -- vor den Regeln von ufw. Die
   Anwendung waere dann unverschluesselt und am Proxy vorbei erreichbar.
 - **`LLM_PROVIDER: openai` in `compose.yaml`**, damit kein `fake` aus einer
