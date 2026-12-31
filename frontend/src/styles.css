@@ -188,6 +188,37 @@ a { color: inherit; }
 .toolbar .search svg { position: absolute; left: 12px; top: 12px; width: 16px; height: 16px; color: var(--muted); }
 .toolbar .search .input { padding-left: 36px; background: var(--surface); }
 .select { height: 40px; padding: 0 12px; border-radius: var(--radius-md); border: 1px solid var(--border); background: var(--surface); font: inherit; font-size: 14px; font-weight: 600; color: var(--ink); }
+/* Auswahlfeld, aufgeklappt wie `.menu`. Nicht in der Referenz, die nur das
+   geschlossene Feld zeigt -- von Christoph so gewuenscht. Es bleibt ein echtes
+   `<select>`; Tastatur und Vorlesen macht weiter der Browser. Wer
+   `base-select` nicht kennt (Firefox, Safari vor 27), zeigt dieses Feld mit
+   der Liste des Systems. */
+.select {
+  appearance: none; min-width: 200px; padding-right: 36px; cursor: pointer; transition: border-color .15s ease;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%235E5B84' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4 6 4 4 4-4'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: right 12px center; background-size: 16px;
+}
+.select:hover { border-color: var(--accent); }
+@supports (appearance: base-select) {
+  .select, .select::picker(select) { appearance: base-select; }
+  .select { display: inline-flex; align-items: center; }
+  .select::picker-icon { display: none; }
+  .select:open { border-color: var(--accent); }
+  .select::picker(select) {
+    margin: 4px 0; padding: 6px; background: var(--surface); border: 1px solid var(--border);
+    border-radius: var(--radius-md); box-shadow: 0 12px 32px #14123a26;
+  }
+  .select option {
+    display: flex; align-items: center; gap: 10px; min-height: 36px; padding: 0 10px; border-radius: 6px;
+    font-size: 14px; font-weight: 600; color: var(--ink); cursor: pointer;
+  }
+  .select option:hover, .select option:focus-visible { background: var(--surface-2); outline: none; }
+  .select option:checked { color: var(--accent); }
+  .select option::checkmark {
+    content: ""; order: 1; margin-left: auto; flex: none; width: 16px; height: 16px; background: var(--accent);
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m3.5 8.5 3 3 6-7'/%3E%3C/svg%3E") center / contain no-repeat;
+  }
+}
 
 .grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; }
 .nb-card { text-decoration: none; color: inherit; transition: transform .15s ease, box-shadow .15s ease; }
@@ -220,7 +251,10 @@ a { color: inherit; }
 .workspace[data-collapsed="chat"]    { grid-template-columns: 64px minmax(0, 1fr); }
 .workspace[data-collapsed="sources"] { grid-template-columns: minmax(0, 1fr) 64px; }
 .card.is-collapsed .card__head { flex-direction: column; border: 0; padding: 12px 0; height: 100%; justify-content: flex-start; }
-.card.is-collapsed .card__title { writing-mode: vertical-rl; transform: rotate(180deg); font-size: 14px; }
+/* Abweichung von der Referenz, von Christoph so entschieden: Dort steht der
+   Titel gedreht in der Leiste. Hier steht ein Symbol, und der Titel bleibt
+   ueber `.sr-only` fuer die Vorlesehilfe da. */
+.card__symbol { flex: none; width: 22px; height: 22px; color: var(--ink); }
 .card.is-collapsed .card__body, .card.is-collapsed .card__extra, .card.is-collapsed .status, .card.is-collapsed [data-action="fullscreen"] { display: none; }
 .card.is-collapsed [data-action="collapse"] svg { transform: rotate(180deg); }
 
