@@ -1,4 +1,4 @@
-import { ApiError } from './fehler';
+import { ApiError, istBackendWeg } from './fehler';
 
 /**
  * Der Upload einer Datei - als XMLHttpRequest, nicht als `fetch`.
@@ -114,7 +114,16 @@ export function dateiSenden<T>(auftrag: UploadAuftrag): LaufenderUpload<T> {
         });
       });
 
+      // `error` deckt den Netzfehler ab, `timeout` den Zeitablauf. Beide sind
+      // dasselbe wie ein geworfenes `fetch`: Es kam keine Antwort zustande.
+      const netzfehler = () =>
+        ablehnen(new ApiError(0, 'network_error', 'Verbindung zum Server nicht möglich.'));
+
       xhr.addEventListener('load', () => {
+        if (istBackendWeg(xhr.status, xhr.getResponseHeader('Content-Type'))) {
+          netzfehler();
+          return;
+        }
         if (xhr.status >= 200 && xhr.status < 300) {
           try {
             aufloesen(JSON.parse(xhr.responseText) as T);
@@ -126,10 +135,6 @@ export function dateiSenden<T>(auftrag: UploadAuftrag): LaufenderUpload<T> {
         ablehnen(fehlerAusText(xhr.status, xhr.responseText));
       });
 
-      // `error` deckt den Netzfehler ab, `timeout` den Zeitablauf. Beide sind
-      // dasselbe wie ein geworfenes `fetch`: Es kam keine Antwort zustande.
-      const netzfehler = () =>
-        ablehnen(new ApiError(0, 'network_error', 'Verbindung zum Server nicht möglich.'));
       xhr.addEventListener('error', netzfehler);
       xhr.addEventListener('timeout', netzfehler);
       xhr.addEventListener('abort', () => ablehnen(new UploadAbgebrochen()));

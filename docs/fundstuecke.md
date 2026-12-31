@@ -3134,3 +3134,25 @@ braucht eine neue Messung.
 
 **Lehre:** Das Chatmodell-Double antwortet immer in einem schlichten Satz. Wie eine
 echte Antwort aussieht, zeigt kein Lauf damit.
+
+## F-59 — Ein totes Backend, das trotzdem antwortet
+
+**Status: behoben am 2026-12-31.** Gefunden von Christoph in der Abnahme von Hand
+(QA-45, QA-46).
+
+**Symptom:** Backend beendet, Frage gestellt: Ueberall stand „Unerwarteter Fehler" statt
+„Verbindung zum Server nicht möglich". Nach dem Neustart blieb die Meldung stehen, und
+einen Knopf „Erneut versuchen" gab es nicht.
+
+**Ursache:** Das Verbindungsbanner erschien nur, wenn `fetch` wirft. Vor dem Backend sitzt
+aber immer ein Proxy, und der antwortet auch dann, wenn das Backend weg ist. Gemessen:
+502 mit `text/plain` beim Dev-Server, 502 mit `text/html` bei nginx. Fuer die Oberflaeche
+war das eine Antwort, also stand die Verbindung.
+
+**Behebung:** 502 und 503 ohne JSON gelten als Ausfall (`istBackendWeg`), auch beim
+Upload. Das Backend meldet dieselben Status selbst, aber immer als JSON; seine Saetze
+bleiben stehen. 504 zaehlt nicht dazu: Da war das Backend erreichbar, nur zu langsam.
+
+**Lehre:** Die Tests warfen den Netzwerkfehler selbst und waren deshalb gruen. Wer einen
+Ausfall nachstellt, muss einmal den echten ausgeloest und nachgesehen haben, was dabei
+ankommt.

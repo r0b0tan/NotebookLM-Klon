@@ -43,6 +43,21 @@ export function istNichtGefunden(fehler: unknown): boolean {
   return fehler instanceof ApiError && fehler.code === 'not_found';
 }
 
+/**
+ * Ob diese Antwort vom Proxy stammt, weil das Backend weg ist.
+ *
+ * Vor dem Backend sitzt der Proxy des Dev-Servers oder nginx. Antwortet das
+ * Backend nicht, tun sie es -- mit 502 oder 503, aber nie mit JSON. Das Backend
+ * meldet dieselben Status auch selbst, etwa wenn das Modell ausfaellt, dann
+ * aber immer als JSON (F-59).
+ *
+ * 504 gehoert nicht dazu: Da war das Backend erreichbar, nur zu langsam, und
+ * die Anfrage kann trotzdem verarbeitet worden sein.
+ */
+export function istBackendWeg(status: number, inhaltstyp: string | null): boolean {
+  return (status === 502 || status === 503) && !inhaltstyp?.includes('json');
+}
+
 const UNBEKANNT = 'Unerwarteter Fehler. Bitte später erneut versuchen.';
 
 export async function fehlerAusAntwort(response: Response): Promise<ApiError> {

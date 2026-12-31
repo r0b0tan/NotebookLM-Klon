@@ -92,6 +92,76 @@ describe('Verbindung', () => {
     expect(verbindung.zustand()).toBeNull();
   });
 
+  /**
+   * Vor dem Backend sitzt immer ein Proxy -- der des Dev-Servers oder nginx.
+   * Ist das Backend weg, wirft `fetch` deshalb nicht: Es kommt eine Antwort,
+   * nur eben vom Proxy. Zu erkennen ist sie daran, dass sie kein JSON ist
+   * (F-59).
+   */
+  describe('wenn ein Proxy fuer das tote Backend antwortet', () => {
+    function vomProxy(status: number, typ: string, text = ''): Response {
+      return new Response(text, { status, headers: { 'Content-Type': typ } });
+    }
+
+    it.each([
+      // Gemessen am Dev-Server: leer und ohne JSON.
+      ['Dev-Server', 502, 'text/plain', ''],
+      ['nginx', 502, 'text/html', '<html><h1>502 Bad Gateway</h1></html>'],
+      ['nginx', 503, 'text/html', '<html><h1>503 Service Unavailable</h1></html>'],
+    ])('meldet den Ausfall: %s, %i', async (_wer, status, typ, text) => {
+      const { api, verbindung } = aufbauen();
+      vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(true);
+      globalThis.fetch = vi.fn().mockResolvedValue(vomProxy(status, typ, text));
+
+      await expect(api.fragen('nb-1', 'Wie lang?')).rejects.toMatchObject({
+        status: 0,
+        code: 'network_error',
+        message: expect.stringContaining('Verbindung zum Server nicht möglich.'),
+      });
+      expect(verbindung.zustand()).toBe('server');
+    });
+
+    it('raeumt ein stehendes Banner nicht weg', async () => {
+      const { api, verbindung } = aufbauen();
+      verbindung.netzwerkfehler();
+      globalThis.fetch = vi.fn().mockResolvedValue(vomProxy(502, 'text/plain'));
+
+      await expect(api.notebooks()).rejects.toBeInstanceOf(ApiError);
+
+      expect(verbindung.zustand()).not.toBeNull();
+      expect(verbindung.rueckkehr()).toBe(0);
+    });
+
+    // Nach oben abgegrenzt: Das Backend meldet selbst 502 und 503, etwa wenn
+    // das Modell nicht antwortet. Dann ist es da, und sein Satz gilt.
+    it.each([
+      [502, 'Die Antwort konnte nicht erzeugt werden. Bitte später erneut versuchen.'],
+      [503, 'Der Dienst ist gerade nicht erreichbar. Bitte später erneut versuchen.'],
+    ])('laesst einen %i des Backends stehen', async (status, satz) => {
+      const { api, verbindung } = aufbauen();
+      globalThis.fetch = vi
+        .fn()
+        .mockResolvedValue(antwort(status, { detail: { code: 'answer_failed', message: satz } }));
+
+      await expect(api.fragen('nb-1', 'Wie lang?')).rejects.toMatchObject({
+        status,
+        code: 'answer_failed',
+        message: satz,
+      });
+      expect(verbindung.zustand()).toBeNull();
+    });
+
+    // Bei 504 war das Backend da, nur zu langsam. Die Frage kann trotzdem
+    // verarbeitet worden sein -- „keine Verbindung" waere eine Falschaussage.
+    it('haelt einen Zeitablauf beim Proxy nicht fuer einen Ausfall', async () => {
+      const { api, verbindung } = aufbauen();
+      globalThis.fetch = vi.fn().mockResolvedValue(vomProxy(504, 'text/html', '<html></html>'));
+
+      await expect(api.fragen('nb-1', 'Wie lang?')).rejects.toMatchObject({ status: 504 });
+      expect(verbindung.zustand()).toBeNull();
+    });
+  });
+
   it('blendet das Banner nach dem naechsten geglueckten Aufruf aus', async () => {
     const { api, verbindung } = aufbauen();
     globalThis.fetch = vi.fn().mockRejectedValue(new TypeError('Failed to fetch'));

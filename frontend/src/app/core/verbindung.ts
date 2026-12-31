@@ -33,6 +33,10 @@ const TEXTE: Record<Verbindungslage, { titel: string; text: string }> = {
  * des Servers und gehoert dorthin, wo sie entsteht. Wer ihn hier als Ausfall
  * meldet, verdeckt die eigentliche Ursache mit einem Banner, das zum Warten
  * auffordert, obwohl Warten nicht hilft.
+ *
+ * Eine Antwort zaehlt aber nur, wenn sie vom Backend kommt. Ist es weg,
+ * antwortet der Proxy davor; `istBackendWeg` in `fehler.ts` haelt beides
+ * auseinander.
  */
 @Injectable({ providedIn: 'root' })
 export class Verbindung {
@@ -75,7 +79,8 @@ export class Verbindung {
     }
   }
 
-  /** `fetch` ist gescheitert, bevor es eine Antwort gab.
+  /** Vom Backend kam keine Antwort: `fetch` ist gescheitert oder nur der Proxy
+   * hat sich gemeldet.
    *
    * `navigator.onLine` entscheidet, welcher der beiden Saetze stimmt. Der Wert
    * ist nur in einer Richtung verlaesslich: `false` heisst sicher offline,

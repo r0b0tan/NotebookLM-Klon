@@ -10,7 +10,7 @@ import type {
   Source,
 } from './api-model';
 import { Auth } from './auth';
-import { ApiError, fehlerAusAntwort } from './fehler';
+import { ApiError, fehlerAusAntwort, istBackendWeg } from './fehler';
 import type { LaufenderUpload, Sendestand } from './hochladen';
 import { UploadAbgebrochen, dateiSenden } from './hochladen';
 import { Verbindung } from './verbindung';
@@ -50,23 +50,31 @@ export class Api {
     } catch {
       // `fetch` wirft nur, wenn gar keine Antwort zustande kam: DNS, Abbruch,
       // kein Netz. Ein 500 ist kein Wurf, sondern eine Antwort.
-      this.verbindung.netzwerkfehler();
-      const meldung = this.verbindung.meldung();
-      throw new ApiError(
-        0,
-        'network_error',
-        meldung ? `${meldung.titel} ${meldung.text}` : 'Verbindung zum Server nicht möglich.',
-      );
+      throw this.ausfall();
+    }
+    if (istBackendWeg(response.status, response.headers.get('Content-Type'))) {
+      throw this.ausfall();
     }
 
-    // Eine Antwort ist da. Damit steht die Strecke - auch wenn der Status ein
-    // Fehler ist. Was der Server inhaltlich meldet, wird darunter behandelt.
+    // Das Backend hat geantwortet. Damit steht die Strecke - auch wenn der
+    // Status ein Fehler ist. Was es inhaltlich meldet, wird darunter behandelt.
     this.verbindung.erfolg();
 
     if (!response.ok) {
       throw await fehlerAusAntwort(response);
     }
     return erwarteInhalt ? ((await response.json()) as T) : (undefined as T);
+  }
+
+  /** Meldet den Ausfall an das Verbindungsbanner und liefert den Fehler dazu. */
+  private ausfall(): ApiError {
+    this.verbindung.netzwerkfehler();
+    const meldung = this.verbindung.meldung();
+    return new ApiError(
+      0,
+      'network_error',
+      meldung ? `${meldung.titel} ${meldung.text}` : 'Verbindung zum Server nicht möglich.',
+    );
   }
 
   // --- Notizbuecher --------------------------------------------------------
