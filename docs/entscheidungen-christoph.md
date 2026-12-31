@@ -2052,3 +2052,39 @@ das Modell koennte Datei oder Seite im Text nennen. Letzteres kam in 200 Antwort
 nicht vor.
 
 **Im Video in einem Satz:** _(von mir)_
+
+---
+
+## E-41 — Schwelle als Tor, Rechnen mit Schranke, Verweigern ohne Beleg
+
+**Status:** offen · *Die drei Aenderungen hat Christoph am 2026-12-31 beauftragt. Die
+Ausgestaltung und die Messung sind noch nicht bestaetigt. Die Formulierung stammt vom
+Agenten.*
+
+**Lage:** Von einem Lebenslauf mit acht Textstellen kamen drei beim Modell an, es
+rechnete nicht, und seine Verweigerung trug einen Beleg (F-55).
+
+**Entscheidung:**
+
+1. Die Mindestaehnlichkeit entscheidet, **ob** geantwortet wird. Dann bekommt das
+   Modell immer bis zu `RETRIEVAL_TOP_K` Stellen, die sicheren zuerst.
+2. Das Modell darf Dauern, Summen und Differenzen aus belegten Angaben berechnen und
+   kennt das heutige Datum. Betraege verrechnet es nur innerhalb eines Dokuments und
+   nur bei gleicher Groesse.
+3. Beantworten die Stellen die Frage nicht, erscheint „Die gefundenen Textstellen
+   beantworten diese Frage nicht." ohne Beleg. Teilantworten behalten ihre Belege.
+
+**Verworfen:**
+
+- *Schwelle senken.* Verschiebt die Grenze nur; die naechste Stelle liegt knapp unter
+  der neuen.
+- *Dem Modell bei Verweigerungen den Beleg verbieten, sonst nichts.* Seine Antwort
+  waere danach als unbelegt verworfen worden.
+- *Rechnen ohne Schranke.* Gemessen: 4 von 10 Antworten verrechneten Umsaetze
+  verschiedener Abgrenzung.
+
+**Preis:** Belegt sind bei einer Rechnung die Ausgangswerte, nicht das Ergebnis. Eine
+feste Auskunft sagt nicht mehr, *was* fehlt. Kurze Dokumente kosten mehr Token. In 2
+von 30 Antworten nannte das Modell den bereinigten statt des gefragten Umsatzes.
+
+**Im Video in einem Satz:** _(von mir)_

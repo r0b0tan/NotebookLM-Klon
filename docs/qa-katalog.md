@@ -130,6 +130,7 @@ Eine Datei, die **kein** PDF ist, braucht es auch — etwa ein Bildschirmfoto.
 |---|---|---|---|---|
 | QA-18 | Frage mit Treffer | Frage zum Inhalt von `rag.pdf` | Antwort erscheint, mit mindestens einem anklickbaren Beleg. Jeder Beleg nennt Datei und Seite. | ja |
 | QA-19 | Keine passende Stelle | Frage zu einem voellig fremden Thema | „Zu dieser Frage findet sich keine passende Stelle in den Quellen." **Kein** erfundener Text. | nein |
+| QA-62 | **[echt]** Steht nicht im Dokument | Nach etwas fragen, das thematisch passt, aber nicht dasteht | „Die gefundenen Textstellen beantworten diese Frage nicht." **Ohne** anklickbaren Beleg, auch nach dem Neuladen. | teilweise |
 | QA-20 | Leere Frage | Absenden ohne Eingabe, auch nur mit Leerzeichen | „Fragen" ist gesperrt, es geht nichts an den Server. | nein |
 | QA-21 | Ohne Quelle | Neues Notizbuch, sofort fragen | „Bitte zuerst ein PDF hochladen." | ja |
 | QA-22 | Waehrend die Antwort laeuft | Absenden und zusehen | Es ist sichtbar, dass etwas laeuft; kein doppeltes Absenden moeglich. | nein |

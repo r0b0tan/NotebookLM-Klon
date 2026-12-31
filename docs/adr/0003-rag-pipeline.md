@@ -75,6 +75,16 @@ es nicht vor, erzwungen wird es nicht. Der Dateiname stammt vom Nutzer und wird
 fuer den Prompt bereinigt. Messung und die geprueften Alternativen:
 `docs/messungen/ap-m4-vergleich.md`.
 
+**Ergaenzung vom 2026-12-31 (F-55, E-41).** Punkt 5 liess eine Verweigerung nur
+durch, wenn sie einen Beleg trug, und der fuehrte an eine Stelle, die nichts
+beantwortet. Das Modell meldet diesen Fall jetzt mit dem Signalwort `KEINE_ANGABE`.
+Die Anwendung verwirft seinen Text samt Belegen und zeigt eine feste Auskunft. Punkt
+5 gilt damit weiter: Kein unbelegter Satz des Modells geht nach aussen.
+
+Neu ist auch, dass das Modell aus belegten Angaben rechnen darf. Belegt sind dann die
+Ausgangswerte, **nicht das Ergebnis**. Ob richtig gerechnet wurde, prueft die
+Anwendung nicht.
+
 Geprueft wird das mit einem Modell, das absichtlich luegt:
 `test_beleg_stammt_vollstaendig_aus_der_datenbank` laesst es
 `"... steht in datei-99.pdf auf Seite 123 [2]"` antworten und prueft, dass im
