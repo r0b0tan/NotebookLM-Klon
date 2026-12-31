@@ -128,10 +128,8 @@ nicht.
   Modell bekommt.
 - **Laengere PDFs mit gewoehnlichem Fliesstext** sind auf Antwortqualitaet nicht
   gemessen.
-- **In der Demo noch nicht geprueft** sind der Zugriff mit einem zweiten Konto und
-  grosse Uploads. Ein Bericht mit 355 Seiten scheiterte dort am ersten Tag; auf
-  `master` ist das behoben, im Betrieb noch nicht nachgeprueft. Siehe
-  [Stand des Betriebs](#stand-des-betriebs).
+- **In der Demo noch nicht geprueft** sind der Zugriff mit einem zweiten Konto
+  und grosse Uploads. Siehe [Stand des Betriebs](#stand-des-betriebs).
 - **Dokumente werden nacheinander eingelesen**, ueber alle Nutzer hinweg. Ein
   kleines PDF wartet, bis ein grosses davor fertig ist.
 - **Beim Loeschen eines Notizbuchs bleiben die PDF-Dateien im Speicher liegen.**
@@ -553,7 +551,7 @@ beliebig:
 
 In Betrieb seit dem 2026-12-31 unter <https://notebook.christophbauer.dev>:
 nginx auf dem Host, Cloudflare davor, ein gehostetes Supabase-Projekt mit allen
-zehn Migrationen und drei Konten.
+zwoelf Migrationen und drei Konten.
 
 **Dort geprueft:**
 
