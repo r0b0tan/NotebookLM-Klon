@@ -71,12 +71,12 @@ git diff --stat 0d6fb13 cea95f1 -- backend/app/rag backend/app/pdf backend/app/a
 | Lauf | Ergebnis |
 |---|---|
 | Backend mit Supabase | **568 bestanden, 19 abgewaehlt** (398 Unit, 170 Integration) |
-| Frontend (`ng test`) | **343 bestanden** |
-| Browser (`npx playwright test`) | **21 bestanden** |
+| Frontend (`ng test`) | **409 bestanden** |
+| Browser (`npx playwright test`) | **25 bestanden** |
 | `ruff`, Build, Image samt Rauchtest | sauber |
 
-Die Zahlen stammen aus dem CI-Lauf zu `cea95f1`, die zum Backend aus einem lokalen
-Lauf nach F-55. Lokal ergab `cea95f1` dieselben, dort ohne das Image.
+Die Zahlen stammen aus einem lokalen Lauf am 2026-12-31 auf dem Stand von #42. Das
+Image baut und prueft nur die CI.
 
 Die 19 Abwahlen sind 7 bestehende plus die 12 Faelle der Messmechanik aus AP-M3.
 **Eine steigende Zahl von Abwahlen ist hier kein Alarmzeichen** — die
