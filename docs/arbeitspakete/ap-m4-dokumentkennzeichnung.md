@@ -1,6 +1,14 @@
 # AP-M4 — Dokumentkennzeichnung im Prompt
 
-**Stand:** 29.12.2026 · **Status:** Vorschlag, nicht freigegeben, nicht umgesetzt
+**Stand:** 29.12.2026 · **Status:** in dieser Form nicht umgesetzt, am 31.12.2026
+durch eine andere Fassung ersetzt
+
+**Was stattdessen eingebaut ist:** Vor jeder Textstelle stehen Dateiname und Seite,
+dazu eine Regel im Systemprompt (E-40, `docs/messungen/ap-m4-vergleich.md`). Das
+weicht bewusst von drei Kriterien unten ab: von AK-1, weil das Modell Datei und Seite
+jetzt erfaehrt, von AK-2, weil der Dateiname fremder Text ist (er wird bereinigt),
+und von AK-8, weil der Systemprompt mitgeaendert ist. AK-4 entfaellt mit der
+Jahreszahl. Der Text darunter ist der urspruengliche Vorschlag.
 
 **Nachtrag vom 31.12.2026:** Die Zahlen unten sind vor der Spaltentrennung (F-52)
 gemessen. Seitdem nennt F-04 auch ohne Kennzeichnung keine falsche Zahl mehr, und

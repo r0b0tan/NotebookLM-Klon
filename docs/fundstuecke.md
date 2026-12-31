@@ -2972,3 +2972,31 @@ siehe `docs/messungen/ap-m3-nach-tabellenkorrektur.md`.
    weil eine Mutationsprobe dazu zwang, die Fixture noch einmal anzufassen.
 3. **Eine Grenze, die „einzeln geprueft sind sie nicht" lautet, ist eine offene
    Aufgabe.** Die zerrissenen Tabellen standen von Anfang an in dieser Zahl.
+
+---
+
+## F-53 — Ein Programm von 2024, belegt auf 2025 datiert
+
+**Status: behoben am 2026-12-31.** Beobachtet von Christoph beim Testen im Chat.
+
+**Symptom:** Auf die Frage nach Foerderprogrammen fuer Fuehrungskraefte schrieb die
+Anwendung „Volles Funktionieren" dem Jahr 2025 zu. Das Programm steht nur im Bericht
+2024. Beide Belege waren gueltig und fuehrten an die richtige Stelle. Kein
+Einzelfall: 11 von 30 Wiederholungen.
+
+**Ursache:** Das Modell bekam acht nummerierte Textstellen ohne Herkunft. Stelle 1
+nennt ein Programm fuer 2025, Stelle 5 ein anderes unter der Ueberschrift „Was haben
+wir 2024 bereits erreicht?". Das Jahr stand also da, das Modell uebertrug trotzdem das
+aus Stelle 1. Dass die beiden aus verschiedenen Berichten stammen, stand nirgends.
+
+**Behebung:** Vor jeder Textstelle stehen Dateiname und Seite, dazu eine Regel gegen
+das Zusammenfuehren (E-40). Danach 0 von 60. Dass die Antwort das Programm von 2024 oft
+gar nicht nennt, ist damit nicht behoben.
+
+**Lehre:**
+
+1. **Ein gueltiger Beleg schuetzt nicht vor einer falschen Verknuepfung.** Beide
+   Stellen stimmten, falsch war der Satz, der sie verband.
+2. **Auch zehn Wiederholungen koennen taeuschen.** F-01 fiel im ersten Lauf von
+   sieben auf zwei falsche Antworten je zehn, die Wiederholung mit demselben Prompt
+   ergab zwoelf von zwanzig. Einen Gewinn vor dem Einbau noch einmal messen.

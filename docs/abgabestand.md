@@ -52,9 +52,9 @@ Seit dem Stand vom 2026-12-29 sind drei Pull Requests dazugekommen:
   zusammen 985 Seiten, gleichzeitig hochgeladen: alle drei bereit nach
   236 Sekunden. Vor #29 gingen zwei von dreien verloren (F-51).
 
-Suche, Prompt, Zitatpruefung und Zerlegung sind seit dem 2026-12-29
-unveraendert, **die Extraktion nicht**: Seit F-52 werden Spalten nacheinander
-gelesen. AP-M3 und der Vergleich von acht und zwoelf Textstellen aus QA-23 sind
+Suche, Zitatpruefung und Zerlegung sind seit dem 2026-12-29 unveraendert,
+**Extraktion und Prompt nicht**: Seit F-52 werden Spalten nacheinander gelesen,
+seit dem 2026-12-31 stehen Dateiname und Seite vor jeder Textstelle (E-40). AP-M3 und der Vergleich von acht und zwoelf Textstellen aus QA-23 sind
 danach am 2026-12-31 wiederholt, AP-M3 noch einmal nach der Tabellenkorrektur
 (#39), der Vergleich nicht. AP-M5 ist gar nicht wiederholt und beschreibt fuer die
 Geschaeftsberichte den Stand davor. Die Gegenprobe gilt fuer den Stand bis #29:
@@ -68,7 +68,7 @@ git diff --stat 0d6fb13 cea95f1 -- backend/app/rag backend/app/pdf backend/app/a
 
 | Lauf | Ergebnis |
 |---|---|
-| Backend mit Supabase | **490 bestanden, 19 abgewaehlt** (324 Unit, 166 Integration) |
+| Backend mit Supabase | **548 bestanden, 19 abgewaehlt** (382 Unit, 166 Integration) |
 | Frontend (`ng test`) | **343 bestanden** |
 | Browser (`npx playwright test`) | **21 bestanden** |
 | `ruff`, Build, Image samt Rauchtest | sauber |
@@ -135,7 +135,7 @@ Untersucht und bewusst **nicht** umgesetzt:
 | # | Punkt | Entscheidung |
 |---|---|---|
 | **C-1** | **Hybrides Retrieval** (AP-M5). Auf Antwortebene 66 gegen 38 korrekte Durchgaenge zugunsten der Fusion. | Vor der Abgabe nicht uebernehmen, am 2026-12-29 entschieden. Der Mechanismus ist nicht verstanden, der Index gehoert nicht in den Arbeitsspeicher, die Gleichstandsregel von `fuse_rrf` ist ungeklaert, und die naheliegende Umsetzung ueber `tsvector` ist algorithmisch **nicht** BM25 und braeuchte eine erneute Evaluation. |
-| **C-2** | **Dokumentkennzeichnung im Prompt** (AP-M4). | Zurueckgestellt: Die haeufigste Jahreszahl eines Dokuments ist als allgemeine Heuristik fuer beliebige PDFs zu unsicher, und drei Berichte eines Konzerns tragen die Produktentscheidung nicht. Seit F-52 fehlt ausserdem ein Teil der Begruendung: F-04 nennt auch ohne Kennzeichnung keine falsche Zahl mehr. |
+| **C-2** | **Dokumentkennzeichnung im Prompt** (AP-M4). | Am 2026-12-31 in anderer Form eingebaut: Dateiname und Seite statt der haeufigsten Jahreszahl (E-40). Angaben aus zwei Berichten werden nicht mehr vermischt, die Antworten sind aber oft unvollstaendig, und F-01 bleibt in knapp der Haelfte der Antworten falsch. Geprueft nur mit drei Berichten eines Konzerns, siehe `docs/messungen/ap-m4-vergleich.md`. |
 | **C-3** | **Strukturerhaltende Extraktion** (Spike). | Zurueckgestellt, nicht begonnen. |
 | **C-4** | Passwort-Reset, Antwort-Streaming, Content-Blockliste als Abwehr. | Steht nicht in den neun Anforderungen. |
 

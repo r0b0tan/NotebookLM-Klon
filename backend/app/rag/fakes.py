@@ -121,7 +121,11 @@ class LexicalChatModel(BaseChatModel):
 
 TEXTSTELLEN = re.compile(r"<textstellen>(.*?)</textstellen>", re.DOTALL)
 FRAGE = re.compile(r"^Frage:\s*(.+)$", re.MULTILINE)
-BLOCK = re.compile(r"^\[(\d+)\]\s*(.*?)(?=^\[\d+\]|\Z)", re.MULTILINE | re.DOTALL)
+# Die Quellenzeile hinter der Ziffer ist Herkunft, kein Inhalt.
+BLOCK = re.compile(
+    r"^\[(\d+)\]\s*(?:\(Quelle: [^\n]*, Seite \d+\)\n)?(.*?)(?=^\[\d+\]|\Z)",
+    re.MULTILINE | re.DOTALL,
+)
 
 
 def _frage(nachricht: str) -> str:

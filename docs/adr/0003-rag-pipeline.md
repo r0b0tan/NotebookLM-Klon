@@ -48,8 +48,8 @@ Notebooks hineinrutschen. Beides wird getrennt geprueft.
 Das ist der Kern. Belege entstehen nicht dadurch, dass dem Modell gesagt wird,
 es solle ehrlich sein.
 
-1. Das Modell bekommt die gefundenen Textstellen **nur durchnummeriert**:
-   `[1]` bis `[k]`. Es erfaehrt weder Dateinamen noch Seitenzahlen.
+1. Das Modell bekommt die gefundenen Textstellen durchnummeriert, `[1]` bis
+   `[k]`, jede mit Dateiname und Seite. *Geaendert am 2026-12-31, siehe unten.*
 2. Belegen darf es ausschliesslich mit diesen Ziffern.
 3. Datei, Seite und Markierungsrechtecke setzt die Anwendung aus den
    Datenbankzeilen zusammen — nie das Modell.
@@ -62,8 +62,18 @@ Punkt 5 ist unbequem und trotzdem richtig: Eine unbelegte Aussage sieht aus wie
 eine Antwort, ist aber keine — und waere die gefaehrlichste Ausgabe, die diese
 Anwendung machen kann.
 
-Punkt 3 macht eine ganze Fehlerklasse unmoeglich. Das Modell kann keine falsche
-Fundstelle nennen, weil es gar nicht in der Lage ist, eine Fundstelle zu nennen.
+Punkt 3 macht eine ganze Fehlerklasse unmoeglich: Ein Beleg kann keine falsche
+Fundstelle tragen, weil das Modell an ihm nichts eintraegt.
+
+**Aenderung vom 2026-12-31.** Bis dahin erfuhr das Modell weder Dateinamen noch
+Seitenzahlen. Dadurch konnte es nicht erkennen, dass zwei Textstellen aus
+verschiedenen Berichten stammen, und datierte ein Programm von 2024 auf 2025, mit
+gueltigen Belegen (F-53). Die Punkte 2 bis 5 gelten unveraendert. Schwaecher ist
+eine Zusicherung: Im **Antworttext** koennte das Modell jetzt eine Datei oder
+Seite nennen. Der Systemprompt untersagt es, und in 200 gemessenen Antworten kam
+es nicht vor, erzwungen wird es nicht. Der Dateiname stammt vom Nutzer und wird
+fuer den Prompt bereinigt. Messung und die geprueften Alternativen:
+`docs/messungen/ap-m4-vergleich.md`.
 
 Geprueft wird das mit einem Modell, das absichtlich luegt:
 `test_beleg_stammt_vollstaendig_aus_der_datenbank` laesst es
