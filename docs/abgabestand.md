@@ -79,8 +79,8 @@ git diff --stat 0d6fb13 cea95f1 -- backend/app/rag backend/app/pdf backend/app/a
 
 | Lauf | Ergebnis |
 |---|---|
-| Backend mit Supabase | **617 bestanden, 19 abgewaehlt** (440 Unit, 177 Integration) |
-| Frontend (`ng test`) | **434 bestanden** |
+| Backend mit Supabase | **657 bestanden, 19 abgewaehlt** (466 Unit, 191 Integration) |
+| Frontend (`ng test`) | **436 bestanden** |
 | Browser (`npx playwright test`) | **32 bestanden** |
 | `ruff`, Build, Image samt Rauchtest | sauber |
 
@@ -138,6 +138,7 @@ Dokumentiert, eingegrenzt, mit Begruendung liegen gelassen. B-2 (AP-01) und B-3
 | **B-9** | **Ein laufender Upload haelt die API an.** `upload_source` schreibt synchron in den Storage und blockiert dabei die Ereignisschleife, also auch Statusabfragen und Chat anderer. | Aus dem Code gelesen, nicht als Fehler beobachtet. Lokal hoechstens gut eine Sekunde je Datei, gegen ein entferntes Supabase vermutlich mehr. |
 | **B-10** | **Das Bundle liegt 33 kB ueber dem Budget** von 500 kB. Der Build warnt. | Die Warnung steht bewusst da, statt die Grenze anzuheben. |
 | **B-11** | **Fragen nach mehreren Dingen zugleich werden oft unvollstaendig beantwortet** (QA-23). Das Modell bekommt die acht aehnlichsten Textstellen, und ein Teil der Frage kann die uebrigen verdraengen. Die Anwendung sagt dann, zu diesem Teil stehe nichts in den Quellen, obwohl es dort steht. | Einzeln gefragt, kommt die Angabe meist. Zwoelf Textstellen beheben den gemeldeten Fall (`docs/messungen/qa-23-anzahl-textstellen.md`). An den Geschaeftsberichten beantworten sie seit F-52 zwei von zehn schweren Fragen mehr richtig, eine dritte aber mit falscher Zahl und Beleg statt mit „nicht angegeben“. Mehrteilige Fragen loesen sie dort nicht. Empfohlen ist deshalb, bei acht zu bleiben, gemessen am 2026-12-31: `docs/messungen/qa-23-nach-spaltentrennung.md`. |
+| **B-12** | **Offene Befunde des Security-Audits vom 2026-12-31.** Der Server nimmt einen Upload ganz an, bevor er die Anmeldung prueft, also bis zu 32 MB ohne Konto. ADR 0002 sagt, Nutzer bekaemen keine Schreibrechte; lokal gemessen hat `authenticated` sie, und allein RLS weist die Zugriffe ab. Es gibt keine Content-Security-Policy, `/docs` und `/openapi.json` sind oeffentlich, und ungueltige IDs ergeben 500 statt 404. Fuer Python fehlt ein Lockfile. | Fremde Daten sind darueber nicht erreichbar; das Audit hat die Trennung der Nutzer geprueft und fand keine Luecke. Die beiden schweren Befunde und das fehlende Upload-Limit sind behoben (F-63, F-64). Geloeschte PDFs siehe B-1. |
 
 ### 2.3 Optionale Weiterentwicklungen
 

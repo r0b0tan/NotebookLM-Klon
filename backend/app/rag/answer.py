@@ -259,6 +259,9 @@ def answer_from_chunks(
     """
     messages = build_messages(question, chunks, history)
     antwort = model.invoke(messages)
+    if antwort.response_metadata.get("finish_reason") == "length":
+        # Eine abgeschnittene Antwort sieht aus wie eine vollstaendige.
+        raise RuntimeError("Die Antwort hat MAX_ANSWER_TOKENS erreicht")
     roh = antwort.content if isinstance(antwort.content, str) else str(antwort.content)
 
     if _ist_verweigerung(roh):

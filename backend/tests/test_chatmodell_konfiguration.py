@@ -102,6 +102,13 @@ def test_der_vorgabewert_ist_gpt_6_luna():
     assert _settings().openai_chat_model == "gpt-6-luna"
 
 
+def test_die_antwortlaenge_ist_begrenzt():
+    assert _uebergebene_parameter(_settings())["max_completion_tokens"] == 4000
+    gesehen = _uebergebene_parameter(_settings(MAX_ANSWER_TOKENS="123"))
+    assert gesehen["max_completion_tokens"] == 123
+    assert "max_tokens" not in gesehen, "Reasoning-Modelle lehnen das alte Feld ab"
+
+
 def test_keine_stichprobenparameter_bei_reasoning():
     """Der Kern dieser Datei: Was die Checkliste verbietet, geht nicht raus.
 

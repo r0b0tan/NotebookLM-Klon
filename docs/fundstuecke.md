@@ -3261,3 +3261,27 @@ bis 355 Seiten ergeben unveraendert dieselben Textstellen und brauchen dabei hoe
 
 **Lehre:** Eine Obergrenze muss an der Groesse haengen, die den Schaden macht. Dateigroesse und
 Seitenzahl waren bequem zu pruefen, bezahlt wurde in Zeichen.
+
+## F-64 — Das Fragenkontingent liess sich loeschen
+
+**Status: behoben am 2026-12-31.** Gefunden beim Security-Audit.
+
+**Symptom:** Wer sein Notizbuch loeschte, hatte wieder alle Fragen frei. Und von zehn
+gleichzeitigen Fragen kamen bei einem Limit von drei alle zehn durch.
+
+**Ursache:** Gezaehlt wurden die gespeicherten Nachrichten. Die verschwinden mit dem Notizbuch,
+und gespeichert werden sie erst, wenn das Modell geantwortet hat. Uploads hatten gar kein
+Limit, eine Modellantwort auch nicht.
+
+**Behebung:** Eine Tabelle `verbrauch`, an die Nutzer nicht herankommen, und eine
+Datenbankfunktion, die in einem Schritt zaehlt und bucht, bevor das erste Modell gefragt wird.
+Uploads zaehlen genauso, erneutes Verarbeiten mit. Eine Modellantwort endet bei 4000 Token;
+gemessen brauchte die laengste von acht Antworten 731. Wird eine abgeschnitten, bekommt der
+Nutzer eine Fehlermeldung statt des halben Satzes.
+
+**Folge:** Auch eine gescheiterte Frage ist verbraucht. Zurueckbuchen hiesse, dass sich
+bezahlte Aufrufe wieder umsonst ausloesen lassen.
+
+**Lehre:** Wer den Verbrauch an Daten abliest, die der Nutzer loeschen darf, laesst ihn den
+Zaehler fuehren. Die alten Tests zeigten das sogar: Sie setzten das Kontingent zurueck, indem
+sie den Verlauf leerten.

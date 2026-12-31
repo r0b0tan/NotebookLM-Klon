@@ -87,6 +87,21 @@ def service(settings):
     return service_client(settings)
 
 
+#: Die Konten dieses Laufs, damit `_verbrauch_leeren` keine anderen anfasst.
+_KONTEN: list[str] = []
+
+
+@pytest.fixture(autouse=True)
+def _verbrauch_leeren(service):
+    """Jeder Test beginnt mit vollem Kontingent.
+
+    Die Konten gelten fuer den ganzen Lauf, und das Kontingent zaehlt 24 Stunden.
+    Sonst haenge es von der Reihenfolge ab, welcher Test an die Grenze stoesst.
+    """
+    if _KONTEN:
+        service.table("verbrauch").delete().in_("user_id", _KONTEN).execute()
+
+
 def _make_account(settings, service) -> Account:
     """Legt ein echtes Konto an und meldet es an.
 
@@ -121,6 +136,7 @@ def _make_account(settings, service) -> Account:
         )
     except Exception as exc:
         pytest.fail(f"Konto {email} konnte nicht angelegt werden: {exc!r}")
+    _KONTEN.append(created.user.id)
 
     anon = create_client(
         settings.supabase_url,
