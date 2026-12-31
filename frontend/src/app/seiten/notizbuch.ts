@@ -23,7 +23,7 @@ import { spektrum } from '../core/quellenfarbe';
 import type { ApiCitation, Message, Notebook, Source } from '../core/api-model';
 import type { Citation } from '../pdf/citation';
 import { fehlschlagText } from './quellenstatus';
-import { type Wortmeldung, zerlegen } from './wortmeldung';
+import { type Wortmeldung, gliedern } from './wortmeldung';
 import { ChatKarte } from './chat-karte';
 import { QuellenKarte } from './quellen-karte';
 import { QuellenVerwalten } from './quellen-verwalten';
@@ -476,7 +476,8 @@ export class Notizbuch {
     return {
       id: nachricht.id,
       rolle: nachricht.role,
-      teile: zerlegen(nachricht.content, nachricht.citations),
+      text: nachricht.content,
+      bloecke: nachricht.role === 'user' ? [] : gliedern(nachricht.content, nachricht.citations),
       belege: nachricht.citations,
     };
   }
@@ -733,7 +734,8 @@ export class Notizbuch {
     const vorlaeufig: Wortmeldung = {
       id: `vorlaeufig-${Date.now()}`,
       rolle: 'user',
-      teile: [{ text: inhalt, beleg: null }],
+      text: inhalt,
+      bloecke: [],
       belege: [],
     };
     this.verlauf.set([...this.verlauf(), vorlaeufig]);

@@ -1,3 +1,4 @@
+import { NgTemplateOutlet } from '@angular/common';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -46,7 +47,7 @@ interface Hinweis {
  */
 @Component({
   selector: 'app-chat-karte',
-  imports: [Leer, Unterkante],
+  imports: [Leer, NgTemplateOutlet, Unterkante],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './chat-karte.html',
   styleUrl: './chat-karte.css',

@@ -46,3 +46,17 @@
   text-align: start;
   cursor: pointer;
 }
+
+/* Absaetze und Listen in einer Antwort. Die Referenz zeigt nur Antworten aus
+ * einem Absatz und setzt dessen Abstand auf null.
+ */
+.msg-ai :is(ul, ol) {
+  margin: 0;
+  padding-left: 20px;
+}
+.msg-ai :is(p, ul, ol) + :is(p, ul, ol) {
+  margin-top: 8px;
+}
+.msg-ai li + li {
+  margin-top: 4px;
+}

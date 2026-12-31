@@ -3064,3 +3064,21 @@ Verweigert wird mit einem Signalwort, den Text setzt die Anwendung (E-41). Messu
 3. **Eine Pruefung, deren Gegenstand fehlt, besteht immer.** Die Wiederholung von F-53
    war zunaechst fehlerfrei, weil ohne den Gespraechsverlauf die kritische Stelle gar
    nicht im Kontext lag. Dieselbe Familie wie F-20 und F-28.
+
+## F-58 — Sternchen statt Fettschrift
+
+**Status: behoben am 2026-12-31.** Gefunden von Christoph in der Abnahme von Hand.
+
+**Symptom:** Eine Antwort begann mit `**2023:**`, und was im Verlauf ein eigener Absatz
+war, lief in derselben Zeile weiter.
+
+**Ursache:** Das Modell gliedert laengere Antworten mit Markdown. Der Chat setzte den
+Text unveraendert in einen einzigen Absatz.
+
+**Behebung:** `wortmeldung.ts` gliedert die Antwort in Absaetze, Listen, Fettschrift und
+Ueberschriften. Alles andere bleibt als Text stehen, HTML entsteht dabei nie. Den Prompt
+haben wir nicht angefasst: Die Gliederung hilft beim Lesen, und jede Aenderung dort
+braucht eine neue Messung.
+
+**Lehre:** Das Chatmodell-Double antwortet immer in einem schlichten Satz. Wie eine
+echte Antwort aussieht, zeigt kein Lauf damit.
