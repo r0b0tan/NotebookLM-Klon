@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import replace
+from datetime import date
 
 import pytest
 from langchain_core.messages import AIMessage
@@ -158,7 +159,83 @@ def test_antwort_ohne_gueltigen_beleg_hat_keine_zitate():
     assert "[" not in antwort.text
 
 
+# --- Verweigerung ----------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "roh",
+    [
+        "KEINE_ANGABE",
+        "KEINE_ANGABE.",
+        "**KEINE_ANGABE**",
+        "`KEINE_ANGABE` [1]",
+        # Entgegen der Anweisung noch ein Satz und ein Beleg. Genau dieser Beleg
+        # war der Anlass: Er fuehrt an eine Stelle, die nichts beantwortet.
+        "KEINE_ANGABE Das geht aus der Textstelle nicht hervor. [1]",
+    ],
+)
+def test_verweigerung_liefert_weder_text_noch_beleg(roh):
+    """Kein Wort des Modells geht nach aussen: Unbelegtes wird nicht ausgeliefert,
+    und die Auskunft formuliert die Anwendung."""
+    antwort = answer_from_chunks(model=StarresModell(roh), question="Frage?", chunks=(chunk(1),))
+    assert (antwort.text, antwort.citations) == ("", ())
+    assert antwort.nicht_enthalten is True
+
+
+def test_signalwort_mitten_im_text_verwirft_die_belegte_teilantwort_nicht():
+    """Zwei Fragen in einer, nur eine beantwortbar. Das Signalwort selbst ist
+    Protokoll zwischen Anwendung und Modell und darf nie zu sehen sein."""
+    antwort = answer_from_chunks(
+        model=StarresModell("Der Umsatz betrug 5 Euro [1]. Zum Gewinn: KEINE_ANGABE."),
+        question="Umsatz und Gewinn?",
+        chunks=(chunk(1),),
+    )
+    assert antwort.nicht_enthalten is False
+    assert [z.marker for z in antwort.citations] == [1]
+    assert antwort.text == "Der Umsatz betrug 5 Euro [1]. Zum Gewinn: nicht angegeben."
+
+
+def test_gewoehnliche_antwort_ist_keine_verweigerung():
+    antwort = answer_from_chunks(
+        model=StarresModell("Dazu gibt es keine Angabe, ausser der Frist [1]."),
+        question="Frage?",
+        chunks=(chunk(1),),
+    )
+    assert antwort.nicht_enthalten is False
+    assert [z.marker for z in antwort.citations] == [1]
+
+
 # --- Prompt-Aufbau ---------------------------------------------------------
+
+
+def test_modell_erfaehrt_das_heutige_datum_ausserhalb_der_textstellen():
+    """Ohne Datum ist "seit Maerz 2026" keine Dauer.
+
+    Es steht in der Systemnachricht, nicht bei den Textstellen: Dort waere es
+    von einer Angabe aus dem Dokument nicht zu unterscheiden.
+    """
+    system, frage = build_messages("Wie lange?", (chunk(1),), heute=date(2026, 3, 7))
+    assert "Heutiges Datum: 07.03.2026" in str(system.content)
+    assert "07.03.2026" not in str(frage.content)
+
+
+def test_ohne_vorgabe_gilt_der_laufende_tag():
+    """Ein beim Import festgehaltenes Datum waere am naechsten Tag falsch."""
+    from datetime import UTC, datetime
+
+    vorher = datetime.now(UTC).date()
+    inhalt = str(build_messages("Frage?", (chunk(1),))[0].content)
+    nachher = datetime.now(UTC).date()
+    assert any(f"Heutiges Datum: {tag:%d.%m.%Y}" in inhalt for tag in (vorher, nachher))
+
+
+def test_systemprompt_erlaubt_rechnen_nur_mit_schranke():
+    """Ohne die zweite Haelfte verrechnete das Modell Umsaetze verschiedener
+    Abgrenzung, mit Beleg. Wer den Wortlaut aendert, misst neu
+    (docs/messungen/f55-suche-rechnen-verweigern.md)."""
+    assert "dann berechne sie" in SYSTEM_PROMPT
+    assert "Verrechne nur Angaben aus demselben Dokument" in SYSTEM_PROMPT
+    assert "antworte nur mit dem Wort KEINE_ANGABE" in SYSTEM_PROMPT
 
 
 def _textstellen(*chunks: RetrievedChunk) -> str:

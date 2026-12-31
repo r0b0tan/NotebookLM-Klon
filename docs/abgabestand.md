@@ -52,8 +52,10 @@ Seit dem Stand vom 2026-12-29 sind drei Pull Requests dazugekommen:
   zusammen 985 Seiten, gleichzeitig hochgeladen: alle drei bereit nach
   236 Sekunden. Vor #29 gingen zwei von dreien verloren (F-51).
 
-Suche, Zitatpruefung und Zerlegung sind seit dem 2026-12-29 unveraendert,
-**Extraktion und Prompt nicht**: Seit F-52 werden Spalten nacheinander gelesen,
+Die Zerlegung ist seit dem 2026-12-29 unveraendert, **Extraktion, Suche und Prompt
+nicht**: Seit F-55 fuellt die Suche freie Plaetze unterhalb der Schwelle auf, und das
+Modell darf rechnen (E-41). An den Fragen aus AP-M3 ist das nachgemessen, siehe
+`docs/messungen/f55-suche-rechnen-verweigern.md`. Seit F-52 werden Spalten nacheinander gelesen,
 seit dem 2026-12-31 stehen Dateiname und Seite vor jeder Textstelle (E-40). AP-M3 und der Vergleich von acht und zwoelf Textstellen aus QA-23 sind
 danach am 2026-12-31 wiederholt, AP-M3 noch einmal nach der Tabellenkorrektur
 (#39), der Vergleich nicht. AP-M5 ist gar nicht wiederholt und beschreibt fuer die
@@ -68,13 +70,13 @@ git diff --stat 0d6fb13 cea95f1 -- backend/app/rag backend/app/pdf backend/app/a
 
 | Lauf | Ergebnis |
 |---|---|
-| Backend mit Supabase | **548 bestanden, 19 abgewaehlt** (382 Unit, 166 Integration) |
+| Backend mit Supabase | **568 bestanden, 19 abgewaehlt** (398 Unit, 170 Integration) |
 | Frontend (`ng test`) | **343 bestanden** |
 | Browser (`npx playwright test`) | **21 bestanden** |
 | `ruff`, Build, Image samt Rauchtest | sauber |
 
-Die Zahlen stammen aus dem CI-Lauf zu `cea95f1`. Lokal ergab derselbe Code
-dieselben, dort ohne das Image.
+Die Zahlen stammen aus dem CI-Lauf zu `cea95f1`, die zum Backend aus einem lokalen
+Lauf nach F-55. Lokal ergab `cea95f1` dieselben, dort ohne das Image.
 
 Die 19 Abwahlen sind 7 bestehende plus die 12 Faelle der Messmechanik aus AP-M3.
 **Eine steigende Zahl von Abwahlen ist hier kein Alarmzeichen** — die

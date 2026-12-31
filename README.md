@@ -59,7 +59,8 @@ Modellname allein genuegt nicht.
    Rank Fusion zusammen (E-21). Ohne Verlauf bleibt es bei einer Einbettung
    und einer Suche.
 4. Liegt kein Treffer ueber der Mindestaehnlichkeit, wird **kein Modell
-   aufgerufen**. Die Anwendung sagt, dass sie nichts gefunden hat.
+   aufgerufen**. Die Anwendung sagt, dass sie nichts gefunden hat. Gibt es einen,
+   werden die freien Plaetze mit den naechstbesten Stellen gefuellt (E-41).
 5. Das Modell bekommt die Textstellen durchnummeriert, `[1]` bis `[k]`, jede mit
    Dateiname und Seite, damit es Angaben aus verschiedenen Dokumenten nicht
    vermischt (E-40). Nennen soll es beides nicht. Belegziffern aus frueheren
@@ -67,7 +68,8 @@ Modellname allein genuegt nicht.
 6. Datei, Seite und Markierung setzt das Backend aus den Datenbankzeilen
    zusammen -- nie das Modell. Eine Ziffer, die es nicht bekommen hat, wird
    verworfen; bleibt kein Beleg uebrig, wird die Modellantwort nicht
-   ausgeliefert.
+   ausgeliefert. Meldet das Modell, dass die Stellen die Frage nicht beantworten,
+   erscheint eine feste Auskunft ohne Beleg.
 7. Nachricht und Beleg werden ueber den Service-Client gespeichert, weil Nutzer
    diese Tabellen nicht selbst beschreiben duerfen.
 

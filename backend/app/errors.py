@@ -39,6 +39,7 @@ class ErrorCode(StrEnum):
     SOURCES_NOT_READY = "sources_not_ready"
     NO_RELEVANT_PASSAGE = "no_relevant_passage"
     STALE_EMBEDDINGS = "stale_embeddings"
+    NOT_IN_PASSAGES = "not_in_passages"
     NO_VALID_CITATION = "no_valid_citation"
     QUESTION_EMPTY = "question_empty"
     QUESTION_TOO_LONG = "question_too_long"
@@ -112,6 +113,11 @@ MESSAGES: dict[ErrorCode, str] = {
         "Die Quellen dieses Notizbuchs wurden mit einem anderen Modell "
         "eingelesen und sind deshalb nicht durchsuchbar. "
         "Bitte die betroffenen Quellen erneut verarbeiten."
+    ),
+    # "Gefundene" steht mit Absicht da: Das Modell hat hoechstens
+    # `retrieval_top_k` Stellen gelesen, nicht das ganze Dokument.
+    ErrorCode.NOT_IN_PASSAGES: (
+        "Die gefundenen Textstellen beantworten diese Frage nicht."
     ),
     ErrorCode.NO_VALID_CITATION: (
         "Es ließ sich keine Antwort belegen, die sich auf die Quellen stützt."

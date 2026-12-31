@@ -11,8 +11,11 @@ Der Ablauf einer Frage:
 4. Frage einbetten und aehnliche Textstellen suchen - ebenfalls ueber den
    Nutzer-Client, damit RLS auch die Suche begrenzt.
 5. Kein Treffer oberhalb der Mindestaehnlichkeit: Es wird **kein Modell
-   aufgerufen**. Das spart Kosten und verhindert eine erfundene Antwort.
-6. Antwort erzeugen und Belege pruefen (siehe ``app.rag.answer``).
+   aufgerufen**. Das spart Kosten und verhindert eine erfundene Antwort. Gibt es
+   einen, werden die freien Plaetze mit den naechstbesten Stellen gefuellt.
+6. Antwort erzeugen und Belege pruefen (siehe ``app.rag.answer``). Meldet das
+   Modell, dass die Stellen nichts hergeben, steht statt seines Textes eine
+   feste Auskunft ohne Beleg.
 7. Frage, Antwort und Belege speichern - ueber den Service-Client, weil Nutzer
    diese Tabellen nicht selbst beschreiben duerfen.
 
@@ -42,7 +45,7 @@ from app.rag.llm import (
     get_chat_model,
     get_embeddings,
 )
-from app.rag.retrieval import angereicherte_anfrage, fuse_rrf, search_chunks
+from app.rag.retrieval import angereicherte_anfrage, auswaehlen, search_chunks
 
 logger = logging.getLogger(__name__)
 
@@ -217,17 +220,16 @@ def ask(
             settings=settings,
             notebook_id=notebook_id,
             query_embedding=vektor,
+            # Ohne Schwelle: Sie entscheidet erst in `auswaehlen`, ob ueberhaupt
+            # geantwortet wird. -1 und nicht 0, denn auch das ist eine Schwelle.
+            min_similarity=-1.0,
         )
         for vektor in vektoren
     ]
-    # Eine einzelne Liste kommt unveraendert durch: `fuse_rrf` wuerde sie nur
-    # nach ihren eigenen Raengen neu sortieren, also gar nicht. Der Sonderfall
-    # steht trotzdem da, damit die erste Frage eines Notizbuchs nachweislich
-    # denselben Weg nimmt wie vorher.
-    treffer = (
-        listen[0]
-        if len(listen) == 1
-        else fuse_rrf(listen, settings.retrieval_top_k)
+    treffer = auswaehlen(
+        listen,
+        budget=settings.retrieval_top_k,
+        min_similarity=settings.retrieval_min_similarity,
     )
 
     if not treffer:
@@ -264,6 +266,18 @@ def ask(
     except Exception:
         logger.exception("Antwort konnte nicht erzeugt werden")
         raise api_error(ErrorCode.ANSWER_FAILED, status.HTTP_502_BAD_GATEWAY) from None
+
+    if antwort.nicht_enthalten:
+        # Kein Beleg: Er fuehrte an eine Stelle, die gerade nichts beantwortet,
+        # und saehe trotzdem aus wie ein Nachweis (F-55).
+        return _speichern(
+            service,
+            notebook_id,
+            inhalt,
+            text=MESSAGES[ErrorCode.NOT_IN_PASSAGES],
+            citations=(),
+            code=ErrorCode.NOT_IN_PASSAGES,
+        )
 
     if not antwort.citations:
         # Der Text des Modells wird verworfen. Eine Aussage ohne Beleg sieht

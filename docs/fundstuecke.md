@@ -3000,3 +3000,40 @@ gar nicht nennt, ist damit nicht behoben.
 2. **Auch zehn Wiederholungen koennen taeuschen.** F-01 fiel im ersten Lauf von
    sieben auf zwei falsche Antworten je zehn, die Wiederholung mit demselben Prompt
    ergab zwoelf von zwanzig. Einen Gewinn vor dem Einbau noch einmal messen.
+
+---
+
+## F-55 — Ein Lebenslauf, von dem drei Achtel ankamen
+
+**Status: behoben am 2026-12-31.** Gemeldet von Christoph mit zwei Fragen: Warum
+haengt ein Beleg an „Das geht aus der Textstelle nicht hervor"? Und warum rechnet das
+Modell die Berufsjahre nicht zusammen?
+
+**Symptom:** Beides sah nach einer Schwaeche des Modells aus.
+
+**Ursache:** Dreimal die Anwendung.
+
+1. **Suche:** Die Mindestaehnlichkeit von 0,25 filterte einzelne Stellen. Von acht
+   kamen drei an. Zwei Jahre Festanstellung lagen mit 0,238 darunter, waehrend fuenf
+   Plaetze frei blieben. Der Antwort war das nicht anzusehen.
+2. **Prompt:** „Steht die Antwort nicht in den Textstellen, sage genau das" liest sich
+   als Verbot zu rechnen. Das heutige Datum fehlte, „seit Maerz 2026" war damit keine
+   Dauer.
+3. **Zitatvertrag:** Antworten ohne Beleg werden verworfen. Eine Verweigerung kam also
+   nur im Wortlaut durch, wenn sie einen Beleg trug, der nichts belegt.
+
+**Behebung:** Die Schwelle entscheidet nur noch, ob geantwortet wird; freie Plaetze
+werden aufgefuellt. Rechnen ist erlaubt, bei Betraegen nur innerhalb eines Dokuments.
+Verweigert wird mit einem Signalwort, den Text setzt die Anwendung (E-41). Messung:
+`docs/messungen/f55-suche-rechnen-verweigern.md`.
+
+**Lehre:**
+
+1. **Bevor das Modell schuld ist, nachsehen, was es zu lesen bekam.** Mit einer
+   Aenderung am Prompt allein haette es gerechnet, ohne die Festanstellung zu kennen.
+2. **Wer dem Modell etwas erlaubt, muss messen, wo es das nicht tun soll.** Die erste
+   Fassung loeste den gemeldeten Fall und erfand nebenbei einen Umsatzrueckgang von 18
+   Mrd. €, mit gueltigen Belegen. Keine der AP-M3-Fragen haette das gezeigt.
+3. **Eine Pruefung, deren Gegenstand fehlt, besteht immer.** Die Wiederholung von F-53
+   war zunaechst fehlerfrei, weil ohne den Gespraechsverlauf die kritische Stelle gar
+   nicht im Kontext lag. Dieselbe Familie wie F-20 und F-28.
