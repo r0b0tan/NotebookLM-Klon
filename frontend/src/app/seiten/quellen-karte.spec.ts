@@ -98,8 +98,18 @@ function el(fixture: Fixture, auswahl: string): HTMLElement {
   return fixture.nativeElement.querySelector(auswahl) as HTMLElement;
 }
 
+function feld(fixture: Fixture): HTMLInputElement {
+  return el(fixture, '[data-testid="seite-eingabe"]') as HTMLInputElement;
+}
+
+/** Die Anzeige, wie sie zu lesen ist. Die Seite steht in einem Eingabefeld, und
+ * dessen Wert gehoert nicht zu `textContent`. */
 function anzeige(fixture: Fixture): string {
-  return el(fixture, '[data-testid="seitenanzeige"]').textContent!.replace(/\s+/g, ' ').trim();
+  return Array.from(el(fixture, '[data-testid="seitenanzeige"]').childNodes)
+    .map((knoten) => (knoten instanceof HTMLInputElement ? knoten.value : knoten.textContent))
+    .join('')
+    .replace(/\s+/g, ' ')
+    .trim();
 }
 
 describe('Seitenwechsler', () => {
@@ -175,6 +185,178 @@ describe('Seitenwechsler', () => {
     await fixture.whenStable();
 
     expect(anzeige(fixture)).toBe('Seite 220 / 318');
+  });
+});
+
+/**
+ * Die Seitenzahl als Eingabefeld: Bei 318 Seiten kommt man mit den Pfeilen
+ * nicht weit.
+ *
+ * Geprueft wird immer beides, das Feld und die Seite, die beim Betrachter
+ * ankommt. Ein Feld, das 220 zeigt, waehrend das Dokument auf Seite 1 steht,
+ * waere sonst ein gruener Test.
+ */
+describe('Seite eingeben', () => {
+  beforeEach(() => TestBed.resetTestingModule());
+
+  async function ruhe(fixture: Fixture): Promise<void> {
+    fixture.detectChanges();
+    await fixture.whenStable();
+  }
+
+  async function tippen(fixture: Fixture, eingabe: string): Promise<void> {
+    feld(fixture).focus();
+    feld(fixture).value = eingabe;
+    feld(fixture).dispatchEvent(new Event('input', { bubbles: true }));
+    await ruhe(fixture);
+  }
+
+  async function taste(fixture: Fixture, key: string): Promise<void> {
+    feld(fixture).dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));
+    await ruhe(fixture);
+  }
+
+  /** Eine Karte, die schon auf Seite 100 von 318 steht: Von Seite 1 aus waere
+   * "bleibt stehen" nicht von "springt auf die erste Seite" zu unterscheiden. */
+  async function aufSeite100(): Promise<Fixture> {
+    const fixture = await aufbauen(318);
+    doppel(fixture).seite.set(100);
+    await ruhe(fixture);
+    expect(anzeige(fixture)).toBe('Seite 100 / 318');
+    return fixture;
+  }
+
+  it('springt mit Enter, und erst dann', async () => {
+    const fixture = await aufSeite100();
+
+    await tippen(fixture, '220');
+    // Sonst zeichnete der Betrachter unterwegs die Seiten 2 und 22.
+    expect(doppel(fixture).seite()).toBe(100);
+
+    await taste(fixture, 'Enter');
+    expect(doppel(fixture).seite()).toBe(220);
+    expect(anzeige(fixture)).toBe('Seite 220 / 318');
+  });
+
+  it('springt beim Verlassen des Feldes', async () => {
+    const fixture = await aufSeite100();
+
+    await tippen(fixture, '220');
+    feld(fixture).blur();
+    await ruhe(fixture);
+
+    expect(doppel(fixture).seite()).toBe(220);
+    expect(anzeige(fixture)).toBe('Seite 220 / 318');
+  });
+
+  it.each([
+    { eingabe: '1', seite: 1 },
+    { eingabe: '0', seite: 1 },
+    { eingabe: '-5', seite: 1 },
+    { eingabe: '317', seite: 317 },
+    { eingabe: '318', seite: 318 },
+    { eingabe: '319', seite: 318 },
+    { eingabe: '999', seite: 318 },
+    { eingabe: ' 42 ', seite: 42 },
+  ])('geht bei "$eingabe" auf Seite $seite', async (fall) => {
+    const fixture = await aufSeite100();
+
+    await tippen(fixture, fall.eingabe);
+    await taste(fixture, 'Enter');
+
+    expect(doppel(fixture).seite()).toBe(fall.seite);
+    expect(anzeige(fixture)).toBe(`Seite ${fall.seite} / 318`);
+  });
+
+  it.each(['', '   ', 'abc', '12a', '1,5', '1e2'])(
+    'bleibt bei "%s" stehen und zeigt die Seite wieder',
+    async (eingabe) => {
+      const fixture = await aufSeite100();
+
+      await tippen(fixture, eingabe);
+      await taste(fixture, 'Enter');
+
+      expect(doppel(fixture).seite()).toBe(100);
+      expect(anzeige(fixture)).toBe('Seite 100 / 318');
+    },
+  );
+
+  // Hier aendert sich die Seite nicht, also auch nicht die Bindung am Feld.
+  // Ohne eigenes Zuruecksetzen bliebe die 999 stehen.
+  it('zeigt auf der letzten Seite nach einer zu grossen Zahl wieder die letzte', async () => {
+    const fixture = await aufbauen(318);
+    doppel(fixture).seite.set(318);
+    await ruhe(fixture);
+
+    await tippen(fixture, '999');
+    await taste(fixture, 'Enter');
+
+    expect(doppel(fixture).seite()).toBe(318);
+    expect(anzeige(fixture)).toBe('Seite 318 / 318');
+  });
+
+  it('verwirft die Eingabe mit Escape, und nur sie', async () => {
+    const fixture = await aufSeite100();
+    // Auf `document` hoert das Notizbuch und beendet das Vollbild der Karte.
+    const angekommen: string[] = [];
+    const lauscher = (ereignis: KeyboardEvent) => angekommen.push(ereignis.key);
+    document.addEventListener('keydown', lauscher);
+
+    try {
+      await tippen(fixture, '220');
+      await taste(fixture, 'Escape');
+      expect(doppel(fixture).seite()).toBe(100);
+      expect(anzeige(fixture)).toBe('Seite 100 / 318');
+
+      // Auch das Verlassen danach holt die verworfene Zahl nicht zurueck.
+      feld(fixture).blur();
+      await ruhe(fixture);
+      expect(doppel(fixture).seite()).toBe(100);
+
+      // Die Gegenprobe zum Lauscher: Eine andere Taste kommt oben an.
+      await taste(fixture, 'a');
+      expect(angekommen).toEqual(['a']);
+    } finally {
+      document.removeEventListener('keydown', lauscher);
+    }
+  });
+
+  it('markiert die Zahl beim Anklicken, damit Tippen sie ersetzt', async () => {
+    const fixture = await aufSeite100();
+    feld(fixture).setSelectionRange(3, 3);
+
+    feld(fixture).click();
+
+    expect([feld(fixture).selectionStart, feld(fixture).selectionEnd]).toEqual([0, 3]);
+  });
+
+  it('folgt einer Fundstelle auch nach einer eigenen Eingabe', async () => {
+    const fixture = await aufSeite100();
+    await tippen(fixture, '50');
+    await taste(fixture, 'Enter');
+
+    doppel(fixture).seite.set(220);
+    await ruhe(fixture);
+
+    expect(anzeige(fixture)).toBe('Seite 220 / 318');
+  });
+
+  it('oeffnet auf dem Handy die Zifferntastatur', async () => {
+    const fixture = await aufbauen(318);
+    expect(feld(fixture).getAttribute('inputmode')).toBe('numeric');
+  });
+
+  // Der Wert eines Eingabefelds loest keine Ansage aus. Vorher war die Anzeige
+  // selbst der angesagte Bereich.
+  it('sagt einen Seitenwechsel weiterhin an', async () => {
+    const fixture = await aufbauen(318);
+    const ansage = () =>
+      el(fixture, '[data-testid="seitenwechsler"] [aria-live="polite"]').textContent!.trim();
+    expect(ansage()).toBe('Seite 1 von 318');
+
+    el(fixture, '[data-testid="seite-vor"]').click();
+    await ruhe(fixture);
+    expect(ansage()).toBe('Seite 2 von 318');
   });
 });
 

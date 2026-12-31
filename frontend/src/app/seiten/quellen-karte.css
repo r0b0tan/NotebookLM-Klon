@@ -23,6 +23,22 @@
   display: none;
 }
 
+/* Die Seitenzahl im Seitenwechsler. `.input` aus der Referenz, auf die Hoehe
+ * der 44 Pixel hohen Leiste gebracht und breit genug fuer drei Ziffern --
+ * mehr als 400 Seiten nimmt die Anwendung nicht an (E-30).
+ */
+.seitenfeld {
+  width: 44px;
+  height: 28px;
+  margin: 0 2px;
+  padding: 0 4px;
+  border-radius: 8px;
+  background: var(--surface);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
 /* Werkzeugleiste links, Dokument rechts. Der Rahmen uebernimmt in der Karte
  * die Rolle, die vorher der Betrachter hatte: Er fuellt den Rest und laesst
  * sich zusammendruecken, damit das Dokument scrollt und nicht die Karte.

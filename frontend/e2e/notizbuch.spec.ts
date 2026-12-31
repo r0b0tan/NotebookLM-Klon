@@ -616,6 +616,68 @@ test.describe('Ein Notizbuch benutzen', () => {
     }
   });
 
+  test('eine eingetippte Seitenzahl springt zur Seite', async ({ page }) => {
+    /*
+     * Die Grenzfaelle der Eingabe prueft `quellen-karte.spec.ts`. Hier geht es
+     * um das, was erst im Browser entsteht: Der Klick markiert die Zahl, sodass
+     * Tippen sie ersetzt, der Betrachter zeichnet die Seite, und Escape laesst
+     * das Vollbild der Karte stehen.
+     */
+    test.setTimeout(120_000);
+
+    /** Feld und gezeichnete Seite in einem Zug (F-39). */
+    async function stehtAuf(seite: number): Promise<void> {
+      await page.waitForFunction((soll) => {
+        const viewer = document.querySelector<HTMLElement>('[data-testid="pdf-viewer"]');
+        const feld = document.querySelector<HTMLInputElement>('[data-testid="seite-eingabe"]');
+        return (
+          viewer?.dataset['painted'] === 'true' &&
+          viewer.dataset['renderedPage'] === String(soll) &&
+          feld?.value === String(soll)
+        );
+      }, seite);
+    }
+
+    await anmelden(page);
+    const titel = await notizbuchAnlegen(page, 'Seite eingeben');
+
+    try {
+      await hochladen(page, GROSS);
+      const feld = page.getByTestId('seite-eingabe');
+      const vollbild = page.getByTestId('quellen-vollbild');
+      await stehtAuf(1);
+
+      // Ohne die Markierung bliebe die 1 stehen, und hier stuende 181.
+      await feld.click();
+      await page.keyboard.type('18');
+      await expect(feld).toHaveValue('18');
+      await page.keyboard.press('Enter');
+      await stehtAuf(18);
+      await expect(feld).not.toBeFocused();
+
+      // Das erste Escape verwirft die Eingabe, erst das zweite beendet das
+      // Vollbild.
+      await vollbild.click();
+      await expect(vollbild).toHaveAttribute('aria-pressed', 'true');
+      await feld.click();
+      await page.keyboard.type('42');
+      await page.keyboard.press('Escape');
+      await stehtAuf(18);
+      await expect(vollbild).toHaveAttribute('aria-pressed', 'true');
+      await page.keyboard.press('Escape');
+      await expect(vollbild).toHaveAttribute('aria-pressed', 'false');
+
+      // Zu gross, und verlassen mit einem Klick ins Dokument statt mit Enter.
+      await feld.click();
+      await page.keyboard.type('999');
+      await page.getByTestId('pdf-viewer').click();
+      await stehtAuf(200);
+      await expect(page.getByTestId('seite-vor')).toBeDisabled();
+    } finally {
+      await aufraeumen(page, titel);
+    }
+  });
+
   test('Aussehen und Verhalten schalten bei derselben Breite um', async ({ page }) => {
     // Die Grenze steht an zwei Orten: in der Medienabfrage von `styles.css`
     // und in `core/fenster.ts`. Gehen sie auseinander, gibt es einen Streifen,
