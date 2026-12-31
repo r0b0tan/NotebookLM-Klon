@@ -8,13 +8,15 @@ import {
   signal,
   untracked,
 } from '@angular/core';
+import { RouterLink } from '@angular/router';
 
 import { Api } from '../core/api';
 import { Banner } from '../core/banner';
 import { Dialog, dialogOffen } from '../core/dialog';
 import { Fenster } from '../core/fenster';
 import { Krume } from '../core/krume';
-import { istVerbindungsfehler } from '../core/fehler';
+import { istNichtGefunden, istVerbindungsfehler } from '../core/fehler';
+import { Leer } from '../core/leer';
 import { Verbindung } from '../core/verbindung';
 import { Toasts } from '../core/toasts';
 import { spektrum } from '../core/quellenfarbe';
@@ -82,7 +84,16 @@ const POLL_MAX = 900;
  */
 @Component({
   selector: 'app-notizbuch',
-  imports: [Banner, ChatKarte, Dialog, QuellenKarte, QuellenVerwalten, UploadDialog],
+  imports: [
+    Banner,
+    ChatKarte,
+    Dialog,
+    Leer,
+    QuellenKarte,
+    QuellenVerwalten,
+    RouterLink,
+    UploadDialog,
+  ],
   // Die Warteschlange gehoert diesem Notizbuch, nicht der Anwendung: Zwei
   // Notizbuecher teilen sich keine Uploads.
   providers: [Uploads],
@@ -118,6 +129,13 @@ export class Notizbuch {
    * mitloeschte.
    */
   protected readonly fehler = signal<string | null>(null);
+  /**
+   * Das Notizbuch gibt es nicht (mehr).
+   *
+   * Eigener Zustand und kein `fehler`: Neben einem Banner bleibt die Ansicht
+   * stehen, und alles, was sie anbietet, scheiterte hier (F-54).
+   */
+  protected readonly fehlt = signal(false);
   protected readonly fragt = signal(false);
 
   /** Welcher Dialog offen ist. Hoechstens einer, deshalb kein Stapel. */
@@ -248,6 +266,7 @@ export class Notizbuch {
       this.sources.set([...this.sources(), quelle]);
       void this.verarbeitungAbwarten(quelle.id);
     };
+    this.uploads.beiFehlendemNotizbuch = (id) => this.alsFehlendZeigen(id);
 
     // Effekt statt Konstruktor: Routen-Eingaben sind im Konstruktor noch nicht
     // gesetzt, `this.id()` liefert dort nichts. Der Effekt laeuft, sobald die
@@ -325,6 +344,26 @@ export class Notizbuch {
     this.aktiverBeleg.set(null);
     this.aktiveQuelle.set(null);
     this.fehler.set(null);
+    this.fehlt.set(false);
+  }
+
+  /** Raeumt die Ansicht ab und laesst nur den Weg zur Uebersicht.
+   *
+   * Dialoge und Vollbild gehen mit: Der Schleier haengt am `body` und laege
+   * sonst weiter ueber der Seite, und ein vorgemerkter Dialog ginge im
+   * naechsten Notizbuch von selbst wieder auf.
+   */
+  private alsFehlendZeigen(id: string): void {
+    if (id !== this.id()) {
+      return;
+    }
+    this.zuruecksetzen();
+    this.uploadSchliessen();
+    this.verwaltenOffen.set(false);
+    this.umbenennenZiel.set(null);
+    this.entfernenZiel.set(null);
+    this.vollbild.set(null);
+    this.fehlt.set(true);
   }
 
   // --- Laden ---------------------------------------------------------------
@@ -342,6 +381,10 @@ export class Notizbuch {
       this.verlauf.set(messages.map((m) => this.zuWortmeldung(m)));
       this.fehler.set(null);
     } catch (fehler) {
+      if (istNichtGefunden(fehler)) {
+        this.alsFehlendZeigen(id);
+        return;
+      }
       // Bei unterbrochener Verbindung steht der Satz schon oben im
       // Verbindungsbanner. Hier kommt nur dazu, was dort nicht steht:
       // welche Aufgabe dieser Seite liegengeblieben ist.
@@ -677,6 +720,7 @@ export class Notizbuch {
       return;
     }
     this.fragt.set(true);
+    const notizbuch = this.id();
 
     // Die eigene Frage sofort anzeigen, damit die Oberflaeche nicht fuer die
     // Dauer des Modellaufrufs stumm wirkt. Die endgueltige Fassung kommt
@@ -701,6 +745,10 @@ export class Notizbuch {
       // nicht stehen bleiben.
       this.toasts.schliessenNach('frage');
     } catch (fehler) {
+      if (istNichtGefunden(fehler)) {
+        this.alsFehlendZeigen(notizbuch);
+        return;
+      }
       this.verlauf.set(this.verlauf().filter((w) => w.id !== vorlaeufig.id));
       this.frage.set(inhalt);
       this.toasts.zeigen('Frage fehlgeschlagen', {

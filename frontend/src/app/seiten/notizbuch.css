@@ -13,3 +13,9 @@
   font-weight: 600;
   color: var(--muted);
 }
+
+/* Der einzige Knopf, der ein Link ist. Ohne diese Zeile unterstreicht ihn der
+ * Browser, und er saehe anders aus als alle uebrigen. */
+a.btn {
+  text-decoration: none;
+}

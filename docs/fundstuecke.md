@@ -3003,6 +3003,33 @@ gar nicht nennt, ist damit nicht behoben.
 
 ---
 
+## F-54 — Hochladen in ein Notizbuch, das es nicht mehr gibt
+
+**Status: behoben am 2026-12-31.** Aufgefallen im Log, als Christoph in einem Tab
+hochlud, der noch auf einem geloeschten Notizbuch stand.
+
+**Symptom:** Sechs Uploads hintereinander, alle mit 404 abgewiesen. Die Seite zeigte
+oben „Nicht gefunden." und darunter die vollstaendige Ansicht: Chat, Quellen, Upload.
+Jede Datei scheiterte fuer sich, mit demselben Satz.
+
+**Ursache:** Jeder Ladefehler landete im selben Banner, und unter einem Banner bleibt
+die Ansicht stehen. Bei einem ueberlasteten Server ist das richtig, denn gleich geht es
+weiter. Ein fehlendes Notizbuch kommt nicht wieder. Die Warteschlange kannte den
+Unterschied ebenso wenig und schickte nach dem ersten 404 die naechste Datei los.
+
+**Behebung:** `not_found` ist ein eigener Zustand. Statt der Ansicht steht dort ein
+Hinweis mit dem Weg zur Uebersicht, beim Laden, beim Hochladen und beim Fragen. Die
+Warteschlange hoert nach dem ersten 404 auf, auch wenn er von einer Frage kommt: Mit
+dem Dialog verschwinden die Knoepfe zum Abbrechen, wartende Dateien waeren sonst nicht
+mehr aufzuhalten (gefunden im Review). Der Hinweis sagt nur „Vielleicht wurde es
+geloescht": Fremde Notizbuecher meldet das Backend mit Absicht genauso.
+
+**Lehre:** Ein Fehler, der vorbeigeht, und einer, der bleibt, brauchen verschiedene
+Oberflaechen. Die Frage ist nicht, ob eine Meldung erscheint, sondern was daneben noch
+bedienbar ist.
+
+---
+
 ## F-55 — Ein Lebenslauf, von dem drei Achtel ankamen
 
 **Status: behoben am 2026-12-31.** Gemeldet von Christoph mit zwei Fragen: Warum

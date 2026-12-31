@@ -189,6 +189,21 @@ describe('Uploads', () => {
       expect(uploads.zeilen()[0].zustand).toBe('fehler');
       expect(uploads.zeilen()[0].meldung).toBe('Ging nicht.');
     });
+
+    it('schickt nichts mehr los, wenn es das Notizbuch nicht mehr gibt', async () => {
+      // Anders als bei einem Fehlschlag, der nur diese Datei betrifft: Hier
+      // scheiterte jede weitere genauso, nur nach vollem Hochladen.
+      uploads.annehmen('nb-1', [datei('a.pdf'), datei('b.pdf'), datei('c.pdf')], GRENZE);
+      await gleich();
+
+      api.laufend[0].ablehnen(new ApiError(404, 'not_found', 'Nicht gefunden.'));
+      await gleich();
+
+      expect(api.laufend).toHaveLength(1);
+      // Keine Zeile darf weiter „wartet" sagen: Es kommt nichts mehr.
+      expect(uploads.zeilen().map((z) => z.zustand)).toEqual(['fehler', 'fehler', 'fehler']);
+      expect(uploads.laeuft()).toBe(false);
+    });
   });
 
   describe('was gar nicht erst losgeht', () => {

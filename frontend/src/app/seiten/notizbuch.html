@@ -1,5 +1,22 @@
 @if (laedt()) {
   <p class="laedt" role="status">Wird geladen …</p>
+} @else if (fehlt()) {
+  <main class="page">
+    <div class="card" role="alert">
+      <app-leer
+        pruefname="notizbuch-fehlt"
+        titel="Dieses Notizbuch gibt es nicht"
+        text="Vielleicht wurde es gelöscht. Deine Notizbücher findest du in der Übersicht."
+        [balken]="3"
+        [grau]="true"
+        [seite]="true"
+      >
+        <a class="btn btn--primary" routerLink="/notizbuecher" data-testid="zur-uebersicht">
+          Zur Übersicht
+        </a>
+      </app-leer>
+    </div>
+  </main>
 } @else {
   @if (fehler(); as meldung) {
     <app-banner art="error" [titel]="meldung" pruefname="seitenfehler" />

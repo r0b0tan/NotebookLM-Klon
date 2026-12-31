@@ -2,7 +2,7 @@ import { Injectable, inject, signal } from '@angular/core';
 
 import { Api } from '../core/api';
 import type { Source } from '../core/api-model';
-import { ApiError } from '../core/fehler';
+import { ApiError, istNichtGefunden } from '../core/fehler';
 import { UploadAbgebrochen } from '../core/hochladen';
 
 /**
@@ -77,6 +77,9 @@ export class Uploads {
    * gesehen hat.
    */
   beiNeuerQuelle: ((quelle: Source) => void) | null = null;
+
+  /** Wird gerufen, wenn es das Notizbuch nicht (mehr) gibt. */
+  beiFehlendemNotizbuch: ((notebookId: string) => void) | null = null;
 
   /** Liegt noch etwas an? Danach richtet sich, ob der Dialog zu darf. */
   laeuft(): boolean {
@@ -155,6 +158,7 @@ export class Uploads {
     );
     this.griffe.set(naechste.id, lauf.abbrechen);
 
+    let notizbuchFehlt = false;
     try {
       const quelle = await lauf.ergebnis;
       this.aendern(naechste.id, {
@@ -170,14 +174,21 @@ export class Uploads {
         // eine Meldung ueber seine eigene Entscheidung.
         this.entfernen(naechste.id);
       } else {
-        this.aendern(naechste.id, {
-          zustand: 'fehler',
-          meldung: fehler instanceof ApiError ? fehler.message : 'Upload fehlgeschlagen.',
-        });
+        const meldung = fehler instanceof ApiError ? fehler.message : 'Upload fehlgeschlagen.';
+        this.aendern(naechste.id, { zustand: 'fehler', meldung });
+        notizbuchFehlt = istNichtGefunden(fehler);
+        if (notizbuchFehlt) {
+          this.wartendeAufgeben(meldung);
+        }
       }
     } finally {
       this.griffe.delete(naechste.id);
       this.sendetGerade = false;
+    }
+
+    if (notizbuchFehlt) {
+      this.beiFehlendemNotizbuch?.(notebookId);
+      return;
     }
 
     // Erst jetzt die naechste: Sonst liefen doch zwei gleichzeitig.
@@ -217,6 +228,15 @@ export class Uploads {
   leeren(): void {
     this._zeilen.set(
       this._zeilen().filter((z) => z.zustand === 'sendet' || z.zustand === 'wartet'),
+    );
+  }
+
+  /** Ohne Notizbuch scheiterte jede weitere Datei auch, nur nach vollem Senden. */
+  private wartendeAufgeben(meldung: string): void {
+    this._zeilen.set(
+      this._zeilen().map((z) =>
+        z.zustand === 'wartet' ? { ...z, zustand: 'fehler', meldung } : z,
+      ),
     );
   }
 
