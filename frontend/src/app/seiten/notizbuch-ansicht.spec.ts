@@ -179,6 +179,27 @@ describe('Einklappen zur schmalen Leiste', () => {
     expect(lage(fixture)).toEqual({ raster: 'sources', chat: false, quellen: true });
   });
 
+  for (const [id, name, bereich] of [
+    ['chat', 'Chat', '#chat'],
+    ['quellen', 'Quellen', '#sources'],
+  ]) {
+    it(`zeigt in der schmalen Leiste ein Symbol statt „${name}“`, async () => {
+      const fixture = await aufbauen([quelle()]);
+      const symbol = `${bereich} [data-testid="${id}-symbol"]`;
+      const titel = el(fixture, `${bereich} h2`)!;
+      expect(el(fixture, symbol)).toBeNull();
+      expect(titel.classList.contains('sr-only')).toBe(false);
+
+      el(fixture, `[data-testid="${id}-einklappen"]`)!.click();
+      await beruhigen(fixture);
+
+      expect(el(fixture, symbol)).not.toBeNull();
+      // Der Titel bleibt als Ueberschrift stehen, nur nicht sichtbar.
+      expect(titel.classList.contains('sr-only')).toBe(true);
+      expect(titel.textContent?.trim()).toBe(name);
+    });
+  }
+
   it('meldet den Zustand auch an der Vorlesehilfe', async () => {
     const fixture = await aufbauen([quelle()]);
     const knopf = el(fixture, '[data-testid="chat-einklappen"]')!;
