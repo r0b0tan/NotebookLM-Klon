@@ -2,10 +2,19 @@ import {
   ChangeDetectionStrategy,
   Component,
   ElementRef,
+  Injector,
+  afterNextRender,
+  effect,
   inject,
   input,
   signal,
+  viewChild,
 } from '@angular/core';
+
+/** Luft zwischen Ausloeser und Menue. */
+const ABSTAND = 4;
+/** So weit bleibt das Menue vom Fensterrand weg. */
+const RAND = 8;
 
 /**
  * Das Auslappen-Menue. Markup und Klassen aus `design-reference`.
@@ -16,6 +25,14 @@ import {
  *
  * Die Eintraege kommen projiziert herein: Das Menue der Notizbuch-Karte und
  * das einer Quelle haben verschiedene Eintraege, aber dasselbe Verhalten.
+ *
+ * Die Liste liegt als `popover` in der obersten Ebene des Browsers. Beide
+ * Behaelter, in denen das Menue steht, `.card` und `.dialog`, schneiden mit
+ * `overflow: hidden` ab, was ueber sie hinausragt -- auf einer flachen Karte
+ * blieb von zwei Eintraegen ein halber (F-56). `position: fixed` allein haette
+ * nicht genuegt: Die Karte bekommt unter dem Mauszeiger ein `transform` und
+ * wird damit selbst zum Bezugsrahmen. `manual`, weil Esc und der Klick daneben
+ * hier schon geregelt sind.
  */
 @Component({
   selector: 'app-menue',
@@ -44,6 +61,7 @@ import {
     </button>
     @if (offen()) {
       <div
+        #liste
         class="menu"
         role="menu"
         (click)="nachKlickSchliessen($event)"
@@ -60,6 +78,25 @@ export class Menue {
 
   protected readonly offen = signal(false);
   private readonly wirt = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly injektor = inject(Injector);
+  private readonly liste = viewChild<ElementRef<HTMLElement>>('liste');
+
+  constructor() {
+    // In der obersten Ebene rollt die Liste nicht mehr mit ihrem Ausloeser mit.
+    // `capture`, weil `scroll` nicht aufsteigt und auch innere Behaelter rollen.
+    effect((beimAufraeumen) => {
+      if (!this.offen()) {
+        return;
+      }
+      const nachziehen = () => this.ausrichten();
+      window.addEventListener('scroll', nachziehen, { capture: true, passive: true });
+      window.addEventListener('resize', nachziehen);
+      beimAufraeumen(() => {
+        window.removeEventListener('scroll', nachziehen, { capture: true });
+        window.removeEventListener('resize', nachziehen);
+      });
+    });
+  }
 
   /**
    * Oeffnet oder schliesst.
@@ -74,8 +111,38 @@ export class Menue {
     ereignis.stopPropagation();
     this.offen.set(!this.offen());
     if (this.offen()) {
-      queueMicrotask(() => this.eintraege()[0]?.focus());
+      // Erst nach dem Rendern, vorher gibt es die Liste nicht. Ein
+      // `queueMicrotask` lief im Browser davor und fand keinen Eintrag: Der
+      // Fokus blieb auf dem Ausloeser, und Enter schloss das Menue wieder.
+      afterNextRender(() => this.zeigen(), { injector: this.injektor });
     }
+  }
+
+  private zeigen(): void {
+    const liste = this.liste()?.nativeElement;
+    // Die Abfrage gilt jsdom: Es versteckt `[popover]`, kennt `showPopover` aber
+    // nicht. Ein Ersatz fuer alte Browser ist sie nicht, dort fehlte das Menue
+    // unter der Maus. Chrome kann es seit 114, Safari seit 17, Firefox seit 125.
+    if (liste && 'showPopover' in liste) {
+      liste.popover = 'manual';
+      liste.showPopover();
+    }
+    this.ausrichten();
+    this.eintraege()[0]?.focus({ preventScroll: true });
+  }
+
+  /** Rechtsbuendig unter den Ausloeser, oder darueber, wenn unten kein Platz ist. */
+  private ausrichten(): void {
+    const liste = this.liste()?.nativeElement;
+    const anker = this.ausloeserKnopf()?.getBoundingClientRect();
+    if (!liste || !anker) {
+      return;
+    }
+    const darunter = anker.bottom + ABSTAND;
+    const passt = darunter + liste.offsetHeight <= window.innerHeight - RAND;
+    const oben = passt ? darunter : anker.top - ABSTAND - liste.offsetHeight;
+    liste.style.top = `${Math.max(RAND, oben)}px`;
+    liste.style.left = `${Math.max(RAND, anker.right - liste.offsetWidth)}px`;
   }
 
   protected ausserhalb(ereignis: MouseEvent): void {

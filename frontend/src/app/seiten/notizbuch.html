@@ -111,18 +111,6 @@
     (click)="sheetSchliessen()"
   ></div>
 
-  @if (uploadOffen()) {
-    <app-upload-dialog
-      [notizbuch]="notebook()?.title ?? ''"
-      [zeilen]="uploads.zeilen()"
-      [quellen]="sources()"
-      (dateien)="dateienAnnehmen($event)"
-      (abbrechen)="uploads.abbrechen($event)"
-      (erneut)="uploads.erneut(id(), $event)"
-      (schliessen)="uploadSchliessen()"
-    />
-  }
-
   @if (verwaltenOffen()) {
     <app-quellen-verwalten
       [quellen]="sources()"
@@ -132,6 +120,22 @@
       (erneut)="erneutVerarbeiten($event)"
       (hinzufuegen)="uploadOffen.set(true)"
       (schliessen)="verwaltenOffen.set(false)"
+    />
+  }
+
+  <!--
+    Nach „Quellen verwalten“, weil er sich von dort öffnen lässt: Alle Dialoge
+    liegen auf derselben Ebene, und dann liegt der spätere in der Vorlage oben.
+  -->
+  @if (uploadOffen()) {
+    <app-upload-dialog
+      [notizbuch]="notebook()?.title ?? ''"
+      [zeilen]="uploads.zeilen()"
+      [quellen]="sources()"
+      (dateien)="dateienAnnehmen($event)"
+      (abbrechen)="uploads.abbrechen($event)"
+      (erneut)="uploads.erneut(id(), $event)"
+      (schliessen)="uploadSchliessen()"
     />
   }
 
