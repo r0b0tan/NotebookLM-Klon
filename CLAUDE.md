@@ -69,7 +69,10 @@ dort nicht hingehoert.
   erwartet. Ergebnis: `docs/messungen/ap-m3-rag-baseline.md`, ueberschreibend.
   Die Ursachenanalyse dazu steht in `docs/messungen/ap-m3-ursachenanalyse.md`
   und ist **nicht** wiederholend erzeugt -- sie haelt eine einmalige
-  Untersuchung fest.
+  Untersuchung fest. Die Baseline stammt von vor der Spaltentrennung; die Zahlen
+  danach stehen in `docs/messungen/ap-m3-nach-spaltentrennung.md`. Ein neuer
+  Lauf ueberschreibt die Baseline: Ergebnis umbenennen, die alte Datei mit
+  `git restore` zurueckholen.
 - **Diese Datei bringt die Zahl der abgewaehlten Tests von 7 auf 19.** Zwoelf
   Faelle aus zwei parametrisierten Tests. Die Zahl der bestandenen Tests bleibt
   bei 441. Wer ploetzlich 19 statt 7 Abwahlen sieht, sieht diese Datei und keine

@@ -2944,8 +2944,9 @@ AP-M3 scheiterte, ist unveraendert.
   einzeln geprueft sind sie nicht.
 - Tabellen, deren Zellen selbst aus umbrochenem Text bestehen, werden wie Spalten
   gelesen. Vorher lagen ihre Zellen zeilenweise ineinander.
-- Ob die Antworten besser werden, ist nicht gemessen. Dafuer waere AP-M3 zu
-  wiederholen.
+- Bei einer von zehn Fragen aus AP-M3 findet die Suche den Wert seitdem
+  schlechter (F-07, Rang 4 auf 122). Insgesamt sind sechs statt drei richtig
+  beantwortet, siehe `docs/messungen/ap-m3-nach-spaltentrennung.md`.
 
 **Lehre:**
 

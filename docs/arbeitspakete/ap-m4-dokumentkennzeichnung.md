@@ -2,6 +2,11 @@
 
 **Stand:** 29.12.2026 · **Status:** Vorschlag, nicht freigegeben, nicht umgesetzt
 
+**Nachtrag vom 31.12.2026:** Die Zahlen unten sind vor der Spaltentrennung (F-52)
+gemessen. Seitdem nennt F-04 auch ohne Kennzeichnung keine falsche Zahl mehr, und
+bei F-07 liegt der Wert nicht mehr im Kontext. Vor einer Freigabe ist der Nutzen
+neu zu messen, siehe `docs/messungen/ap-m3-nach-spaltentrennung.md`.
+
 Grundlage sind die Messungen in `docs/messungen/ap-m3-ursachenanalyse.md`.
 Dieses Paket ist **vorgezogen** und ausdruecklich **getrennt** vom
 Extraktions-Spike: Es fasst weder Extraktion noch Chunking, Retrieval oder die
