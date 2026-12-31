@@ -206,7 +206,10 @@
     // Requires enable_refresh_token_rotation = true.
     "refresh_token_reuse_interval": 10,
     // Allow/disallow new user signups to your project. Existing users can still sign in.
-    "enable_signup": true,
+    //
+    // Hier `false` (E-17): Konten legt der Betreiber an. `supabase config push` uebertraegt den Wert auf
+    // die Produktivinstanz -- mit `true` stuende die Registrierung dort danach wieder offen.
+    "enable_signup": false,
     // Allow/disallow anonymous sign-ins to your project.
     "enable_anonymous_sign_ins": false,
     // Allow/disallow testing manual linking of accounts
