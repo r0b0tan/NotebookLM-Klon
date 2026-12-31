@@ -113,9 +113,12 @@ class LexicalChatModel(BaseChatModel):
                 letzte = str(msg.content)
                 break
 
-        frage = _frage(letzte)
-        bloecke = _kontextbloecke(letzte)
-        text = _antwort(frage, bloecke)
+        if "</gespraech>" in letzte:
+            # Umformulieren kann das Double nicht. Unveraendert zurueckgeben darf es
+            # die Frage nicht, das hiesse: Sie ist fuer sich verstaendlich.
+            text = ""
+        else:
+            text = _antwort(_frage(letzte), _kontextbloecke(letzte))
         return ChatResult(generations=[ChatGeneration(message=AIMessage(content=text))])
 
 

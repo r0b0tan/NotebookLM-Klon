@@ -50,12 +50,23 @@ from tests.fixtures.make_fixtures import (
     FOLGEFRAGE_PREIS,
     FOLGEFRAGE_ZWEITE,
 )
-from tests.integration.conftest import auth
+from tests.integration.conftest import Account, _make_account, auth
 
 pytestmark = pytest.mark.integration
 
 FIXTURES = Path(__file__).parents[1] / "fixtures"
 DRUCKVENTIL_SEITE = 1
+
+
+@pytest.fixture(scope="module")
+def alice(settings, service) -> Account:
+    """Ein eigenes Konto fuer diese Datei.
+
+    Das sitzungsweite Konto teilt sich 50 Fragen am Tag mit allen anderen Tests.
+    Mit den Fragen von hier reichte das nicht mehr, und der letzte Test des
+    Laufs bekam ein 429.
+    """
+    return _make_account(settings, service)
 
 
 @pytest.fixture
@@ -232,10 +243,9 @@ def test_ohne_verlauf_genau_eine_einbettung_und_eine_suche(
 ):
     """Die erste Frage eines Notizbuchs kostet nichts zusaetzlich.
 
-    Das ist der Grund fuer den Vergleich ``angereichert != inhalt`` im Handler.
-    Ohne ihn zahlte jede erste Frage ein zweites Embedding fuer eine Anfrage,
-    die mit der ersten Wort fuer Wort uebereinstimmt - und das bei jedem
-    Notizbuch, dauerhaft.
+    Dafuer kehrt ``_suchanfragen`` ohne Verlauf sofort zurueck. Sonst zahlte jede
+    erste Frage ein zweites Embedding fuer eine Anfrage, die mit der ersten Wort
+    fuer Wort uebereinstimmt - bei jedem Notizbuch, dauerhaft.
     """
     antwort = _fragen(api, alice, handbuch, FOLGEFRAGE_ERSTE)
     assert antwort["citations"], f"kein Beleg, Code {antwort['code']}"
@@ -264,3 +274,85 @@ def test_mit_verlauf_zwei_einbettungen_und_zwei_suchen(
         for schluessel in gezaehlte_aufrufe
     }
     assert zuwachs == {"embeddings": 2, "suchen": 2}
+
+
+def test_die_ausformulierte_frage_geht_in_die_suche_aber_nicht_in_die_antwort(
+    api, alice, handbuch, monkeypatch
+):
+    """Gesucht wird mit der ausformulierten Frage und der angereicherten Anfrage.
+
+    Beantwortet und gespeichert wird die Frage, wie sie gestellt wurde: Der
+    Nutzer soll im Verlauf nichts lesen, was er nicht geschrieben hat.
+    """
+    from langchain_core.messages import AIMessage
+
+    from app.api import chat as chat_modul
+
+    _fragen(api, alice, handbuch, FOLGEFRAGE_ERSTE)
+
+    ausformuliert = "Was kostet der Austausch des Druckventils?"
+    gesucht: list[str] = []
+    beantwortet: list[str] = []
+    einbetter_bauen = chat_modul.get_embeddings
+
+    class Modell:
+        def invoke(self, nachrichten):
+            auftrag = str(nachrichten[-1].content)
+            if "</gespraech>" in auftrag:
+                return AIMessage(content=ausformuliert)
+            beantwortet.append(auftrag)
+            return AIMessage(content=f"Der Austausch kostet {FOLGEFRAGE_PREIS} Euro. [1]")
+
+    class Einbetter:
+        def __init__(self, settings) -> None:
+            self.modell = einbetter_bauen(settings)
+
+        def embed_query(self, text: str):
+            gesucht.append(text)
+            return self.modell.embed_query(text)
+
+    monkeypatch.setattr(chat_modul, "get_chat_model", lambda _settings: Modell())
+    monkeypatch.setattr(chat_modul, "get_embeddings", Einbetter)
+
+    antwort = _fragen(api, alice, handbuch, FOLGEFRAGE_ZWEITE)
+
+    assert antwort["citations"][0]["page_number"] == DRUCKVENTIL_SEITE
+    assert len(gesucht) == 2
+    assert gesucht[0] == ausformuliert
+    assert FOLGEFRAGE_ERSTE in gesucht[1] and gesucht[1].endswith(FOLGEFRAGE_ZWEITE)
+    assert len(beantwortet) == 1
+    assert f"Frage: {FOLGEFRAGE_ZWEITE}" in beantwortet[0]
+    assert ausformuliert not in beantwortet[0]
+
+    verlauf = api.get(f"/api/notebooks/{handbuch}/messages", headers=auth(alice)).json()
+    assert ausformuliert not in str(verlauf)
+
+
+def test_ein_themenwechsel_sucht_nicht_nach_dem_alten_thema(
+    api, alice, handbuch, gezaehlte_aufrufe, monkeypatch
+):
+    """Haelt das Modell die Frage fuer eigenstaendig, bleibt es bei einer Suche."""
+    from langchain_core.messages import AIMessage
+
+    from app.api import chat as chat_modul
+
+    _fragen(api, alice, handbuch, FOLGEFRAGE_ERSTE)
+    vorher = dict(gezaehlte_aufrufe)
+    double = chat_modul.get_chat_model
+    neues_thema = "Was kostet der Austausch der Steuerplatine?"
+
+    class Modell:
+        def __init__(self, settings) -> None:
+            self.modell = double(settings)
+
+        def invoke(self, nachrichten):
+            if "</gespraech>" in str(nachrichten[-1].content):
+                return AIMessage(content=neues_thema)
+            return self.modell.invoke(nachrichten)
+
+    monkeypatch.setattr(chat_modul, "get_chat_model", Modell)
+
+    antwort = _fragen(api, alice, handbuch, neues_thema)
+
+    assert antwort["citations"][0]["page_number"] != DRUCKVENTIL_SEITE
+    assert {k: gezaehlte_aufrufe[k] - vorher[k] for k in vorher} == {"embeddings": 1, "suchen": 1}

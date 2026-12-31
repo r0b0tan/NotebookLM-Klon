@@ -41,7 +41,7 @@ Detailanalyse zu allem hier: [discovery.md](discovery.md)
 | E-18 | Viewer rendert bedarfsweise statt durchgehend scrollbar | **entschieden** |
 | E-19 | Chunk-Groesse 600 statt 1200 Zeichen (gemessen) | **entschieden** |
 | E-20 | Modell-Doubles liegen im Anwendungspaket, nicht unter tests/ | **entschieden** |
-| E-21 | Folgefragen: zwei Suchen, zusammengefuehrt ueber RRF | **entschieden** |
+| E-21 | Folgefragen: ausformulieren, zwei Suchen, zusammengefuehrt ueber RRF | **entschieden** · *revidiert* |
 | E-22 | Das Tageslimit wird serverseitig durchgesetzt, in einem gleitenden Fenster | **entschieden** |
 | E-23 | Eine abgebrochene Verarbeitung loest sich beim Nachfragen selbst | **entschieden** |
 | E-24 | Alte Belegziffern verlassen den Prompt | **entschieden** |
@@ -579,7 +579,9 @@ grün und wertlos machte (F-09). Seitdem hat es eigene Tests.
 
 ## E-21 — Folgefragen: zwei Suchen, zusammengefuehrt ueber RRF
 
-**Status:** entschieden am 2026-12-28 · *umgesetzt am 2026-12-28*
+**Status:** entschieden am 2026-12-28 · *umgesetzt am 2026-12-28* · *revidiert am
+2026-12-31*: Das Modell formuliert die Folgefrage fuer die Suche aus, und bei
+eigenstaendigen Fragen entfaellt die zweite Suche (ganz unten)
 
 **Gewaehlt ist S2b:** Jede Frage mit Verlauf loest zwei Suchen aus — eine mit
 dem blossen Wortlaut, eine mit der um den Verlauf angereicherten Anfrage — und
@@ -901,6 +903,40 @@ hundert Fragen formulieren und drei Embedding-Modelle vergleichen. Das Ziel ist
 ein NotebookLM-Klon als Bewerbungsaufgabe, kein eigenes Retrieval-Framework. Die
 Datenlage trägt eine begründete Wahl; mehr soll sie nicht tragen.
 
+### Revidiert am 2026-12-31: Möglichkeit 2 kommt dazu
+
+Anlass ist die Frage „Welche Informationen gibt es zum Baufortschritt in den
+jeweiligen Jahren?" nach „Welche Berichte erwähnen Stuttgart 21?". Die Antwort
+überging 2024, obwohl der Bericht dazu eine Stelle hat.
+
+Das Modell formuliert die Folgefrage für die Suche aus. Das Ergebnis ersetzt den
+Wortlaut in der ersten der beiden Suchen; die angereicherte Suche und die
+Zusammenführung über RRF bleiben. Beantwortet und gespeichert wird die Frage, wie
+sie gestellt wurde. Scheitert das Ausformulieren, wird mit dem Wortlaut gesucht.
+Messung: [e21-ausformulieren.md](messungen/e21-ausformulieren.md).
+
+* **Dafür:** Im gemeldeten Gespräch steht 2024 in 10 von 10 Antworten statt in
+  keiner. „Und wie sah es ein Jahr später aus?" ist 9 von 9 statt 0 von 9 Mal
+  richtig; vorher kam dort meist das falsche Jahr mit gültigem Beleg.
+* **Dagegen:** Rund eine Sekunde und ein Modellaufruf mehr je Folgefrage. In den
+  zwölf Dialogen oben ändert sich nichts, dort trifft S2b mit echten Antworten
+  im Verlauf schon 12 von 12.
+
+### Ergänzt am 2026-12-31: keine zweite Suche bei eigenständigen Fragen
+
+Nach der Entscheidung oben gefunden. Wechselte der Nutzer das Thema, suchte die
+angereicherte Anfrage weiter nach dem alten und verdrängte die richtigen
+Textstellen. Das lag an S2b und bestand seit dem 2026-12-28; das Ausformulieren
+allein behob es nicht.
+
+Deshalb gilt jetzt: Gibt das Modell die Frage unverändert zurück, ist sie
+eigenständig, und die angereicherte Suche entfällt. Missglückt das Ausformulieren,
+laufen weiter beide Suchen. Fünf Fragen nach einem Themenwechsel, je zehn Antworten:
+22 von 50 richtig mit S2b, 20 mit der Entscheidung oben, **42 mit der Ergänzung**.
+Bei den Folgefragen ging keine Textstelle verloren.
+
+**Was bleibt:** Manchmal ergänzt das Modell das alte Thema, wo es nicht hingehört.
+„Wer führt den Vorstand seit Oktober 2025?" war vorher 10 von 10 Mal richtig, jetzt 7.
 
 **Im Video in einem Satz:** _(von mir)_
 

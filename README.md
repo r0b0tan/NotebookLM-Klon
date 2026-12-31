@@ -54,10 +54,11 @@ Modellname allein genuegt nicht.
    Embedding ist ein bezahlter Aufruf (E-22).
 3. Die Frage wird eingebettet; die Vektorsuche laeuft als
    `security invoker`-Funktion, also wieder unter RLS. Gibt es schon einen
-   Gespraechsverlauf, wird zusaetzlich die letzte Runde samt Frage eingebettet
-   und ein zweites Mal gesucht; die beiden Trefferlisten fuehrt Reciprocal
-   Rank Fusion zusammen (E-21). Ohne Verlauf bleibt es bei einer Einbettung
-   und einer Suche.
+   Gespraechsverlauf, formuliert das Modell die Frage vorher so aus, dass sie fuer
+   sich verstaendlich ist. War sie es schon, bleibt es bei einer Suche. Sonst wird
+   zusaetzlich die letzte Runde samt Frage eingebettet und ein zweites Mal
+   gesucht; die beiden Trefferlisten fuehrt Reciprocal Rank Fusion zusammen
+   (E-21). Ohne Verlauf bleibt es bei einer Einbettung und einer Suche.
 4. Liegt kein Treffer ueber der Mindestaehnlichkeit, wird **kein Modell
    aufgerufen**. Die Anwendung sagt, dass sie nichts gefunden hat. Gibt es einen,
    werden die freien Plaetze mit den naechstbesten Stellen gefuellt (E-41).
