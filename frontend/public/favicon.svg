@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 28 28">
+  <!-- Das Logo aus `.brand__mark` in styles.css, gleiche Masse und Farben. -->
+  <defs>
+    <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+      <stop offset=".5" stop-color="#6D4CFF" />
+      <stop offset=".5" stop-color="#FF6B5A" />
+    </linearGradient>
+  </defs>
+  <rect width="28" height="28" rx="8" fill="#14123A" />
+  <rect x="8" y="8" width="12" height="12" rx="3" fill="url(#g)" />
+</svg>

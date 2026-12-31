@@ -247,6 +247,12 @@ a { color: inherit; }
   grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
   gap: 24px;
 }
+/* Abweichung von der Referenz (F-60): Dort schiebt ein Banner die Ansicht nach
+   unten, und das Fragefeld rutscht aus dem Fenster. Hier teilen sich beide die
+   Hoehe. */
+app-root:has(.workspace) { display: flex; flex-direction: column; height: 100dvh; }
+app-root:has(.workspace) > app-notizbuch { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+app-notizbuch > .workspace { flex: 1; height: auto; min-height: 0; }
 /* Eingeklappte Karte wird zur schmalen Leiste */
 .workspace[data-collapsed="chat"]    { grid-template-columns: 64px minmax(0, 1fr); }
 .workspace[data-collapsed="sources"] { grid-template-columns: minmax(0, 1fr) 64px; }
@@ -282,7 +288,9 @@ body.has-fullscreen::after { content: ""; position: fixed; inset: 0; background:
 }
 .fn.is-active { background: var(--c, var(--src-1)); color: #fff; }
 .cite {
-  margin-top: 8px; display: inline-flex; align-items: center; gap: 6px;
+  /* Der Abstand rechts ist eine Abweichung von der Referenz: Dort trennt ein
+     Leerzeichen im Markup die Belege, Angular entfernt es (F-60). */
+  margin: 8px 6px 0 0; display: inline-flex; align-items: center; gap: 6px;
   height: 28px; padding: 0 10px; border-radius: 999px; border: 0;
   font-size: 12px; font-weight: 700;
   background: color-mix(in srgb, var(--c, var(--src-1)) 10%, transparent); color: var(--c, var(--src-1));
@@ -405,6 +413,9 @@ body.has-fullscreen::after { content: ""; position: fixed; inset: 0; background:
     font-size: 14px; font-weight: 700; box-shadow: var(--shadow); align-items: center; gap: 8px;
   }
   .sheet.is-full ~ .back-to-answer { display: inline-flex; }
+  /* Abweichung von der Referenz (F-60): Dort liegt der Knopf auf „Fundstelle 1
+     von 3“. Hier laesst der Fuss darunter Platz fuer ihn. */
+  .sheet.is-full .sheet__foot { padding-bottom: calc(74px + env(safe-area-inset-bottom)); }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -630,7 +641,9 @@ body.has-fullscreen::after { content: ""; position: fixed; inset: 0; background:
    Dunkle Ink-Fläche wie die Kopfleiste; Typ über farbiges Icon-Badge,
    farbige Kante links und Restzeit-Leiste unten. Gleitet von unten herein. */
 .toast-region {
-  position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 90;
+  /* Abweichung von der Referenz (F-60): Dort steht hier 24px, und die Meldung
+     liegt auf „Fragen“. --toast-offset ist die Hoehe des Fragefelds, wie mobil. */
+  position: fixed; left: 50%; bottom: calc(32px + var(--toast-offset, 0px)); transform: translateX(-50%); z-index: 90;
   width: min(420px, calc(100vw - 32px));
   display: flex; flex-direction: column; gap: 8px; align-items: stretch;
   pointer-events: none;
@@ -697,6 +710,12 @@ body.has-fullscreen::after { content: ""; position: fixed; inset: 0; background:
 .toast--error.is-entering { animation: toast-in .42s cubic-bezier(.2, .9, .25, 1.15) both, toast-nudge .32s .42s ease-in-out 1; }
 @keyframes toast-nudge { 25% { translate: -3px 0; } 75% { translate: 3px 0; } }
 
+
+/* Vor einem Dialog liegt kein Fragefeld. Ueber ihm laege die Meldung auf dessen
+   Knoepfen. */
+@media (min-width: 768px) {
+  :root:has(.backdrop) .toast-region { bottom: 24px; }
+}
 
 /* ---------- Toast · klein (< 768 px) ----------
    Volle Breite mit 8 px Rand, sitzt 8 px über dem, was unten liegt:
