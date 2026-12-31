@@ -267,7 +267,10 @@ Jeder Schritt mit dem Befehl, der ihn belegt -- abhaken, nicht raten.
 ```bash
 # 1. Quelltext und Konfiguration
 git clone <repo> && cd NotebookLM-Klon
-cp .env.example .env            # Werte der Produktivinstanz eintragen
+cp .env.example .env
+chmod 600 .env                  # enthaelt den Secret Key, auf der Maschine laeuft noch anderes
+stat -c '%a' .env                           # erwartet: 600
+# jetzt die Werte der Produktivinstanz in die .env eintragen
 grep -c '^SUPABASE_URL=https' .env          # erwartet: 1, also keine lokale URL
 
 # 2. Anwendung starten
