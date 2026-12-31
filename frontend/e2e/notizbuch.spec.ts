@@ -150,6 +150,33 @@ async function unerreichbareEintraege(page: Page): Promise<string[]> {
   });
 }
 
+/** Was auf einem Element liegt oder es aus dem Fenster schiebt; leer heisst frei.
+ *
+ * Neun Punkte statt der Mitte: Eine Meldung verdeckt einen Knopf oft nur zum
+ * Teil. Und wie beim Menue wird der Browser gefragt, denn `click()` wartet oder
+ * rollt sich den Weg frei (F-60).
+ */
+async function verdeckt(page: Page, pruefname: string): Promise<string[]> {
+  return page.getByTestId(pruefname).evaluate((element) => {
+    const { left, top, width, height } = element.getBoundingClientRect();
+    if (width === 0) {
+      return ['(ohne Flaeche)'];
+    }
+    const darauf = new Set<string>();
+    for (const x of [0.1, 0.5, 0.9]) {
+      for (const y of [0.1, 0.5, 0.9]) {
+        const oben = document.elementFromPoint(left + width * x, top + height * y);
+        if (!oben) {
+          darauf.add('(ausserhalb des Fensters)');
+        } else if (!element.contains(oben)) {
+          darauf.add(oben.closest('[data-testid]')?.getAttribute('data-testid') ?? oben.tagName);
+        }
+      }
+    }
+    return [...darauf];
+  });
+}
+
 async function aufraeumen(page: Page, titel: string): Promise<void> {
   // Kein `page.once('dialog', ...)` mehr: Geloescht wird seit der Uebernahme
   // der Design-Referenz ueber einen eigenen Dialog, nicht ueber das
@@ -1003,6 +1030,133 @@ test.describe('Ein Notizbuch benutzen', () => {
       await page.keyboard.press('Escape');
       await expect(upload).toHaveCount(0);
       await expect(verwalten).toBeVisible();
+    } finally {
+      await aufraeumen(page, titel);
+    }
+  });
+
+  test('eine gescheiterte Frage verdeckt keinen Knopf', async ({ page }) => {
+    await anmelden(page);
+    const titel = await notizbuchAnlegen(page, 'Meldung');
+    try {
+      await hochladen(page, FIXTURE);
+      await page.route('**/api/notebooks/*/messages', (route) =>
+        route.request().method() === 'POST'
+          ? route.fulfill({
+              status: 502,
+              json: {
+                detail: { code: 'answer_failed', message: 'Bitte später erneut versuchen.' },
+              },
+            })
+          : route.continue(),
+      );
+      await page.getByTestId('frage').fill(FRAGE);
+      await page.getByTestId('absenden').click();
+      // Ein Fehler bleibt stehen, bis man ihn schliesst. Was er verdeckt, ist weg.
+      const meldung = page.locator('.toast--error');
+      await expect(meldung).toHaveCount(1);
+      // Solange sie einschwebt, liegt sie noch unter dem Fensterrand.
+      await expect(meldung).not.toHaveClass(/is-entering/);
+
+      for (const [width, height] of [
+        [1920, 1080],
+        [1280, 800],
+        [800, 900],
+        [390, 844],
+      ]) {
+        await page.setViewportSize({ width, height });
+        await expect
+          .poll(() => verdeckt(page, 'absenden'), { message: `„Fragen“ bei ${width} Pixeln` })
+          .toEqual([]);
+        // Nach oben abgegrenzt: Die Meldung ist ganz zu sehen und steht unten.
+        const kasten = (await meldung.boundingBox())!;
+        expect(kasten.y, `Meldung bei ${width} Pixeln`).toBeGreaterThan(height / 2);
+        expect(kasten.y + kasten.height).toBeLessThanOrEqual(height);
+      }
+
+      // Im Dialog liegt unten kein Fragefeld, ueber dem die Meldung stehen muesste.
+      // Wiche sie trotzdem aus, laege sie dort auf „Fertig“.
+      await page.setViewportSize({ width: 1280, height: 800 });
+      await page.getByTestId('pdf-hinzufuegen').click();
+      await page.getByTestId('dateien').setInputFiles([MEHRSEITIG, OHNE_TEXT]);
+      await expect(page.locator('.upload-item')).toHaveCount(2);
+      await expect.poll(() => verdeckt(page, 'upload-fertig')).toEqual([]);
+    } finally {
+      await aufraeumen(page, titel);
+    }
+  });
+
+  test('das Verbindungsbanner schiebt das Fragefeld nicht aus dem Fenster', async ({ page }) => {
+    await anmelden(page);
+    const titel = await notizbuchAnlegen(page, 'Banner');
+    try {
+      await hochladen(page, FIXTURE);
+      // So antwortet der Proxy, wenn das Backend weg ist (F-59).
+      await page.route('**/api/notebooks/*/messages', (route) =>
+        route.request().method() === 'POST'
+          ? route.fulfill({ status: 502, contentType: 'text/plain', body: '' })
+          : route.continue(),
+      );
+      await page.getByTestId('frage').fill(FRAGE);
+      await page.getByTestId('absenden').click();
+      await expect(page.getByTestId('verbindungsbanner')).toBeVisible();
+
+      for (const [width, height] of [
+        [1280, 720],
+        [390, 844],
+      ]) {
+        await page.setViewportSize({ width, height });
+        await expect
+          .poll(() => verdeckt(page, 'absenden'), { message: `„Fragen“ bei ${width} Pixeln` })
+          .toEqual([]);
+        await expect
+          .poll(() => verdeckt(page, 'verbindung-erneut'), {
+            message: `Banner bei ${width} Pixeln`,
+          })
+          .toEqual([]);
+      }
+    } finally {
+      await aufraeumen(page, titel);
+    }
+  });
+
+  test('mehrere Belege bleiben auf dem Telefon auseinanderzuhalten', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await anmelden(page);
+    const titel = await notizbuchAnlegen(page, 'Belege');
+    try {
+      await hochladen(page, FIXTURE);
+      // Das Modell-Double belegt jede Antwort genau einmal, hier braucht es zwei.
+      await page.route('**/api/notebooks/*/messages', async (route) => {
+        if (route.request().method() !== 'GET') {
+          return route.continue();
+        }
+        const antwort = await route.fetch();
+        const verlauf = await antwort.json();
+        for (const nachricht of verlauf) {
+          const [beleg] = nachricht.citations;
+          if (beleg) {
+            nachricht.citations = [beleg, { ...beleg, marker: 2 }];
+            nachricht.content = 'Erstens [1]. Zweitens [2].';
+          }
+        }
+        return route.fulfill({ response: antwort, json: verlauf });
+      });
+      await page.getByTestId('frage').fill(FRAGE);
+      await page.getByTestId('absenden').click();
+
+      const erster = (await page.getByTestId('belegquelle-1').boundingBox())!;
+      const zweiter = (await page.getByTestId('belegquelle-2').boundingBox())!;
+      expect(zweiter.y, 'Die Belege stehen nebeneinander').toBe(erster.y);
+      expect(zweiter.x - (erster.x + erster.width), 'Abstand').toBeGreaterThanOrEqual(4);
+
+      await page.getByTestId('beleg-1').click();
+      await expect(page.getByTestId('fundstelle-anzeige')).toHaveText(/Fundstelle 1 von 2/);
+      await page.getByTestId('sheet-vollbild').click();
+      await expect(page.getByTestId('zurueck-zur-antwort')).toBeVisible();
+      for (const name of ['fundstelle-anzeige', 'fundstelle-vor', 'zurueck-zur-antwort']) {
+        await expect.poll(() => verdeckt(page, name), { message: name }).toEqual([]);
+      }
     } finally {
       await aufraeumen(page, titel);
     }

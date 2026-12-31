@@ -3156,3 +3156,27 @@ bleiben stehen. 504 zaehlt nicht dazu: Da war das Backend erreichbar, nur zu lan
 **Lehre:** Die Tests warfen den Netzwerkfehler selbst und waren deshalb gruen. Wer einen
 Ausfall nachstellt, muss einmal den echten ausgeloest und nachgesehen haben, was dabei
 ankommt.
+
+## F-60 — Die Fehlermeldung lag auf „Fragen"
+
+**Status: behoben am 2026-12-31.** Gefunden in der Abnahme von Hand.
+
+**Symptom:** Scheiterte eine Frage, stand die Meldung am Rechner genau auf dem Knopf
+„Fragen": bei Fenstern von 800 bis 1280 Pixeln ganz, bei 1920 zum Teil. Ein Fehler bleibt
+stehen, bis man ihn schliesst. Im selben Durchgang fielen drei weitere Stellen auf:
+
+* Das Verbindungsbanner schob das Fragefeld unten aus dem Fenster.
+* Mehrere Belege unter einer Antwort klebten ohne Abstand aneinander.
+* Im Vollbild auf dem Telefon lag „Zurueck zur Antwort" auf „Fundstelle 1 von 2".
+
+**Ursache:** Bis auf den Abstand der Belege stand es so in der Design-Referenz. Mobil weicht
+die Meldung dem Fragefeld aus, am Rechner nicht. Die Hoehe der Ansicht rechnet nur die
+Kopfleiste ab, kein Banner. Den Abstand der Belege macht in der Referenz ein Leerzeichen im
+Markup, das Angular entfernt.
+
+**Behebung:** Nur in `styles.css`, jede Abweichung ist dort vermerkt. Die Meldung sitzt jetzt
+auch am Rechner ueber dem Fragefeld. Solange ein Dialog offen ist, bleibt sie ganz unten,
+sonst laege sie auf dessen Knoepfen.
+
+**Lehre:** Die Referenz zeigt jeden Zustand fuer sich. Was passiert, wenn zwei zusammentreffen,
+steht dort nicht, und eine woertliche Uebernahme erbt genau das.

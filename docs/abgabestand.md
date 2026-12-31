@@ -81,7 +81,7 @@ git diff --stat 0d6fb13 cea95f1 -- backend/app/rag backend/app/pdf backend/app/a
 |---|---|
 | Backend mit Supabase | **587 bestanden, 19 abgewaehlt** (412 Unit, 175 Integration) |
 | Frontend (`ng test`) | **434 bestanden** |
-| Browser (`npx playwright test`) | **29 bestanden** |
+| Browser (`npx playwright test`) | **32 bestanden** |
 | `ruff`, Build, Image samt Rauchtest | sauber |
 
 Die Zahlen stammen aus Laeufen am 2026-12-31, jeweils auf dem Stand des Pull Requests,
@@ -136,7 +136,7 @@ Dokumentiert, eingegrenzt, mit Begruendung liegen gelassen. B-2 (AP-01) und B-3
 | **B-7** | **`MARKER` versteht keine Belegspannen** wie `[1]–[7]`. Solche Antworten werden durch `NO_VALID_CITATION` ersetzt. | Der Zitatvertrag haelt — die Anwendung liefert lieber nichts als einen unbelegten Satz. In den 400 Durchgaengen aus AP-M5 kam es nicht vor, in den beiden Messungen zu B-11 zweimal unter 357 und viermal unter 280, in der letzten Messung zu AP-M3 achtmal unter 120. Jedes Mal lautete die Antwort ohnehin, dass die Angabe fehlt. |
 | **B-8** | **Eine Warteschlange fuer alle.** Dokumente werden nacheinander eingelesen (E-37), ueber alle Nutzer hinweg und strikt der Reihe nach. Ein einseitiges PDF wartet, bis die grossen davor fertig sind. Bleibt das Lesen eines PDFs endlos haengen, stehen alle folgenden bis zum Neustart. | Die Oberflaeche zeigt „In Warteschlange“. Parallel gingen Dokumente verloren, und schneller war es kaum: 189 gegen 236 Sekunden. Ein endlos haengendes PDF ist bisher nicht beobachtet. |
 | **B-9** | **Ein laufender Upload haelt die API an.** `upload_source` schreibt synchron in den Storage und blockiert dabei die Ereignisschleife, also auch Statusabfragen und Chat anderer. | Aus dem Code gelesen, nicht als Fehler beobachtet. Lokal hoechstens gut eine Sekunde je Datei, gegen ein entferntes Supabase vermutlich mehr. |
-| **B-10** | **Das Bundle liegt 28 kB ueber dem Budget** von 500 kB. Der Build warnt. | Die Warnung steht bewusst da, statt die Grenze anzuheben. |
+| **B-10** | **Das Bundle liegt 33 kB ueber dem Budget** von 500 kB. Der Build warnt. | Die Warnung steht bewusst da, statt die Grenze anzuheben. |
 | **B-11** | **Fragen nach mehreren Dingen zugleich werden oft unvollstaendig beantwortet** (QA-23). Das Modell bekommt die acht aehnlichsten Textstellen, und ein Teil der Frage kann die uebrigen verdraengen. Die Anwendung sagt dann, zu diesem Teil stehe nichts in den Quellen, obwohl es dort steht. | Einzeln gefragt, kommt die Angabe meist. Zwoelf Textstellen beheben den gemeldeten Fall (`docs/messungen/qa-23-anzahl-textstellen.md`). An den Geschaeftsberichten beantworten sie seit F-52 zwei von zehn schweren Fragen mehr richtig, eine dritte aber mit falscher Zahl und Beleg statt mit „nicht angegeben“. Mehrteilige Fragen loesen sie dort nicht. Empfohlen ist deshalb, bei acht zu bleiben, gemessen am 2026-12-31: `docs/messungen/qa-23-nach-spaltentrennung.md`. |
 
 ### 2.3 Optionale Weiterentwicklungen
