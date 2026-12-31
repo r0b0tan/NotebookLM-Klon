@@ -8,7 +8,23 @@
   <div class="spectrum" [style.--spectrum]="spektrum()"></div>
 
   <div class="card__head">
-    <h2 class="card__title">Chat</h2>
+    <h2 class="card__title" [class.sr-only]="eingeklappt()">Chat</h2>
+    @if (eingeklappt()) {
+      <svg
+        class="card__symbol"
+        data-testid="chat-symbol"
+        viewBox="0 0 16 16"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="1.5"
+        stroke-linejoin="round"
+        aria-hidden="true"
+      >
+        <path
+          d="M4 2.5h8a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2H8L4.5 14v-2.5H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2Z"
+        />
+      </svg>
+    }
     <span class="status" data-testid="chat-status">
       @if (quellen().length) {
         <span class="dots" aria-hidden="true">
