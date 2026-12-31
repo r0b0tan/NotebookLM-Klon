@@ -964,6 +964,13 @@ entstehen aber genau hier: je Frage ein Embedding und ein Modellaufruf.
 4. Die Antwort ist ein `429` mit `Retry-After` — berechnet aus dem Zeitpunkt,
    zu dem die aelteste gezaehlte Frage aus dem Fenster faellt.
 
+**Nachtrag 2026-12-31** · *offen, von Christoph noch nicht bestaetigt* — Punkt 3
+gilt nicht mehr. Gezaehlt wird in der Tabelle `verbrauch`, je Nutzer-ID aus dem
+geprueften Token, weil sich der alte Zaehler durch Loeschen und durch
+gleichzeitige Fragen umgehen liess (F-64). Neu sind drei Werte: 50 Uploads am
+Tag, 8000 Textstellen je Dokument und 4000 Token je Modellantwort. Eine
+gescheiterte Frage zaehlt mit.
+
 **Wie geprueft:** Nicht nur der Status, sondern dass **kein Aufruf hinausgeht**.
 Die Modellzugaenge werden im Test durch Doubles ersetzt, die beim Aufruf
 scheitern. Verschiebt man die Pruefung hinter das Einbetten, wird genau dieser

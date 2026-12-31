@@ -52,6 +52,26 @@ class StarresModell:
         return AIMessage(content=self.text)
 
 
+def test_eine_abgeschnittene_antwort_wird_nicht_ausgeliefert():
+    """Sie hat einen gueltigen Beleg und sieht vollstaendig aus."""
+
+    class Abgeschnitten:
+        grund = "length"
+
+        def invoke(self, _messages):
+            return AIMessage(
+                content="Die Frist betraegt drei Monate [1], ausser",
+                response_metadata={"finish_reason": self.grund},
+            )
+
+    modell = Abgeschnitten()
+    with pytest.raises(RuntimeError, match="MAX_ANSWER_TOKENS"):
+        answer_from_chunks(model=modell, question="Frist?", chunks=(chunk(1),))
+
+    modell.grund = "stop"
+    assert answer_from_chunks(model=modell, question="Frist?", chunks=(chunk(1),)).citations
+
+
 # --- Ziffern pruefen -------------------------------------------------------
 
 

@@ -143,6 +143,9 @@ def notizbuecher_loeschen(service, nutzer_id: str) -> int:
     ids = [zeile["id"] for zeile in zeilen or []]
     if ids:
         service.table("notebooks").delete().in_("id", ids).execute()
+    # Das Kontingent ueberlebt die Notizbuecher mit Absicht (F-64). Hier muss es
+    # mit weg, sonst scheitert ein Browserlauf an den Fragen des vorherigen.
+    service.table("verbrauch").delete().eq("user_id", nutzer_id).execute()
     return len(ids)
 
 

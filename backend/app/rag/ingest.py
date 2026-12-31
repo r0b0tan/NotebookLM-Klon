@@ -22,13 +22,7 @@ from supabase import Client
 
 from app.config import Settings
 from app.errors import ErrorCode
-from app.pdf.chunking import chunk_document
-from app.pdf.extract import (
-    NoExtractableTextError,
-    PdfExtractionError,
-    extract_pages,
-    seitenzahl,
-)
+from app.pdf.leser import Gelesen, Grenzen, PdfAbgelehntError, pdf_lesen
 from app.rag.llm import embedding_kennung, get_embeddings
 
 logger = logging.getLogger(__name__)
@@ -109,35 +103,16 @@ def _run(
 ) -> IngestionResult:
     data = _download(service, settings, storage_path)
 
-    # Die Seitengrenze zuerst, und zwar vor jeder teuren Arbeit.
-    #
-    # Hier stand die Pruefung frueher *nach* `_extract`, mit der Begruendung,
-    # die Seitenzahl stehe nicht in den ersten Bytes. Das stimmt, trifft aber
-    # nicht zu, was es begruendete: Sie steht im Seitenbaum und ist nach dem
-    # Oeffnen da, ohne dass eine Seite gelesen wird. Gemessen an einem
-    # Geschaeftsbericht mit 318 Seiten: Zaehlen 0,27 s gegen rund 70 s und
-    # 3 GB Arbeitsspeicher fuer den Weg ueber die vollstaendige Extraktion --
-    # und am Ende dieselbe Ablehnung.
-    seiten = _seitenzahl(data)
-    if seiten > settings.max_pages_per_pdf:
-        raise IngestionError(ErrorCode.TOO_MANY_PAGES)
-
     fortschritt = Fortschritt(service, source_id)
 
-    # Die Seitenzahl steht jetzt fest und wird gleich gesetzt, nicht erst am
-    # Ende beim Statuswechsel: Ohne sie gibt es keinen Nenner fuer den Balken.
-    _set_status(service, source_id, "processing", page_count=seiten)
+    def beginnt(seiten: int) -> None:
+        # Die Seitenzahl wird gleich gesetzt, nicht erst am Ende beim
+        # Statuswechsel: Ohne sie gibt es keinen Nenner fuer den Balken.
+        _set_status(service, source_id, "processing", page_count=seiten)
+        fortschritt.phase("lesen", seiten)
 
-    fortschritt.phase("lesen", seiten)
-    pages = _extract(data, on_page=fortschritt.melden)
-
-    chunks = chunk_document(
-        pages,
-        max_chars=settings.chunk_max_chars,
-        overlap_chars=settings.chunk_overlap_chars,
-    )
-    if not chunks:
-        raise IngestionError(ErrorCode.NO_EXTRACTABLE_TEXT)
+    gelesen = _lesen(data, settings, on_start=beginnt, on_page=fortschritt.melden)
+    chunks = gelesen.chunks
 
     fortschritt.phase("einbetten", len(chunks))
     vectors = _embed([c.content for c in chunks], settings, on_batch=fortschritt.melden)
@@ -171,7 +146,7 @@ def _run(
     _speichern(service, source_id, rows, on_batch=fortschritt.melden)
 
     return IngestionResult(
-        source_id=source_id, page_count=len(pages), chunk_count=len(chunks)
+        source_id=source_id, page_count=gelesen.seiten, chunk_count=len(chunks)
     )
 
 
@@ -220,35 +195,26 @@ def _download(service: Client, settings: Settings, storage_path: str) -> bytes:
         raise IngestionError(ErrorCode.UPLOAD_FAILED) from None
 
 
-def _seitenzahl(data: bytes) -> int:
-    """Wie `_extract`, nur fuer die Seitenzahl: Bibliotheksfehler werden
-    in fachliche Codes uebersetzt, damit ein kaputtes oder verschluesseltes
-    PDF seinen eigenen Code behaelt."""
+def _lesen(
+    data: bytes,
+    settings: Settings,
+    *,
+    on_start: Callable[[int], None],
+    on_page: Callable[[int, int], None],
+) -> Gelesen:
+    """Liest und zerlegt das PDF im eigenen Prozess, siehe `app.pdf.leser`."""
+    grenzen = Grenzen(
+        max_seiten=settings.max_pages_per_pdf,
+        max_chunks=settings.max_chunks_per_pdf,
+        chunk_max_chars=settings.chunk_max_chars,
+        chunk_overlap_chars=settings.chunk_overlap_chars,
+        speicher_mb=settings.pdf_memory_limit_mb,
+        sekunden=settings.pdf_timeout_seconds,
+    )
     try:
-        return seitenzahl(data)
-    except PdfExtractionError as exc:
-        raise IngestionError(_code_fuer(exc)) from None
-
-
-def _code_fuer(exc: PdfExtractionError) -> ErrorCode:
-    text = str(exc).lower()
-    if "password" in text or "encrypt" in text:
-        return ErrorCode.PDF_ENCRYPTED
-    return ErrorCode.PDF_UNREADABLE
-
-
-def _extract(data: bytes, *, on_page: Callable[[int, int], None] | None = None):
-    """Uebersetzt Bibliotheksfehler in fachliche Codes.
-
-    pdfminer wirft sehr unterschiedliche Typen; nach aussen darf davon nichts
-    sichtbar werden - weder als Klassenname noch als Dateipfad.
-    """
-    try:
-        return extract_pages(data, on_page=on_page)
-    except NoExtractableTextError:
-        raise IngestionError(ErrorCode.NO_EXTRACTABLE_TEXT) from None
-    except PdfExtractionError as exc:
-        raise IngestionError(_code_fuer(exc)) from None
+        return pdf_lesen(data, grenzen, on_start=on_start, on_page=on_page)
+    except PdfAbgelehntError as exc:
+        raise IngestionError(ErrorCode(exc.code)) from None
 
 
 def _embed(

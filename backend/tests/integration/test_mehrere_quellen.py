@@ -25,6 +25,7 @@ aus genau einem der beiden Dokumente zu beantworten, und zwar nachpruefbar.
 from __future__ import annotations
 
 import pytest
+from langchain_core.messages import AIMessage
 
 from .conftest import auth
 
@@ -251,10 +252,7 @@ class TestEineAntwortBelegtZweiQuellen:
 
         class Doppelbeleg:
             def invoke(self, _messages):
-                class Antwort:
-                    content = "Dazu steht beides in den Quellen. [1] [2]"
-
-                return Antwort()
+                return AIMessage("Dazu steht beides in den Quellen. [1] [2]")
 
         monkeypatch.setattr(chat, "search_chunks", suche)
         monkeypatch.setattr(chat, "get_chat_model", lambda _settings: Doppelbeleg())

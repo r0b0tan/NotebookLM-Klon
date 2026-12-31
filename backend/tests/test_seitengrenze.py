@@ -20,6 +20,7 @@ from pathlib import Path
 import pytest
 
 from app.errors import DAUERHAFTE_FEHLER, ErrorCode
+from app.pdf import leser
 from app.pdf.extract import PdfExtractionError, seitenzahl
 from app.rag import ingest as ingest_modul
 from app.rag.ingest import IngestionError
@@ -38,6 +39,11 @@ class EinstellungenDouble:
     def __init__(self, grenze: int) -> None:
         self.max_pages_per_pdf = grenze
         self.supabase_storage_bucket = "sources"
+        self.chunk_max_chars = 600
+        self.chunk_overlap_chars = 100
+        self.max_chunks_per_pdf = 8000
+        self.pdf_memory_limit_mb = 600
+        self.pdf_timeout_seconds = 60
 
 
 # --- seitenzahl() selbst ------------------------------------------------
@@ -70,7 +76,6 @@ def test_seitenzahl_extrahiert_nicht(monkeypatch, mehrseitig):
     def verboten(*_a, **_k):
         raise AssertionError("seitenzahl() hat extrahiert")
 
-    monkeypatch.setattr(ingest_modul, "extract_pages", verboten)
     monkeypatch.setattr("app.pdf.extract.pdfplumber.open", verboten)
     assert seitenzahl(mehrseitig) > 0
 
@@ -78,14 +83,20 @@ def test_seitenzahl_extrahiert_nicht(monkeypatch, mehrseitig):
 # --- die Reihenfolge in der Verarbeitung --------------------------------
 
 
+def _im_selben_prozess(data, grenzen, *, on_start, on_page):
+    """Die Arbeit des Lesers ohne seinen Prozess, damit ein Double darin wirkt."""
+    return leser._lesen(data, grenzen, lambda _nachricht: None)
+
+
 def _run_mit(monkeypatch, daten: bytes, grenze: int, extrahiert: list[bool]):
     monkeypatch.setattr(ingest_modul, "_download", lambda *_a, **_k: daten)
+    monkeypatch.setattr(ingest_modul, "pdf_lesen", _im_selben_prozess)
 
     def gezaehlt(*a, **k):
         extrahiert.append(True)
         raise AssertionError("haette nicht extrahieren duerfen")
 
-    monkeypatch.setattr(ingest_modul, "extract_pages", gezaehlt)
+    monkeypatch.setattr(leser, "extract_pages", gezaehlt)
     return ingest_modul._run(
         service=object(),
         settings=EinstellungenDouble(grenze),

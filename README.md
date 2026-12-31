@@ -50,7 +50,7 @@ Modellname allein genuegt nicht.
 
 1. FastAPI prueft das JWT und, ueber einen Client mit dem **Nutzer**-Token, ob
    das Notizbuch dem Fragenden gehoert. RLS greift damit auch hinter der API.
-2. Das Fragenkontingent wird geprueft -- **vor** dem Einbetten, denn auch das
+2. Das Fragenkontingent wird gebucht -- **vor** dem Einbetten, denn auch das
    Embedding ist ein bezahlter Aufruf (E-22).
 3. Die Frage wird eingebettet; die Vektorsuche laeuft als
    `security invoker`-Funktion, also wieder unter RLS. Gibt es schon einen
@@ -342,7 +342,8 @@ Produktionsbuild nicht enthalten.
 Background-Task im selben Prozess, hoechstens `INGESTION_CONCURRENCY` Dokumente
 zugleich. Beides gilt je Prozess: Mit mehreren Workern vervielfachte sich die
 Grenze, und ein Worker hielte Quellen, die bei einem anderen warten, nach
-`INGESTION_TIMEOUT_SECONDS` fuer abgebrochen (F-51).
+`INGESTION_TIMEOUT_SECONDS` fuer abgebrochen (F-51). Nur das PDF selbst liest ein
+eigener Prozess, begrenzt in Speicher und Zeit (F-63).
 
 ### Die Anwendungstests gegen das Image fahren
 

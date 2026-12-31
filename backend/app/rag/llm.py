@@ -130,5 +130,6 @@ def get_chat_model(settings: Settings) -> BaseChatModel:
         api_key=settings.openai_api_key,
         timeout=60,
         max_retries=2,
+        max_completion_tokens=settings.max_answer_tokens,
         **zusatz,
     )

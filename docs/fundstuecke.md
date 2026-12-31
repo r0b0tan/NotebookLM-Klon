@@ -3238,3 +3238,50 @@ alte Code scheitert mit demselben `57014`, der neue speichert alles.
 
 **Lehre:** Ein Zeitlimit prueft man nicht auf dem schnelleren Rechner. Und wer eine einzelne
 Anweisung in mehrere teilt, muss fragen, was sie nebenbei zugesichert hat.
+
+## F-63 — Ein PDF von zehn Kilobyte beendete den Server
+
+**Status: behoben am 2026-12-31.** Gefunden beim Security-Audit.
+
+**Symptom:** Ein PDF mit einer Seite und 5,7 KiB brauchte beim Einlesen 961 MB. Eines mit
+9,9 kB beendete den Container an seiner Grenze von 1500 MB, und damit die Anwendung fuer alle.
+
+**Ursache:** Text in einem PDF ist gepackt, und derselbe Satz hunderttausendmal packt sich
+fast auf nichts. pdfminer legt fuer jedes ausgepackte Zeichen ein Objekt an. Dateigroesse und
+Seitenzahl waren begrenzt, der Inhalt einer Seite nicht.
+
+**Behebung:** Ein eigener Prozess liest das PDF (`app/pdf/leser.py`), mit hoechstens 600 MB und
+fuenf Minuten. So stand es schon in der Discovery (R7), gebaut war es nicht. Reicht das nicht
+oder kommen mehr als 8000 Textstellen heraus, scheitert das Dokument mit
+`pdf_too_complex`. Damit enden auch PDFs, an denen pdfminer haengen bleibt.
+
+**Nachweis:** im gebauten Image mit 1500 MB. Alter Stand: Container vom Kernel beendet. Neuer
+Stand: nach 5 Sekunden abgelehnt, das naechste PDF geht durch. Drei Geschaeftsberichte mit 312
+bis 355 Seiten ergeben unveraendert dieselben Textstellen und brauchen dabei hoechstens 211 MB.
+
+**Lehre:** Eine Obergrenze muss an der Groesse haengen, die den Schaden macht. Dateigroesse und
+Seitenzahl waren bequem zu pruefen, bezahlt wurde in Zeichen.
+
+## F-64 — Das Fragenkontingent liess sich loeschen
+
+**Status: behoben am 2026-12-31.** Gefunden beim Security-Audit.
+
+**Symptom:** Wer sein Notizbuch loeschte, hatte wieder alle Fragen frei. Und von zehn
+gleichzeitigen Fragen kamen bei einem Limit von drei alle zehn durch.
+
+**Ursache:** Gezaehlt wurden die gespeicherten Nachrichten. Die verschwinden mit dem Notizbuch,
+und gespeichert werden sie erst, wenn das Modell geantwortet hat. Uploads hatten gar kein
+Limit, eine Modellantwort auch nicht.
+
+**Behebung:** Eine Tabelle `verbrauch`, an die Nutzer nicht herankommen, und eine
+Datenbankfunktion, die in einem Schritt zaehlt und bucht, bevor das erste Modell gefragt wird.
+Uploads zaehlen genauso, erneutes Verarbeiten mit. Eine Modellantwort endet bei 4000 Token;
+gemessen brauchte die laengste von acht Antworten 731. Wird eine abgeschnitten, bekommt der
+Nutzer eine Fehlermeldung statt des halben Satzes.
+
+**Folge:** Auch eine gescheiterte Frage ist verbraucht. Zurueckbuchen hiesse, dass sich
+bezahlte Aufrufe wieder umsonst ausloesen lassen.
+
+**Lehre:** Wer den Verbrauch an Daten abliest, die der Nutzer loeschen darf, laesst ihn den
+Zaehler fuehren. Die alten Tests zeigten das sogar: Sie setzten das Kontingent zurueck, indem
+sie den Verlauf leerten.

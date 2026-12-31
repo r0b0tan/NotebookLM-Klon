@@ -3,11 +3,10 @@
 Der Ablauf einer Frage:
 
 1. Gehoert das Notizbuch dem Nutzer? Entscheidet RLS ueber den Nutzer-Client.
-2. Ist das Fragenkontingent dieses Nutzers aufgebraucht? Die Pruefung steht
-   bewusst *vor* dem Einbetten der Frage - auch das Embedding ist ein
-   bezahlter Aufruf.
-3. Gibt es ueberhaupt fertig eingelesene Quellen? Sonst eine klare Auskunft
+2. Gibt es ueberhaupt fertig eingelesene Quellen? Sonst eine klare Auskunft
    statt einer Antwort ohne Grundlage.
+3. Die Frage auf das Kontingent des Nutzers buchen. Das steht bewusst *vor*
+   dem Einbetten - auch das Embedding ist ein bezahlter Aufruf.
 4. Eine Folgefrage fuer die Suche ausformulieren, dann einbetten und aehnliche
    Textstellen suchen - ebenfalls ueber den Nutzer-Client, damit RLS auch die
    Suche begrenzt.
@@ -29,7 +28,6 @@ ihn unterscheiden kann.
 from __future__ import annotations
 
 import logging
-from datetime import UTC, datetime, timedelta
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, status
@@ -39,6 +37,7 @@ from app.auth import CurrentUserDep
 from app.config import Settings, get_settings
 from app.db import service_client, user_client
 from app.errors import MESSAGES, ErrorCode, api_error, not_found
+from app.kontingent import buchen
 from app.rag.answer import MAX_QUESTION_CHARS, answer_from_chunks
 from app.rag.llm import (
     ModelConfigurationError,
@@ -182,15 +181,15 @@ def ask(
             limit=MAX_QUESTION_CHARS,
         )
 
-    # Vor dem Einbetten: Das Embedding ist bereits ein bezahlter Aufruf.
-    _tageslimit_pruefen(client, settings)
-
     hindernis = _quellenlage(client, notebook_id)
     if hindernis is not None:
         # Noch keine Quelle oder noch nicht fertig: kein Modellaufruf, und die
         # Frage wandert auch nicht in den Verlauf - sie konnte gar nicht
         # bearbeitet werden.
         raise api_error(hindernis, status.HTTP_409_CONFLICT)
+
+    # Ab hier wird bezahlt: Schon Ausformulieren und Einbetten sind Aufrufe.
+    buchen(service, user.id, "frage", settings.max_questions_per_day)
 
     # Der Verlauf wird **vor** der Suche gelesen, nicht erst fuer den Prompt:
     # Aus ihm entstehen die Suchanfragen einer Folgefrage (E-21). Die aktuelle
@@ -317,56 +316,6 @@ def _suchanfragen(
     if suchfrage == " ".join(frage.split()):
         return [frage]
     return [suchfrage or frage, angereicherte_anfrage(frage, verlauf)]
-
-
-def _tageslimit_pruefen(client, settings: Settings) -> None:
-    """Begrenzt die Fragen je Nutzer - bevor irgendein Modell aufgerufen wird.
-
-    Gezaehlt wird ueber ein gleitendes Fenster von 24 Stunden, nicht ab
-    Mitternacht. Sonst waeren um 23:59 und um 00:01 zusammen das Doppelte des
-    Limits moeglich, in zwei Minuten - genau der Fall, gegen den die Grenze
-    schuetzen soll.
-
-    Gezaehlt wird ueber den Nutzer-Client: RLS beschraenkt die Zeilen auf die
-    Notizbuecher dieses Nutzers. Ein fremder Verlauf kann das Kontingent damit
-    weder fuellen noch umgehen. Gezaehlt werden nur die Wortmeldungen der
-    Rolle ``user``; die Antworten der Anwendung verdoppelten sonst jede Frage.
-    """
-    grenze = settings.max_questions_per_day
-    if grenze <= 0:
-        return
-
-    seit = datetime.now(UTC) - timedelta(days=1)
-    ergebnis = (
-        client.table("messages")
-        .select("created_at", count="exact")
-        .eq("role", "user")
-        .gte("created_at", seit.isoformat())
-        .order("created_at")
-        .limit(1)
-        .execute()
-    )
-    gestellt = ergebnis.count or 0
-    if gestellt < grenze:
-        return
-
-    # Erst jetzt, im seltenen Fall: Wann faellt die aelteste Frage aus dem
-    # Fenster? Das ist der Zeitpunkt, ab dem wieder eine frei wird.
-    wieder_frei = 3600
-    zeilen = ergebnis.data or []
-    if zeilen:
-        aelteste = datetime.fromisoformat(zeilen[0]["created_at"])
-        rest = (aelteste + timedelta(days=1)) - datetime.now(UTC)
-        wieder_frei = max(1, int(rest.total_seconds()))
-
-    logger.warning("Fragenkontingent erschoepft: %s von %s", gestellt, grenze)
-    raise api_error(
-        ErrorCode.QUESTION_LIMIT_REACHED,
-        status.HTTP_429_TOO_MANY_REQUESTS,
-        headers={"Retry-After": str(wieder_frei)},
-        limit=grenze,
-        retry_after_seconds=wieder_frei,
-    )
 
 
 def _quellenlage(client, notebook_id: str) -> ErrorCode | None:

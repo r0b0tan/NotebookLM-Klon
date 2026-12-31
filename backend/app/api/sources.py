@@ -31,6 +31,7 @@ from app.auth import CurrentUserDep
 from app.config import Settings, get_settings
 from app.db import service_client, user_client
 from app.errors import DAUERHAFTE_FEHLER, MESSAGES, ErrorCode, api_error, not_found
+from app.kontingent import buchen
 from app.rag.einlesegrenze import einleseplatz, in_obhut
 from app.rag.ingest import FORTSCHRITT_LEER, IngestionError, ingest_source
 from app.rag.llm import embedding_kennung
@@ -440,11 +441,14 @@ async def upload_source(
     if vorhanden is not None:
         raise _dublette(vorhanden)
 
+    # Nach den Pruefungen: Was nicht angenommen wird, kostet auch nichts.
+    service = service_client(settings)
+    buchen(service, user.id, "upload", settings.max_uploads_per_day)
+
     source_id = str(uuid.uuid4())
     # Der erste Pfadbestandteil traegt die Zugriffspruefung im Storage.
     storage_path = f"{user.id}/{notebook_id}/{source_id}.pdf"
 
-    service = service_client(settings)
     try:
         service.storage.from_(settings.supabase_storage_bucket).upload(
             storage_path, data, {"content-type": "application/pdf"}
@@ -557,6 +561,7 @@ def reingest_source(
         raise api_error(ErrorCode.RETRY_POINTLESS, status.HTTP_409_CONFLICT)
 
     service = service_client(settings)
+    buchen(service, user.id, "upload", settings.max_uploads_per_day)
     service.table("sources").update({"status": "pending", "error_code": None}).eq(
         "id", source_id
     ).execute()

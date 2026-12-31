@@ -75,6 +75,9 @@ class EinstellungenDouble:
         self.chunk_max_chars = 1000
         self.chunk_overlap_chars = 100
         self.embedding_dimensions = 3
+        self.max_chunks_per_pdf = 8000
+        self.pdf_memory_limit_mb = 600
+        self.pdf_timeout_seconds = 60
 
 
 # --- extract_pages meldet je Seite --------------------------------------
@@ -254,7 +257,7 @@ def test_ein_misslungener_schreibvorgang_bricht_nichts_ab():
 
 
 def _run_mit(monkeypatch, pfad: Path, service, grenze: int = 9999):
-    """Laesst `_run` bis zum Extrahieren laufen und bricht dort ab.
+    """Laesst `_run` bis zur ersten gelesenen Seite laufen und bricht dort ab.
 
     Der Abbruch ist der Punkt des Tests: Was bis dahin geschrieben wurde,
     steht dem Balken waehrend der langen Phase zur Verfuegung.
@@ -262,9 +265,9 @@ def _run_mit(monkeypatch, pfad: Path, service, grenze: int = 9999):
     monkeypatch.setattr(ingest_modul, "_download", lambda *_a, **_k: pfad.read_bytes())
 
     def halt(*_a, **_k):
-        raise RuntimeError("Haltepunkt vor dem Extrahieren")
+        raise RuntimeError("Haltepunkt nach der ersten Seite")
 
-    monkeypatch.setattr(ingest_modul, "extract_pages", halt)
+    monkeypatch.setattr(Fortschritt, "melden", halt)
     with pytest.raises(RuntimeError, match="Haltepunkt"):
         ingest_modul._run(
             service=service,
