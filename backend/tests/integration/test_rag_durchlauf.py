@@ -20,7 +20,10 @@ ruft eine kostenpflichtige API auf.
 from __future__ import annotations
 
 import pytest
+from langchain_core.language_models.fake_chat_models import FakeListChatModel
 
+from app.api import chat as chat_modul
+from app.errors import MESSAGES, ErrorCode
 from app.pdf.extract import extract_pages
 from tests.fixtures.make_fixtures import RAG_FACT, RAG_FACT_PAGE, RAG_QUESTION
 from tests.integration.conftest import auth
@@ -444,3 +447,66 @@ def test_markierung_trifft_den_zielsatz_genauer_als_zufall(
     assert markiert <= satz_hoehe * 25, (
         f"Markierung {markiert:.3f} gegenueber Zielsatz {satz_hoehe:.3f}"
     )
+
+
+# --- Behauptung ohne Beleg -------------------------------------------------
+#
+# `LexicalChatModel` schreibt Saetze aus den Textstellen ab und kann deshalb
+# keine unbelegte Behauptung aufstellen. Nur fuer diesen Abschnitt ist die
+# Modellantwort vorgegeben; Suche, Zitatpruefung und Speichern bleiben echt.
+
+# Steht so nicht in der Quelle, dort sind es dreiundzwanzig Werktage.
+BEHAUPTUNG = "Die Kuendigungsfrist betraegt vierzig Werktage"
+
+
+def _modell_antwortet(monkeypatch, text: str) -> None:
+    monkeypatch.setattr(
+        chat_modul, "get_chat_model", lambda _settings: FakeListChatModel(responses=[text])
+    )
+
+
+@pytest.mark.parametrize(
+    "modelltext",
+    [f"{BEHAUPTUNG}.", f"{BEHAUPTUNG} [99]."],
+    ids=["keine_ziffer", "erfundene_ziffer"],
+)
+def test_behauptung_ohne_gueltigen_beleg_wird_verworfen(
+    api, alice, alice_notebook, alice_rag_source, monkeypatch, modelltext
+):
+    """Der Nutzer bekommt die Behauptung nicht zu sehen, auch nicht spaeter.
+
+    Der Verlauf gehoert dazu: Er erscheint nach einem Reload wieder und geht
+    mit der naechsten Frage zurueck in den Prompt.
+    """
+    _modell_antwortet(monkeypatch, modelltext)
+    meldung = MESSAGES[ErrorCode.NO_VALID_CITATION]
+
+    antwort = _belegen(api, alice, alice_notebook)
+
+    # Der Code belegt zugleich, dass die Suche etwas fand und das Modell gefragt
+    # wurde. Ohne Treffer hiesse er `no_relevant_passage`.
+    assert antwort["code"] == "no_valid_citation"
+    assert antwort["text"] == meldung
+    assert antwort["citations"] == []
+
+    verlauf = api.get(
+        f"/api/notebooks/{alice_notebook}/messages", headers=auth(alice)
+    ).json()
+    assert [(m["role"], m["content"], m["citations"]) for m in verlauf] == [
+        ("user", RAG_QUESTION, []),
+        ("assistant", meldung, []),
+    ]
+
+
+def test_dieselbe_behauptung_mit_gueltigem_beleg_kommt_an(
+    api, alice, alice_notebook, alice_rag_source, monkeypatch
+):
+    """Gegenprobe: Verworfen wird wegen des fehlenden Belegs, nicht wegen des
+    Inhalts. Ob die Textstelle die Aussage traegt, prueft die Anwendung nicht."""
+    _modell_antwortet(monkeypatch, f"{BEHAUPTUNG} [1].")
+
+    antwort = _belegen(api, alice, alice_notebook)
+
+    assert antwort["code"] is None
+    assert antwort["text"] == f"{BEHAUPTUNG} [1]."
+    assert [b["marker"] for b in antwort["citations"]] == [1]
