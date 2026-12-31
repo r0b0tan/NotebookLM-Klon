@@ -4,7 +4,8 @@ Kleiner NotebookLM-Nachbau: PDFs in Notebooks hochladen, Fragen dazu stellen,
 Antworten mit belegbaren Zitaten erhalten und vom Zitat an die Fundstelle im
 PDF springen.
 
-> **Stand (2026-12-30):** Die Anwendung ist bedienbar. Anmelden, Notizbuch
+> **Stand (2026-12-31):** Die Anwendung laeuft unter
+> <https://notebook.christophbauer.dev>. Anmelden, Notizbuch
 > anlegen, PDF hochladen, fragen, aufs Zitat klicken, nachhaken, neu laden --
 > der Verlauf ist danach noch da, und eine Folgefrage ohne eigenes Subjekt
 > findet ihren Gegenstand ueber eine zweite Suche mit Gespraechskontext
@@ -13,11 +14,9 @@ PDF springen.
 > schmalen Geraeten bedienbar (E-35). Dazu Authentifizierung, Row Level
 > Security, Fragenkontingent und Fehlerbehandlung. CI prueft Linting,
 > Unit-Tests, Build, das Image samt Rauchtest und die Browsertests gegen eine
-> Supabase-Instanz, die im Lauf entsteht. Das Deployment ist als Image,
-> Compose-Aufbau und nginx-Server-Block vorbereitet und lokal gegen einen
-> echten nginx geprueft, aber noch nirgends in Betrieb. Offen: der Betrieb
-> selbst. Einen Passwort-Reset gibt es im Produkt nicht -- bewusst, siehe
-> E-13.
+> Supabase-Instanz, die im Lauf entsteht. Was im Betrieb geprueft ist und was
+> noch nicht, steht unter [Stand des Betriebs](#stand-des-betriebs). Einen
+> Passwort-Reset gibt es im Produkt nicht -- bewusst, siehe E-13.
 
 ## Architektur
 
@@ -282,16 +281,49 @@ curl -s http://127.0.0.1:8000/api/health    # erwartet: {"status":"ok"}
 # 3. Gegenprobe, dass NUR der Proxy herankommt
 curl -s --max-time 3 http://<oeffentliche-ip>:8000/api/health || echo "nicht erreichbar - richtig so"
 
-# 4. nginx
-sudo cp deploy/nginx/notebooklm.conf /etc/nginx/sites-available/notebooklm
-sudo sed -i 's/BEISPIEL.TLD/<dein-hostname>/g' /etc/nginx/sites-available/notebooklm
-sudo ln -s /etc/nginx/sites-available/notebooklm /etc/nginx/sites-enabled/
+# 4. nginx -- setzt ein Zertifikat voraus, siehe unten
+sed -e 's/BEISPIEL.TLD/<dein-hostname>/g' \
+    -e 's|# ssl_certificate .*|ssl_certificate <pfad-zum-zertifikat>;|' \
+    -e 's|# ssl_certificate_key .*|ssl_certificate_key <pfad-zum-schluessel>;|' \
+    deploy/nginx/notebooklm.conf | sudo tee /etc/nginx/sites-available/notebooklm > /dev/null
+# nur mit HOST_PORT in der .env:
+sudo sed -i 's/127.0.0.1:8000/127.0.0.1:<host-port>/' /etc/nginx/sites-available/notebooklm
+# nur bei nginx aelter als 1.25.1 (nginx -v), das `http2 on;` nicht kennt:
+sudo sed -i '/http2 on;/d' /etc/nginx/sites-available/notebooklm
+sudo ln -sf /etc/nginx/sites-available/notebooklm /etc/nginx/sites-enabled/notebooklm
 sudo nginx -t                               # erwartet: "test is successful"
 sudo systemctl reload nginx
 
-# 5. Zertifikat
-sudo certbot --nginx -d <dein-hostname>
-curl -sI https://<dein-hostname>/api/health | head -1   # erwartet: HTTP/2 200
+# 5. Gegenprobe von aussen
+curl -s https://<dein-hostname>/api/health  # erwartet: {"status":"ok"}
+```
+
+Ist `HOST_PORT` gesetzt, gilt dieser Port auch in den Pruefbefehlen aus Schritt
+2 und 3.
+
+**Das Zertifikat muss vor Schritt 4 da sein.** Ohne die beiden
+`ssl_certificate`-Zeilen besteht der Server-Block `nginx -t` nicht, und dann
+laeuft auch `certbot --nginx` nicht an. Zwei Wege:
+
+- **Es gibt schon eines, das den Hostnamen abdeckt**, etwa ein
+  Origin-Zertifikat von Cloudflare fuer `*.<domain>`: dessen Pfade in Schritt 4
+  eintragen. So laeuft die Produktion. Browser vertrauen einem
+  Origin-Zertifikat nicht, der DNS-Eintrag muss bei Cloudflare deshalb auf
+  „Proxied" stehen.
+- **Es gibt noch keines:** zuerst nur den Port-80-Block einspielen, darueber das
+  Zertifikat holen, danach Schritt 4 mit
+  `/etc/letsencrypt/live/<dein-hostname>/fullchain.pem` und `privkey.pem`.
+  Der Port-80-Block ist mit `nginx -t` geprueft, der certbot-Lauf selbst nicht.
+
+```bash
+sed 's/BEISPIEL.TLD/<dein-hostname>/g' deploy/nginx/notebooklm.conf \
+    | awk '/^server \{/{n++} n<2' | sudo tee /etc/nginx/sites-available/notebooklm > /dev/null
+sudo ln -sf /etc/nginx/sites-available/notebooklm /etc/nginx/sites-enabled/notebooklm
+sudo mkdir -p /var/www/html
+sudo nginx -t && sudo systemctl reload nginx
+sudo certbot certonly --webroot -w /var/www/html -d <dein-hostname> --dry-run   # erst die Probe
+sudo certbot certonly --webroot -w /var/www/html -d <dein-hostname> \
+    --deploy-hook "systemctl reload nginx"
 ```
 
 ### Konten anlegen
@@ -311,6 +343,28 @@ und solange die Registrierung offen ist, bricht es ab.
 lokalen Instanz.** Jenes Skript laeuft vor jedem Browsertest und setzt
 Passwoerter zurueck -- es sperrte die Pruefer aus, womoeglich waehrend jemand
 hineinschaut. Siehe F-13.
+
+### Eine neue Fassung einspielen
+
+Bringt sie Migrationen mit, kommen die zuerst, vom Entwicklungsrechner aus:
+
+```bash
+npx -y supabase@3.8.0 db push --remote --dry-run   # zeigt, was noch fehlt
+npx -y supabase@3.8.0 db push --remote
+```
+
+Dann auf dem Host, im Projektverzeichnis:
+
+```bash
+git pull --ff-only                          # die .env bleibt dabei unberuehrt
+docker compose up -d --build
+docker compose ps                           # erwartet: Status "healthy"
+curl -s https://<dein-hostname>/api/health  # erwartet: {"status":"ok"}
+```
+
+Der Container startet dabei neu, die Seite ist kurz nicht erreichbar. Ein PDF,
+das gerade eingelesen wird, bricht ab und laesst sich in der Oberflaeche erneut
+anstossen.
 
 ### Was an der Konfiguration nicht beliebig ist
 
@@ -371,14 +425,30 @@ beliebig:
 - **Nur `notizbuch.spec.ts`.** `zitat-navigation.spec.ts` haengt an der
   Pruefseite, und die ist im Produktionsbuild nicht enthalten.
 
-### Noch nicht erledigt
+### Stand des Betriebs
 
-Die Supabase-Produktivinstanz, der Hostname, das Zertifikat und die Konten
-darauf. Die Schritte fuer Supabase sind entsprechend noch an keinem gehosteten
-Projekt gelaufen, das Kontenskript nur gegen eine lokale Nutzerverwaltung. Der
-Server-Block und der Compose-Aufbau sind lokal gegen
-einen echten nginx geprueft, aber auf keinem Server gelaufen -- ACME und
-certbot sind damit ungetestet.
+In Betrieb seit dem 2026-12-31 unter <https://notebook.christophbauer.dev>:
+nginx auf dem Host, Cloudflare davor, ein gehostetes Supabase-Projekt mit allen
+zehn Migrationen und drei Konten.
+
+**Dort geprueft:**
+
+- Anmelden, sechs kleine Test-PDFs hochladen, fragen, vom Beleg zur markierten
+  Stelle springen -- mit echtem Modell.
+- Ohne Anmeldung antwortet die API mit 401, die Registrierung ist aus.
+- Der Port des Containers ist von aussen nicht erreichbar.
+- nginx laesst einen Upload von 2 MB bis zur Anwendung durch.
+
+**Dort noch nicht geprueft:**
+
+- Dass ein zweites Konto fremde Notizbuecher nicht sieht. Lokal und in der CI
+  ist das durch Tests abgesichert.
+- Ein Upload nahe 25 MB und drei grosse PDFs zugleich, samt Speicherbedarf.
+- Der Weg ueber certbot: Die Produktion nutzt ein Origin-Zertifikat.
+
+**Cloudflare ueberschreibt den HSTS-Header.** Der Server-Block setzt ihn bewusst
+ohne `preload`; nach aussen gilt die Einstellung der Cloudflare-Zone, und die
+lautet `includeSubDomains; preload`.
 
 ## Dokumentation
 

@@ -92,6 +92,30 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      # Die Vorlage so laden, wie das README sie einspielen laesst: einmal nur der
+      # Port-80-Block, weil certbot vor dem ersten Zertifikat einen gueltigen nginx
+      # braucht, einmal vollstaendig mit Zertifikat. 1.24 ist der Stand von Ubuntu
+      # 24.04 und kennt `http2 on;` noch nicht.
+      - name: nginx-Vorlage pruefen
+        run: |
+          vorlage=deploy/nginx/notebooklm.conf
+          ordner=$(mktemp -d)
+          openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=BEISPIEL.TLD \
+            -keyout "$ordner/key.pem" -out "$ordner/cert.pem" 2> /dev/null
+          awk '/^server \{/{n++} n<2' "$vorlage" > "$ordner/port80.conf"
+          sed -e 's|# ssl_certificate .*|ssl_certificate /pruefung/cert.pem;|' \
+              -e 's|# ssl_certificate_key .*|ssl_certificate_key /pruefung/key.pem;|' \
+              "$vorlage" > "$ordner/voll-1.30.conf"
+          sed '/http2 on;/d' "$ordner/voll-1.30.conf" > "$ordner/voll-1.24.conf"
+          for version in 1.24 1.30; do
+            for datei in port80 "voll-$version"; do
+              echo "== nginx $version, $datei"
+              docker run --rm -v "$ordner:/pruefung:ro" \
+                -v "$ordner/$datei.conf:/etc/nginx/conf.d/default.conf:ro" \
+                "nginx:$version-alpine" nginx -t
+            done
+          done
+
       - name: Image bauen
         run: docker build -t notebooklm:pruefung .
 
