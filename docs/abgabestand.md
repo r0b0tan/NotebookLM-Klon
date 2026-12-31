@@ -1,6 +1,6 @@
 # Abgabestand
 
-Stand **2026-12-31**, nach dem Merge von #42. Repository, CI, QA-Katalog und Bundle
+Stand **2026-12-31**, nach dem Merge von #59. Repository, CI, QA-Katalog und Bundle
 sind am selben Tag nachgesehen, nicht aus aelteren Notizen uebernommen. Aeltere
 Messungen tragen ihr Datum. Wo eine Zahl steht, steht daneben, womit sie sich
 nachsehen laesst.
@@ -13,9 +13,9 @@ nachsehen laesst.
 
 | | Stand |
 |---|---|
-| `master` | `68dcb3b` — PR #42 am 2026-12-31 gemergt, CI gruen |
+| `master` | `2f5503d` — PR #59 am 2026-12-31 gemergt, CI gruen |
 | Offene Pull Requests | keiner mit Code |
-| Nicht integriert | nichts an der Anwendung. Neben `master` liegen auf `origin` noch Branches bereits gemergter PRs (#40, #42 bis #45) |
+| Nicht integriert | nichts an der Anwendung. Neben `master` liegen auf `origin` noch Branches bereits gemergter PRs (#54 bis #57, #59) |
 
 ```bash
 git log --oneline -3 origin/master
@@ -37,7 +37,16 @@ Seit dem Stand vom 2026-12-29 dazugekommen:
 * **#41, #44** — das Modell kennt Dateiname und Seite (E-40) und darf rechnen. Steht
   die Antwort nicht in den Textstellen, haengt daran kein Beleg mehr (F-53, F-55, E-41).
 * **#42** — ein geloeschtes Notizbuch nimmt keine Uploads mehr an (F-54).
-* **#30, #34, #37, #38, #40, #45** — nur Dokumentation und Messungen.
+* **#46** — ein Integrationstest haelt fest, dass eine Behauptung ohne gueltigen Beleg
+  den Nutzer nicht erreicht.
+* **#48 bis #50, #54, #55** — Bedienung: Menues und Dialoge liegen richtig (F-56,
+  F-57), Antworten sind formatiert (F-58), ein totes Backend und Fehlermeldungen
+  werden verstaendlich gezeigt (F-59, F-60).
+* **#51** — Folgefragen werden fuer die Suche ausformuliert (E-21).
+* **#56 bis #59** — fuer den Betrieb: Skript fuer die Konten, einstellbarer Port,
+  Rechte des Service-Clients (F-61), Registrierung auch in der Konfiguration aus.
+* **#30, #34, #37, #38, #40, #45, #47, #52, #53** — nur Dokumentation, Messungen und
+  Entwicklungsskripte.
 
 ### Was die Anwendung kann, mit echtem Modell geprueft
 
@@ -102,7 +111,7 @@ Geordnet nach den neun Anforderungen des Arbeitgebers
 
 | # | Punkt | Stand |
 |---|---|---|
-| **A-1** | **Oeffentliches Deployment mit Testzugang** | Image, Compose-Aufbau und nginx-Server-Block sind fertig und lokal gegen einen echten nginx geprueft. **Auf keinem Server gelaufen.** Es fehlen: Supabase-Produktivinstanz, Hostname, Zertifikat, die beiden Pruefkonten. ACME und certbot sind ungetestet. |
+| **A-1** | **Oeffentliches Deployment mit Testzugang** | **In Betrieb seit dem 2026-12-31** unter <https://notebook.christophbauer.dev>, mit beiden Pruefkonten. Anmelden, Hochladen, Fragen und der Sprung zum Beleg sind dort mit echtem Modell geprueft. **Noch nicht abgenommen**, es fehlen: die Gegenprobe mit einem zweiten Konto, ein Upload nahe 25 MB und die Messung unten. Vor der Abgabe gehoert Supabase auf den Pro-Plan (E-12), sonst pausiert das Projekt nach einer Woche ohne Aktivitaet. |
 | **A-2** | **Manuelle Abnahme der Kernworkflows** | Der QA-Katalog hat **62 Faelle**, davon **29 ohne automatische Entsprechung** und 4 mit teilweiser. Keiner ist abgehakt. Das ist der einzige Punkt, der den *Eindruck* der Anwendung prueft. |
 
 Beides ist ausdruecklich gefordert und nicht ersetzbar: Ein Testzugang ist Teil
@@ -114,13 +123,13 @@ grep -cE '^\| QA-[0-9]+' docs/qa-katalog.md                  # erwartet: 62
 grep -E '^\| QA-[0-9]+' docs/qa-katalog.md | grep -c '| nein |$'   # erwartet: 29
 ```
 
-**A-1 ist der groessere Brocken.** Er haengt nicht am Code, sondern an Betrieb:
-Server, DNS, Zertifikat, eine zweite Supabase-Instanz und ein Fragenkontingent,
-das einen offen erreichbaren Endpunkt mit eigenem API-Schluessel bezahlbar haelt.
+**A-2 ist jetzt der groessere Brocken.** Was im Betrieb geprueft ist und was nicht,
+steht im [README](../README.md#stand-des-betriebs).
 
 **Zum Deployment gehoert eine Messung:** drei grosse PDFs zugleich auf dem
 Zielserver. Lokal lag die Speicherspitze dabei bei 771 MB, der Container darf
-1500 MB belegen. Auf der Zielmaschine ist weder das noch die Dauer gemessen.
+1500 MB belegen. Auf der Zielmaschine ist weder das noch die Dauer gemessen. Dort waren vor dem
+Start der Anwendung 1,4 GB Arbeitsspeicher frei, also weniger als diese Grenze.
 
 ### 2.2 Vertretbare bekannte Einschraenkungen
 
@@ -155,19 +164,18 @@ Untersucht und bewusst **nicht** umgesetzt:
 
 | # | Punkt | Stand |
 |---|---|---|
-| **D-1** | **Loom-Video** | Kein Drehbuch, kein Demo-Notizbuch, keine Aufnahme. In `discovery.md` als Schritt 15 vorgesehen. Haengt an A-1: Ohne laufendes Deployment zeigt das Video eine lokale Instanz. |
+| **D-1** | **Loom-Video** | Kein Drehbuch, kein Demo-Notizbuch, keine Aufnahme. In `discovery.md` als Schritt 15 vorgesehen. Seit dem 2026-12-31 nicht mehr blockiert: Die Anwendung laeuft oeffentlich (A-1). |
 
 ---
 
 ## 3. Was zuerst
 
-1. **A-2 manuelle Abnahme**, lokal, zuerst die 29 Faelle ohne automatische
+1. **A-1 abschliessen:** Gegenprobe mit einem zweiten Konto, ein grosser Upload, die
+   Messung mit drei grossen PDFs, Supabase auf Pro.
+2. **A-2 manuelle Abnahme**, lokal, zuerst die 29 Faelle ohne automatische
    Entsprechung. Die Oberflaeche ist seit #28 neu, frueheres Ausprobieren zaehlt
    nicht.
-2. **A-1 Deployment**, sobald die Anwendung lokal abgenommen ist. Der einzige
-   Punkt, der Zeit am Stueck braucht. Danach dort die Messung mit drei grossen
-   PDFs.
-3. **D-1 Loom**, sobald A-1 steht.
+3. **D-1 Loom**, danach.
 
 Alles unter 2.3 bleibt liegen. Die Messungen sind das Ergebnis; sie zu einer
 Aenderung am Abgabetag zu machen, waere das Gegenteil dessen, was sie nahelegen.
