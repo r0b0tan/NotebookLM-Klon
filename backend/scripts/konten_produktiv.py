@@ -46,7 +46,10 @@ def url_pruefen(eingabe: str) -> str:
     kopieren. Die hat einen Pfad und gehoert nicht zum Projekt.
     """
     url = eingabe.strip().rstrip("/")
-    teile = urlsplit(url)
+    try:
+        teile = urlsplit(url)
+    except ValueError as fehler:
+        raise Abbruch(f"Die Projekt-URL ist nicht lesbar: {fehler}") from fehler
     lokal = teile.scheme == "http" and teile.hostname in ("127.0.0.1", "localhost")
     if not teile.hostname or not (teile.scheme == "https" or lokal):
         raise Abbruch("Die Projekt-URL muss mit https:// beginnen.")
@@ -90,7 +93,8 @@ def konten_anlegen(service: Client, adressen: Iterable[str]) -> int:
 
     Jedes Passwort wird sofort nach dem Anlegen ausgegeben, nicht gesammelt am
     Ende: Scheitert das zweite Konto, waere das Passwort des ersten sonst
-    verloren.
+    verloren. Dasselbe gilt, wenn nur die Antwort ausbleibt: Das Konto kann dann
+    entstanden sein, und der naechste Lauf zeigte sein Passwort nicht mehr.
     """
     neu = 0
     for adresse in adressen:
@@ -99,17 +103,28 @@ def konten_anlegen(service: Client, adressen: Iterable[str]) -> int:
             service.auth.admin.create_user(
                 {"email": adresse, "password": passwort, "email_confirm": True}
             )
-        except AuthError as fehler:
-            if fehler.code == "email_exists":
+        # ``httpx.HTTPError`` zusaetzlich: Bis supabase 2.33 reicht die Bibliothek
+        # Netzfehler unverpackt durch, und ``pyproject.toml`` laesst das zu.
+        except (AuthError, httpx.HTTPError) as fehler:
+            status = getattr(fehler, "status", None) or 0
+            if getattr(fehler, "code", None) == "email_exists":
                 print(f"vorhanden, unveraendert  {adresse}")
                 continue
-            if getattr(fehler, "status", None) in (401, 403):
+            if status in (401, 403):
                 raise Abbruch(
                     "Der Schluessel darf keine Konten anlegen. Gebraucht wird der "
                     "Secret Key (sb_secret_...) oder der Service-Role-Key, nicht "
                     "der oeffentliche."
                 ) from fehler
-            raise Abbruch(f"{adresse} wurde nicht angelegt: {fehler}") from fehler
+            if 400 <= status < 500:
+                raise Abbruch(f"{adresse} wurde nicht angelegt: {fehler}") from fehler
+            print(f"unklar                   {adresse}   Passwort: {passwort}")
+            raise Abbruch(
+                f"Ob {adresse} angelegt wurde, ist unklar: {fehler}\n"
+                "Passwort oben aufheben und das Skript erneut starten:\n"
+                "    'angelegt'   -> es gilt das neue Passwort\n"
+                "    'vorhanden'  -> es gilt das oben, ausser das Konto gab es schon vorher"
+            ) from fehler
         print(f"angelegt                 {adresse}   Passwort: {passwort}")
         neu += 1
     return neu

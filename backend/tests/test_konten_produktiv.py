@@ -13,6 +13,7 @@ from pathlib import Path
 import httpx
 import pytest
 from supabase import AuthApiError
+from supabase_auth.errors import AuthRetryableError
 
 SCRIPTS = Path(__file__).resolve().parents[1] / "scripts"
 
@@ -40,25 +41,29 @@ class FakeAdmin:
     vorhandenen Konto, scheiterte der Test mit einem AttributeError.
     """
 
-    def __init__(self, fehler: dict[str, AuthApiError]) -> None:
+    def __init__(self, fehler: dict[str, Exception], verloren: dict[str, Exception]) -> None:
         self.fehler = fehler
+        #: Hier entsteht das Konto, nur die Antwort kommt nicht an.
+        self.verloren = verloren
         self.angelegt: list[dict] = []
 
     def create_user(self, angaben: dict) -> None:
         if angaben["email"] in self.fehler:
             raise self.fehler[angaben["email"]]
         self.angelegt.append(angaben)
+        if angaben["email"] in self.verloren:
+            raise self.verloren[angaben["email"]]
 
 
 @pytest.fixture
 def ablauf(monkeypatch, capsys):
     """Startet ``main()`` und liefert Rueckgabewert, angelegte Konten, Ausgabe."""
 
-    def _starten(*, url=URL, eigene=EIGENE, einstellungen=None, fehler=None):
+    def _starten(*, url=URL, eigene=EIGENE, einstellungen=None, fehler=None, verloren=None):
         if einstellungen is None:
             einstellungen = httpx.Response(200, json={"disable_signup": True})
         einstellungen.request = httpx.Request("GET", url)
-        admin = FakeAdmin(fehler or {})
+        admin = FakeAdmin(fehler or {}, verloren or {})
         auth = type("Auth", (), {"admin": admin})()
         eingaben = iter([url, eigene])
 
@@ -140,6 +145,33 @@ class TestVorhandeneKonten:
         assert angelegt[0]["password"] in ausgabe
         assert ALLE[1] in ausgabe
 
+    @pytest.mark.parametrize(
+        "ausfall",
+        [
+            httpx.ReadTimeout("timed out"),
+            AuthRetryableError("timed out", 0),
+            AuthApiError("kaputt", 500, "unexpected_failure"),
+        ],
+        ids=["roher Netzfehler", "Netzfehler der Bibliothek", "Serverfehler"],
+    )
+    def test_geht_die_antwort_verloren_bleibt_das_passwort(self, ablauf, ausfall):
+        """Der naechste Lauf meldet das Konto als vorhanden und zeigt keines mehr."""
+        code, angelegt, ausgabe = ablauf(verloren={ALLE[0]: ausfall})
+
+        assert code == 2
+        assert [konto["email"] for konto in angelegt] == [ALLE[0]]
+        assert angelegt[0]["password"] in ausgabe
+        assert "unklar" in ausgabe
+
+    def test_eine_klare_absage_zeigt_kein_passwort(self, ablauf):
+        code, angelegt, ausgabe = ablauf(
+            fehler={ALLE[0]: AuthApiError("zu viele", 429, "over_request_rate_limit")}
+        )
+
+        assert (code, angelegt) == (2, [])
+        assert ALLE[0] in ausgabe
+        assert "Passwort: " not in ausgabe
+
 
 class TestAbbruchVorDemErstenKonto:
     @pytest.mark.parametrize(
@@ -177,6 +209,7 @@ class TestAbbruchVorDemErstenKonto:
             "abcdefghijklmnopqrst.supabase.co",
             "http://abcdefghijklmnopqrst.supabase.co",
             "https://supabase.com/dashboard/project/abcdefghijklmnopqrst",
+            "https://[abc",
         ],
     )
     def test_falsche_url(self, ablauf, url):
