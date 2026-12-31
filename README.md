@@ -238,6 +238,28 @@ Datenbankanfragen am Tag gelten als Aktivitaet. Eine Demo, die niemand
 besucht, ist nach einer Woche tot; wiederherstellen laesst sie sich bis zu
 einem Jahr lang.
 
+### Supabase-Projekt vorbereiten
+
+Einmalig, vom Entwicklungsrechner aus. Voraussetzung ist ein leeres Projekt auf
+<https://supabase.com>; die Projekt-Ref steht in seiner Adresse im Dashboard.
+
+```bash
+npx -y supabase@3.8.0 login
+npx -y supabase@3.8.0 link --project-ref <projekt-ref>
+npx -y supabase@3.8.0 db push --remote --dry-run   # erwartet: alle Dateien aus supabase/migrations/
+npx -y supabase@3.8.0 db push --remote
+```
+
+**`--remote` gehoert dazu.** Ohne die Angabe geht `db push` in dieser Version auf
+die lokale Datenbank, und das Projekt bleibt leer.
+
+Danach im Dashboard unter *Authentication -> Sign In / Providers* den Schalter
+*Allow new users to sign up* **ausschalten**. Dass die Oberflaeche keine
+Registrierung anbietet (E-17), genuegt nicht: URL und Anon-Key liefert
+`/api/config` ohne Anmeldung aus, und damit laesst sich der Signup-Endpunkt
+direkt ansprechen. Das Fragenkontingent gilt je Nutzer, jedes weitere Konto
+kostet also eigenes Geld.
+
 ### Schritte auf dem Host
 
 Jeder Schritt mit dem Befehl, der ihn belegt -- abhaken, nicht raten.
@@ -268,12 +290,23 @@ sudo certbot --nginx -d <dein-hostname>
 curl -sI https://<dein-hostname>/api/health | head -1   # erwartet: HTTP/2 200
 ```
 
-Danach die beiden Pruefkonten **einmalig** auf der Produktivinstanz anlegen --
-von Hand im Supabase-Dashboard oder mit einem bewussten Aufruf von
-`backend/scripts/pruefkonten.py`. **`PRUEFKONTEN_ZIEL` bleibt dabei auf der
-lokalen Instanz und wandert nicht in die `.env` des Servers.** Sonst setzt der
-naechste Browserlauf die Zugaenge der Pruefer zurueck, womoeglich waehrend
-jemand hineinschaut. Siehe F-13.
+### Konten anlegen
+
+Einmalig, vom Entwicklungsrechner aus:
+
+```bash
+./.venv/bin/python backend/scripts/konten_produktiv.py
+```
+
+Das Skript fragt Projekt-URL, Secret Key und die eigene E-Mail-Adresse ab und
+legt die beiden Pruefkonten und das eigene an. Die Passwoerter erzeugt es selbst
+und zeigt sie **nur dieses eine Mal**. Vorhandene Konten laesst es unberuehrt,
+und solange die Registrierung offen ist, bricht es ab.
+
+**Nicht `pruefkonten.py` dafuer nehmen, und `PRUEFKONTEN_ZIEL` bleibt auf der
+lokalen Instanz.** Jenes Skript laeuft vor jedem Browsertest und setzt
+Passwoerter zurueck -- es sperrte die Pruefer aus, womoeglich waehrend jemand
+hineinschaut. Siehe F-13.
 
 ### Was an der Konfiguration nicht beliebig ist
 
@@ -335,8 +368,10 @@ beliebig:
 
 ### Noch nicht erledigt
 
-Die Supabase-Produktivinstanz, der Hostname, das Zertifikat und die beiden
-Pruefkonten darauf. Der Server-Block und der Compose-Aufbau sind lokal gegen
+Die Supabase-Produktivinstanz, der Hostname, das Zertifikat und die Konten
+darauf. Die Schritte fuer Supabase sind entsprechend noch an keinem gehosteten
+Projekt gelaufen, das Kontenskript nur gegen eine lokale Nutzerverwaltung. Der
+Server-Block und der Compose-Aufbau sind lokal gegen
 einen echten nginx geprueft, aber auf keinem Server gelaufen -- ACME und
 certbot sind damit ungetestet.
 

@@ -79,7 +79,7 @@ git diff --stat 0d6fb13 cea95f1 -- backend/app/rag backend/app/pdf backend/app/a
 
 | Lauf | Ergebnis |
 |---|---|
-| Backend mit Supabase | **587 bestanden, 19 abgewaehlt** (412 Unit, 175 Integration) |
+| Backend mit Supabase | **610 bestanden, 19 abgewaehlt** (433 Unit, 177 Integration) |
 | Frontend (`ng test`) | **434 bestanden** |
 | Browser (`npx playwright test`) | **32 bestanden** |
 | `ruff`, Build, Image samt Rauchtest | sauber |
