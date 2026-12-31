@@ -60,3 +60,14 @@
 .msg-ai li + li {
   margin-top: 4px;
 }
+
+/* Belege einer entfernten Quelle. Die Farbe kommt ueber `--c`; hier faellt nur
+ * weg, was einen Klick verspricht.
+ */
+.fn:disabled,
+.cite:disabled {
+  cursor: default;
+}
+.cite:disabled:hover {
+  background: color-mix(in srgb, var(--c) 10%, transparent);
+}

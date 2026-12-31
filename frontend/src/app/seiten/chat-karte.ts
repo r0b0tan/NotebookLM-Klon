@@ -144,8 +144,14 @@ export class ChatKarte {
     () => new Map(this.quellen().map((q, i) => [q.id, quellenfarbe(i)])),
   );
 
+  /** Grau, wenn es die Quelle nicht mehr gibt. */
   protected farbe(sourceId: string): string {
-    return this.farbeJeQuelle().get(sourceId) ?? quellenfarbe(0);
+    return this.farbeJeQuelle().get(sourceId) ?? 'var(--muted)';
+  }
+
+  /** Ein Beleg überlebt seine Quelle, führt danach aber nirgends mehr hin. */
+  protected entfernt(beleg: ApiCitation): boolean {
+    return !this.farbeJeQuelle().has(beleg.source_id);
   }
 
   /** Grau, solange eine Quelle nicht bereit ist - so steht es in der Referenz. */

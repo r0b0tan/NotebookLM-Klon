@@ -188,10 +188,12 @@ export class Notizbuch {
    * liegt fest darüber. */
   protected readonly datenAnsicht = computed(() => (this.sheetOffen() ? null : this.ansicht()));
 
-  /** Die Belege der Antwort, zu der die Blase gehört. */
-  private readonly sheetBelege = computed<readonly ApiCitation[]>(
-    () => this.verlauf().find((w) => w.id === this.sheetWortmeldung())?.belege ?? [],
-  );
+  /** Die Belege der Antwort, zu der die Blase gehört, ohne die entfernter Quellen. */
+  private readonly sheetBelege = computed<readonly ApiCitation[]>(() => {
+    const belege = this.verlauf().find((w) => w.id === this.sheetWortmeldung())?.belege ?? [];
+    const quellen = new Set(this.sources().map((q) => q.id));
+    return belege.filter((b) => quellen.has(b.source_id));
+  });
 
   protected readonly fundstelleGesamt = computed(() => this.sheetBelege().length);
 

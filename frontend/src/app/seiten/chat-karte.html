@@ -110,8 +110,10 @@
                 <button
                   type="button"
                   class="cite"
-                  [class.is-active]="istAktiv(wortmeldung.id, beleg.marker)"
+                  [class.is-active]="!entfernt(beleg) && istAktiv(wortmeldung.id, beleg.marker)"
                   [style.--c]="farbe(beleg.source_id)"
+                  [disabled]="entfernt(beleg)"
+                  [attr.title]="entfernt(beleg) ? 'Die Quelle wurde entfernt.' : null"
                   [attr.data-testid]="'belegquelle-' + beleg.marker"
                   (click)="belegGewaehlt.emit({ beleg, wortmeldungId: wortmeldung.id })"
                 >
@@ -204,10 +206,15 @@
       <button
         type="button"
         class="fn"
-        [class.is-active]="istAktiv(wortmeldungId, beleg.marker)"
+        [class.is-active]="!entfernt(beleg) && istAktiv(wortmeldungId, beleg.marker)"
         [style.--c]="farbe(beleg.source_id)"
+        [disabled]="entfernt(beleg)"
         [attr.data-testid]="'beleg-' + beleg.marker"
-        [attr.title]="beleg.filename + ', Seite ' + beleg.page_number"
+        [attr.title]="
+          entfernt(beleg)
+            ? 'Die Quelle wurde entfernt.'
+            : beleg.filename + ', Seite ' + beleg.page_number
+        "
         [textContent]="beleg.marker"
         (click)="belegGewaehlt.emit({ beleg, wortmeldungId })"
       ></button>
