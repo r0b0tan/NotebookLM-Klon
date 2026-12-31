@@ -231,6 +231,18 @@ export class Uploads {
     );
   }
 
+  /**
+   * Gibt alles auf, auch was wartet oder gerade gesendet wird.
+   *
+   * Fuer das verschwundene Notizbuch: Der Dialog ist dann weg, und niemand
+   * koennte die Uploads noch anhalten. Beim blossen Schliessen des Dialogs
+   * gilt das Gegenteil, siehe `leeren`.
+   */
+  verwerfen(): void {
+    this._zeilen.set(this._zeilen().filter((z) => z.zustand === 'sendet'));
+    this.griffe.forEach((abbrechen) => abbrechen());
+  }
+
   /** Ohne Notizbuch scheiterte jede weitere Datei auch, nur nach vollem Senden. */
   private wartendeAufgeben(meldung: string): void {
     this._zeilen.set(

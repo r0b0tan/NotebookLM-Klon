@@ -328,6 +328,34 @@ describe('Uploads', () => {
     });
   });
 
+  describe('verwerfen', () => {
+    it('bricht das Laufende ab und schickt nichts Wartendes nach', async () => {
+      uploads.annehmen('nb-1', [datei('a.pdf'), datei('b.pdf'), datei('c.pdf')], GRENZE);
+      await gleich();
+
+      uploads.verwerfen();
+      await gleich();
+
+      expect(api.laufend).toHaveLength(1);
+      expect(api.laufend[0].abgebrochen).toBe(true);
+      expect(uploads.zeilen()).toHaveLength(0);
+      expect(uploads.laeuft()).toBe(false);
+    });
+
+    it('laesst die Schlange danach wieder arbeiten', async () => {
+      // Die Seite bleibt beim Wechsel in ein anderes Notizbuch dieselbe.
+      uploads.annehmen('nb-1', [datei('a.pdf'), datei('b.pdf')], GRENZE);
+      await gleich();
+      uploads.verwerfen();
+      await gleich();
+
+      uploads.annehmen('nb-2', [datei('neu.pdf')], GRENZE);
+      await gleich();
+
+      expect(api.laufend.map((l) => l.datei.name)).toEqual(['a.pdf', 'neu.pdf']);
+    });
+  });
+
   describe('laeuft', () => {
     it('ist wahr, solange gesendet wird oder etwas wartet', async () => {
       expect(uploads.laeuft()).toBe(false);

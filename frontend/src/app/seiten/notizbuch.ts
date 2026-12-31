@@ -351,14 +351,16 @@ export class Notizbuch {
    *
    * Dialoge und Vollbild gehen mit: Der Schleier haengt am `body` und laege
    * sonst weiter ueber der Seite, und ein vorgemerkter Dialog ginge im
-   * naechsten Notizbuch von selbst wieder auf.
+   * naechsten Notizbuch von selbst wieder auf. Uploads enden ebenfalls, denn
+   * mit dem Dialog verschwinden die Knoepfe, die sie anhalten koennten.
    */
   private alsFehlendZeigen(id: string): void {
     if (id !== this.id()) {
       return;
     }
     this.zuruecksetzen();
-    this.uploadSchliessen();
+    this.uploadOffen.set(false);
+    this.uploads.verwerfen();
     this.verwaltenOffen.set(false);
     this.umbenennenZiel.set(null);
     this.entfernenZiel.set(null);
@@ -500,6 +502,9 @@ export class Notizbuch {
     } catch {
       // Absichtlich stumm: Der Upload laeuft trotzdem, und ein Banner ueber
       // eine nicht abrufbare Konfiguration hilft dem Nutzer hier nicht.
+    }
+    if (this.fehlt()) {
+      return;
     }
     this.uploads.annehmen(this.id(), dateien, grenze);
   }

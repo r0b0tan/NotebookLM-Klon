@@ -7,6 +7,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { Api } from '../core/api';
 import type { Answer, Message, Notebook, Source } from '../core/api-model';
 import { ApiError } from '../core/fehler';
+import { UploadAbgebrochen } from '../core/hochladen';
 import { Toasts } from '../core/toasts';
 import { Notizbuch } from './notizbuch';
 
@@ -43,6 +44,12 @@ class ApiDouble {
   readonly geloescht = new Set<string>();
   ladefehler: Error | null = null;
   uploads = 0;
+  /** Haelt Uploads offen, bis der Test sie enden laesst. */
+  uploadsOffenHalten = false;
+  abgebrochen = 0;
+  uploadScheitern: (fehler: Error) => void = () => undefined;
+  /** Die Antwort auf die Frage nach der Obergrenze. */
+  grenze: Promise<{ max_upload_bytes: number }> = Promise.resolve({ max_upload_bytes: 26_214_400 });
 
   private antwort<T>(id: string, wert: T): Promise<T> {
     if (this.ladefehler) {
@@ -70,10 +77,21 @@ class ApiDouble {
   }
   quelleHochladen(id: string): { ergebnis: Promise<Source>; abbrechen: () => void } {
     this.uploads += 1;
+    if (this.uploadsOffenHalten) {
+      const ergebnis = new Promise<Source>((_, ablehnen) => (this.uploadScheitern = ablehnen));
+      const scheitern = this.uploadScheitern;
+      return {
+        ergebnis,
+        abbrechen: () => {
+          this.abgebrochen += 1;
+          scheitern(new UploadAbgebrochen());
+        },
+      };
+    }
     return { ergebnis: this.antwort(id, QUELLE), abbrechen: () => undefined };
   }
   grenzen(): Promise<{ max_upload_bytes: number }> {
-    return Promise.resolve({ max_upload_bytes: 26_214_400 });
+    return this.grenze;
   }
   dateiUrl(): Promise<{ url: string }> {
     // Der Betrachter gehoert nicht hierher und soll keine Datei holen.
@@ -177,6 +195,51 @@ describe('Ein Notizbuch, das es nicht mehr gibt', () => {
 
     erwarteNurHinweis(fixture);
     expect(TestBed.inject(Toasts).alle()).toHaveLength(0);
+  });
+
+  it('gibt nach einer Frage ins Leere auch die wartenden Uploads auf', async () => {
+    // Der Upload-Dialog ist dann weg, und mit ihm jeder Knopf zum Abbrechen.
+    const fixture = await seite();
+    api.uploadsOffenHalten = true;
+    await innen(fixture).dateienAnnehmen([pdf('a.pdf'), pdf('b.pdf'), pdf('c.pdf')]);
+    await beruhigen(fixture);
+    expect(api.uploads).toBe(1);
+
+    api.geloescht.add('nb-1');
+    await innen(fixture).fragen('Wie hoch ist der Umsatz?');
+    // Endet die laufende Datei anders als mit 404, rueckte sonst die naechste nach.
+    api.uploadScheitern(new ApiError(502, 'upload_failed', 'Ging nicht.'));
+    await beruhigen(fixture);
+
+    expect(api.uploads).toBe(1);
+    expect(api.abgebrochen).toBe(1);
+    erwarteNurHinweis(fixture);
+
+    // Der Dialog darf im naechsten Notizbuch nicht von selbst wieder aufgehen.
+    fixture.componentRef.setInput('id', 'nb-2');
+    fixture.detectChanges();
+    await beruhigen(fixture);
+    expect(finde(fixture, '.workspace')).not.toBeNull();
+    expect(finde(fixture, 'app-upload-dialog')).toBeNull();
+  });
+
+  it('beginnt keinen Upload, wenn es waehrend der Auswahl verschwindet', async () => {
+    // Zwischen Auswahl und erstem Upload liegt die Frage nach der Obergrenze.
+    const fixture = await seite();
+    let antworten: () => void = () => undefined;
+    api.grenze = new Promise((fertig) => {
+      antworten = () => fertig({ max_upload_bytes: 26_214_400 });
+    });
+    const auswahl = innen(fixture).dateienAnnehmen([pdf('a.pdf')]);
+
+    api.geloescht.add('nb-1');
+    await innen(fixture).fragen('Wie hoch ist der Umsatz?');
+    antworten();
+    await auswahl;
+    await beruhigen(fixture);
+
+    expect(api.uploads).toBe(0);
+    erwarteNurHinweis(fixture);
   });
 
   it('nimmt den Schleier des Vollbilds mit weg', async () => {
