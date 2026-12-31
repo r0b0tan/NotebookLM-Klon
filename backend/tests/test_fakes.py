@@ -96,6 +96,22 @@ def test_nur_textstellen_zaehlen_als_block():
     assert "Frage:" not in bloecke[0][1]
 
 
+def test_quellenzeile_gehoert_nicht_zum_inhalt():
+    """Sonst antwortete das Double auf eine Frage nach dem Dateinamen mit der
+    Quellenzeile, und ein Test hielte das fuer einen Satz aus dem Dokument."""
+    nachricht = str(
+        build_messages("Frage?", (chunk(2, LAUFZEIT), chunk(3, HAFTUNG)))[-1].content
+    )
+    assert "(Quelle: f.pdf, Seite 2)" in nachricht
+    assert [inhalt.strip() for _, inhalt in _kontextbloecke(nachricht)] == [LAUFZEIT, HAFTUNG]
+
+
+def test_block_ohne_quellenzeile_bleibt_lesbar():
+    """``test_eval_e21`` baut seine Prompts von Hand, ohne Quellenzeile."""
+    nachricht = "<textstellen>\n[1] Erster Satz.\n\n[2] Zweiter Satz.\n</textstellen>"
+    assert [i.strip() for _, i in _kontextbloecke(nachricht)] == ["Erster Satz.", "Zweiter Satz."]
+
+
 def test_verlauf_verfaelscht_die_blockzaehlung_nicht():
     modell = LexicalChatModel()
     antwort = modell.invoke(
