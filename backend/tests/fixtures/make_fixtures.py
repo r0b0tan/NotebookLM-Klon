@@ -188,6 +188,7 @@ SEITE_ENGE_TEXTTABELLE = 8
 SEITE_VERZEICHNIS = 9
 SEITE_AUFZAEHLUNG = 10
 SEITE_KURZE_LUECKE = 11
+SEITE_PROGNOSETABELLE = 12
 
 SPALTEN_FACT = "Die Umschulung zum Lokfuehrer dauert vierunddreissig Wochen."
 
@@ -232,6 +233,17 @@ ZAHLENTABELLE = [
 #: Ohne die Unterposten: Neben Fliesstext muss die Tabelle allein daran zu
 #: erkennen sein, dass ihre Zeilen auf eine Zahl enden.
 SCHMALE_TABELLE = [zeile for zeile in ZAHLENTABELLE if not zeile[0].startswith("davon")]
+
+#: Hinter dem Ist-Wert steht eine Prognose mit Vergleichszeichen. Die Zeilen
+#: enden links davon schon auf eine Zahl und saehen allein wie eine Tabelle aus.
+#: Die Prognosen sind gleich lang, sonst begaennen sie nicht buendig.
+PROGNOSETABELLE = [
+    ("Umsatz bereinigt in Mrd. EUR", "26,2", ">27", "27,0"),
+    ("Ergebnis bereinigt in Mrd. EUR", "-0,3", ">10", "10,3"),
+    ("Personalaufwandsquote in %", "51,6", "<53", "52,4"),
+    ("Rendite auf das Kapital in %", "-0,6", ">12", "12,6"),
+    ("Tilgungsdeckung in %", "6,0", ">11", "13,4"),
+]
 
 #: Zwei Textspalten, die zeilenweise zusammengehoeren.
 TEXTTABELLE = [
@@ -441,6 +453,14 @@ def build_spalten(path: Path) -> None:
     for i, (vorn, hinten) in enumerate(KURZE_LUECKE):
         c.drawString(60, 740 - i * 13, vorn)
         c.drawString(SPALTE_RECHTS[0], 740 - i * 13, hinten)
+    c.showPage()
+
+    # 12: Tabelle mit Vergleichszeichen vor einem Teil der Zahlen
+    c.setFont("Helvetica", 9)
+    for i, (name, *zahlen) in enumerate(PROGNOSETABELLE):
+        c.drawString(60, 740 - i * 13, name)
+        for rechter_rand, zahl in zip((245, 285, 325), zahlen, strict=True):
+            c.drawRightString(rechter_rand, 740 - i * 13, zahl)
     c.showPage()
 
     c.save()

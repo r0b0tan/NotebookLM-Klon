@@ -2939,14 +2939,27 @@ AP-M3 scheiterte, ist unveraendert.
 
 - Bereits eingelesene Dokumente behalten den alten Text. Sie muessen entfernt und
   neu hochgeladen werden; Belege in alten Unterhaltungen bleiben, wie sie waren.
-- Auf 34 der 985 Seiten stehen zusammen 73 Zahlenzeilen ohne ihren frueheren
-  Nachbartext. In den angesehenen Stichproben gehoerte der meist nicht dazu,
-  einzeln geprueft sind sie nicht.
+- Auf 39 der 985 Seiten stehen zusammen 97 Zahlenzeilen ohne ihren frueheren
+  Nachbartext (Stand nach dem Nachtrag unten). Angesehen sind die neun Seiten mit
+  mindestens drei davon: Sechs sind Diagramme oder Summenzeilen und in Ordnung,
+  auf IB2023 S. 107 und GB2025 S. 216 fehlt Zahlen weiterhin ihre Beschriftung,
+  GB2025 S. 274 ist ein mehrzeiliger Tabellenkopf.
 - Tabellen, deren Zellen selbst aus umbrochenem Text bestehen, werden wie Spalten
   gelesen. Vorher lagen ihre Zellen zeilenweise ineinander.
 - Bei einer von zehn Fragen aus AP-M3 findet die Suche den Wert seitdem
   schlechter (F-07, Rang 4 auf 122). Insgesamt sind sechs statt drei richtig
   beantwortet, siehe `docs/messungen/ap-m3-nach-spaltentrennung.md`.
+
+**Nachtrag vom 2026-12-31: Die Trennung zerriss selbst Tabellen.** Aufgefallen
+beim Vergleich einer Markierung auf GB2025 S. 62. „Umsatz bereinigt in Mrd. EUR
+26,2" stand getrennt von „>27 >27 27,0". Die Regel, die Tabellenzeilen
+zusammenhaelt, kannte als Zahl nur Ziffern mit `+`, `-`, `–` oder `~` davor. Die
+Berichte schreiben auch `>27`, `‒224` mit Ziffernstrich, `63‒67` und `12/2023`.
+Jetzt zaehlen diese Schreibweisen mit. Die abgerissenen Zahlenzeilen gingen von
+167 auf 97 zurueck, die Spaltentrennung bleibt gleich gut (nach einem
+nachgebauten Mass wie oben 73,7, 70,2 und 70,0 %, vorher wie nachher). Der Preis:
+Auf wenigen Seiten haengt eine Diagrammzeile wieder am Satz daneben, etwa auf
+IB2023 S. 121. Die Messungen vom selben Tag entstanden vor dieser Korrektur.
 
 **Lehre:**
 
@@ -2956,3 +2969,5 @@ AP-M3 scheiterte, ist unveraendert.
    neben Fliesstext war mit acht Zeilen gruen. Mit fuenf lief der Schnitt mitten
    durch sie hindurch, zwischen den beiden Zahlenspalten. Aufgefallen ist es nur,
    weil eine Mutationsprobe dazu zwang, die Fixture noch einmal anzufassen.
+3. **Eine Grenze, die „einzeln geprueft sind sie nicht" lautet, ist eine offene
+   Aufgabe.** Die zerrissenen Tabellen standen von Anfang an in dieser Zahl.

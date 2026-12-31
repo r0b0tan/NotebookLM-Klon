@@ -43,7 +43,15 @@ MIN_FORTSETZUNGEN = 0.2
 #: Kuerzere Zeilen zaehlen nicht als Satz: "a)" beginnt auch klein.
 MIN_WOERTER = 3
 
-_ZAHL = re.compile(r"[+\-–~]?[\d.,]*%?")
+# Minuszeichen kommen in vier Schreibweisen vor: Bindestrich, Halbgeviertstrich,
+# Ziffernstrich (U+2012) und das mathematische Zeichen (U+2212).
+_STRICHE = "\\-\u2013\u2012\u2212"
+#: Ein einzelner Wert, auch mit Vorzeichen oder als Prognose: "-224", ">27", "~70".
+_ZAHL = re.compile(rf"[+{_STRICHE}~<>\u2264\u2265\u00b1]?[\d.,]*%?")
+#: Alles, was in einer Zahlenzelle stehen kann, also auch Spannen und Paare:
+#: "63-67", "12/2023", "9,3 / 1,8". Der Geviertstrich fehlt mit Absicht, er steht
+#: als Spiegelstrich vor Text.
+_ZAHLENZELLE = re.compile(rf"[\d.,+{_STRICHE}~<>\u2264\u2265\u00b1%/]+")
 
 
 @dataclass(frozen=True, slots=True)
@@ -142,7 +150,7 @@ def _ist_tabellenzeile(zeile: Zeile, x: float) -> bool:
         zelle.append(wort)
     return (
         bool(zelle)
-        and all(_ZAHL.fullmatch(w.text) for w in zelle)
+        and all(_ZAHLENZELLE.fullmatch(w.text) for w in zelle)
         and any(zeichen.isalpha() for w in links for zeichen in w.text)
     )
 
@@ -168,6 +176,9 @@ def _steht_fuer_sich(links: Sequence[Zeile]) -> bool:
     eigene Tabelle mit Beschriftung und Zahl. Bleibt beides aus, gehoert zu jeder
     Zeile vermutlich etwas von rechts: der Wert zu einer Beschriftung, der Titel
     zu einer Seitenzahl, der Text zu einem "a)".
+
+    Als Zahl am Ende gilt nur ein einzelner Wert. Ein Zeitraum gehoert zur
+    Beschriftung: Hinter "Bankdarlehen 2023-2026" kommt der Betrag erst noch.
     """
     fortsetzungen = sum(
         len(zeile) >= MIN_WOERTER and zeile[0].text[0].islower() for zeile in links

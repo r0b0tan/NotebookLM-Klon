@@ -20,6 +20,7 @@ from pypdf import PdfReader, PdfWriter
 
 from app.pdf.chunking import chunk_page
 from app.pdf.extract import ExtractedPage, extract_pages
+from app.pdf.spalten import Wortlage, lesereihenfolge
 from tests.fixtures.make_fixtures import (
     _QUERTEXT,
     _QUERTEXT_UNTEN,
@@ -27,11 +28,13 @@ from tests.fixtures.make_fixtures import (
     AUFZAEHLUNG,
     DREI_SPALTEN,
     KURZE_LUECKE,
+    PROGNOSETABELLE,
     SCHMALE_TABELLE,
     SEITE_AUFZAEHLUNG,
     SEITE_DREISPALTIG,
     SEITE_ENGE_TEXTTABELLE,
     SEITE_KURZE_LUECKE,
+    SEITE_PROGNOSETABELLE,
     SEITE_TABELLE_NEBEN_TEXT,
     SEITE_TEXTTABELLE,
     SEITE_UNTERBROCHEN,
@@ -188,6 +191,58 @@ def test_kennung_bleibt_bei_ihrem_text(seiten, nummer, eintraege):
 def test_drei_zeilen_mit_luecke_sind_keine_spalten(seiten):
     """Knapp unter der Grenze. Darueber liegt jede andere Seite dieser Fixture."""
     assert seiten[SEITE_KURZE_LUECKE].text == "\n".join(" ".join(z) for z in KURZE_LUECKE)
+
+
+def test_vergleichszeichen_zerreissen_keine_tabelle(seiten):
+    """Der Fall von GB2025 S. 62: ">27" galt nicht als Zahl, "26,2" davor schon."""
+    assert seiten[SEITE_PROGNOSETABELLE].text == "\n".join(
+        " ".join(zeile) for zeile in PROGNOSETABELLE
+    )
+
+
+def _gesetzt(zellen: list[tuple[float, str]], anzahl: int = 5) -> list[list[Wortlage]]:
+    """Gleichartige Zeilen aus Zellen an festen Stellen, ohne Umweg ueber ein PDF.
+
+    Die Schriften der Fixtures kennen weder den Ziffernstrich noch "\u2265".
+    """
+    zeile = []
+    for x, zelle in zellen:
+        for wort in zelle.split():
+            zeile.append((wort, x, x + 0.008 * len(wort)))
+            x += 0.008 * len(wort) + 0.005
+    return [
+        [Wortlage(text, x0, x1, i * len(zeile) + j) for j, (text, x0, x1) in enumerate(zeile)]
+        for i in range(anzahl)
+    ]
+
+
+@pytest.mark.parametrize(
+    "zelle",
+    [">27", "<53", "\u226540", "\u22642,5", "\u2012224", "\u2212224", "\u2012", "> 47", "~ 70",
+     "63\u201267", "40\u201343, 53\u201358", "12/2023", "08/2024\u201308/2025", "9,3 / 1,8"],
+)
+def test_schreibweisen_von_zahlen_halten_die_zeile_zusammen(zelle):
+    """Alle stammen aus den drei Geschaeftsberichten, an denen F-52 gemessen ist."""
+    zeilen = _gesetzt([(0.1, "Umsatz im Konzern"), (0.4, "26,2"), (0.5, zelle)])
+    assert lesereihenfolge(zeilen) == zeilen
+
+
+def test_ein_zeitraum_am_ende_macht_die_beschriftung_nicht_zur_tabelle():
+    """Sonst stuenden erst alle Darlehen da und danach alle Betraege."""
+    zeilen = _gesetzt([(0.1, "Bankdarlehen 2023\u20132026"), (0.5, "EUR 2,5")])
+    assert lesereihenfolge(zeilen) == zeilen
+
+
+def test_ein_spiegelstrich_ist_keine_zahl():
+    """Er steht mit Abstand vor seinem Text, wie eine Zelle fuer sich.
+
+    Geprueft wird der Wortlaut und nicht die Zahl der Zeilen: Gilt der Strich als
+    Zahl, wird trotzdem geteilt, nur eine Spalte weiter rechts hinter ihm.
+    """
+    links, rechts = "weiter im selben Satz wie zuvor", "Dienstleistungen Dritter"
+    zeilen = _gesetzt([(0.1, links), (0.5, "\u2014"), (0.54, rechts)])
+    gelesen = [" ".join(w.text for w in zeile) for zeile in lesereihenfolge(zeilen)]
+    assert gelesen == [links] * len(zeilen) + [f"\u2014 {rechts}"] * len(zeilen)
 
 
 def test_tabelle_neben_fliesstext_wird_getrennt_und_bleibt_heil(seiten):
