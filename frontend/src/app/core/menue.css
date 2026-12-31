@@ -7,13 +7,14 @@
  * Blatt, damit dieses woertlich bleibt.
  */
 :host {
-  position: relative;
   display: inline-flex;
 }
 
+/* `top` und `left` setzt `menue.ts` nach der Lage des Ausloesers. Die uebrigen
+   Angaben heben auf, was der Browser jedem `popover` mitgibt: mittig ins
+   Fenster gestellt. */
 .menu {
-  position: absolute;
-  top: calc(100% + 4px);
-  right: 0;
-  z-index: 30;
+  position: fixed;
+  inset: auto;
+  margin: 0;
 }
