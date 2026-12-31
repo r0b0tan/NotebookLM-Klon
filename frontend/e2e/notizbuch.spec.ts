@@ -125,6 +125,31 @@ async function hochladen(page: Page, datei: string): Promise<void> {
   }
 }
 
+/** Welche Eintraege des offenen Menues sich nicht ueber die ganze Hoehe treffen lassen.
+ *
+ * Gefragt wird der Browser, was an der Stelle liegt. `toBeVisible()` genuegt
+ * nicht: Es sieht Kaesten und Stile, aber nicht, dass ein `overflow: hidden`
+ * weiter oben den Eintrag wegschneidet. Und `click()` rollt den Eintrag vorher
+ * ins Bild, auch in Behaeltern, die ein Mensch nicht rollen kann -- deshalb
+ * liefen alle Laeufe gruen, die ihr Notizbuch ueber dieses Menue loeschen (F-56).
+ */
+async function unerreichbareEintraege(page: Page): Promise<string[]> {
+  return page.getByRole('menu').evaluate((menue) => {
+    const eintraege = Array.from(menue.querySelectorAll<HTMLElement>('[role="menuitem"]'));
+    if (eintraege.length === 0) {
+      return ['(Menue ohne Eintraege)'];
+    }
+    return eintraege
+      .filter((eintrag) => {
+        const { left, width, top, bottom } = eintrag.getBoundingClientRect();
+        return [top + 2, (top + bottom) / 2, bottom - 2].some(
+          (y) => !eintrag.contains(document.elementFromPoint(left + width / 2, y)),
+        );
+      })
+      .map((eintrag) => eintrag.textContent?.trim() ?? '');
+  });
+}
+
 async function aufraeumen(page: Page, titel: string): Promise<void> {
   // Kein `page.once('dialog', ...)` mehr: Geloescht wird seit der Uebernahme
   // der Design-Referenz ueber einen eigenen Dialog, nicht ueber das
@@ -862,6 +887,94 @@ test.describe('Ein Notizbuch benutzen', () => {
       // Nach oben abgegrenzt: nicht nur sichtbar, sondern auch benutzbar.
       await plus.click();
       await expect(page.getByTestId('dateien')).toHaveCount(1);
+    } finally {
+      await aufraeumen(page, titel);
+    }
+  });
+
+  // Schmal, weil dort jede Karte flach ist. Am Rechner braucht es dafuer drei
+  // Notizbuecher: In der Zeile mit der Kachel "+ Neues Notizbuch" streckt diese
+  // die Karten auf 220 Pixel, und das Menue passt zufaellig hinein.
+  test('das Menue einer Notizbuchkarte ist ganz zu sehen und nimmt den Fokus', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await anmelden(page);
+    const titel = await notizbuchAnlegen(page, 'Menue');
+    try {
+      await page.goto('/notizbuecher');
+      const karte = page.locator('a.nb-card').filter({ hasText: titel });
+      const ausloeser = karte.getByRole('button', { name: /^Optionen für/ });
+      await ausloeser.click();
+      const umbenennen = page.getByRole('menuitem', { name: 'Umbenennen' });
+      await expect(umbenennen).toBeVisible();
+      expect(await unerreichbareEintraege(page), 'Abgeschnittene Eintraege').toEqual([]);
+
+      // Es haengt an seinem Knopf und nicht irgendwo im Fenster.
+      const knopf = (await ausloeser.boundingBox())!;
+      const kasten = (await page.getByRole('menu').boundingBox())!;
+      expect(Math.abs(kasten.x + kasten.width - (knopf.x + knopf.width))).toBeLessThanOrEqual(1);
+      expect(Math.abs(kasten.y - (knopf.y + knopf.height))).toBeLessThanOrEqual(8);
+
+      // Ohne den Fokus im Menue traefe Enter den Ausloeser und schloesse es.
+      await expect(umbenennen).toBeFocused();
+      await page.keyboard.press('Enter');
+      await expect(page.getByTestId('dialog-umbenennen')).toBeVisible();
+      await page.keyboard.press('Escape');
+
+      // Reicht der Platz darunter nicht, geht es nach oben auf.
+      const unterkante = knopf.y + knopf.height;
+      await page.setViewportSize({ width: 390, height: Math.ceil(unterkante) + 40 });
+      await ausloeser.click();
+      await expect(umbenennen).toBeVisible();
+      expect(await unerreichbareEintraege(page), 'Abgeschnitten am unteren Rand').toEqual([]);
+    } finally {
+      await page.setViewportSize({ width: 390, height: 844 });
+      await aufraeumen(page, titel);
+    }
+  });
+
+  test('das Menue einer Quelle ist im Dialog ganz zu sehen', async ({ page }) => {
+    await anmelden(page);
+    const titel = await notizbuchAnlegen(page, 'Quellenmenue');
+    try {
+      await hochladen(page, FIXTURE);
+      await page.getByTestId('quellen-verwalten').click();
+      await page
+        .getByTestId('dialog-verwalten')
+        .getByRole('button', { name: /^Optionen für/ })
+        .click();
+      await expect(page.getByRole('menuitem', { name: 'Umbenennen' })).toBeVisible();
+      expect(await unerreichbareEintraege(page), 'Abgeschnittene Eintraege').toEqual([]);
+
+      // Escape gilt nur dem Menue, der Dialog darunter bleibt offen.
+      await page.keyboard.press('Escape');
+      await expect(page.getByRole('menu')).toHaveCount(0);
+      await expect(page.getByTestId('dialog-verwalten')).toBeVisible();
+    } finally {
+      await aufraeumen(page, titel);
+    }
+  });
+
+  test('„PDFs hinzufügen“ öffnet den Upload vor „Quellen verwalten“', async ({ page }) => {
+    await anmelden(page);
+    const titel = await notizbuchAnlegen(page, 'Dialoge');
+    try {
+      await hochladen(page, FIXTURE);
+      await page.getByTestId('quellen-verwalten').click();
+      const verwalten = page.getByTestId('dialog-verwalten');
+      await verwalten.getByRole('button', { name: 'PDFs hinzufügen' }).click();
+
+      const upload = page.getByTestId('dialog-upload');
+      await expect(upload).toBeVisible();
+      const vorn = await upload.evaluate((dialog) => {
+        const { x, y, width, height } = dialog.getBoundingClientRect();
+        return dialog.contains(document.elementFromPoint(x + width / 2, y + height / 2));
+      });
+      expect(vorn, 'Der Upload-Dialog liegt obenauf').toBe(true);
+
+      // Escape nimmt nur den oberen Dialog weg.
+      await page.keyboard.press('Escape');
+      await expect(upload).toHaveCount(0);
+      await expect(verwalten).toBeVisible();
     } finally {
       await aufraeumen(page, titel);
     }

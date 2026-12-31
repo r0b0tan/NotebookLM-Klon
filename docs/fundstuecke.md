@@ -3065,6 +3065,58 @@ Verweigert wird mit einem Signalwort, den Text setzt die Anwendung (E-41). Messu
    war zunaechst fehlerfrei, weil ohne den Gespraechsverlauf die kritische Stelle gar
    nicht im Kontext lag. Dieselbe Familie wie F-20 und F-28.
 
+---
+
+## F-56 — Ein Menue, von dem ein halber Eintrag zu sehen war
+
+**Status: behoben am 2026-12-31.** Gefunden von Christoph in der Abnahme von Hand
+(QA-04).
+
+**Symptom:** Ab drei Notizbuechern war das Drei-Punkte-Menue auf der Karte unten
+abgeschnitten, am Telefon schon beim ersten. „Umbenennen" war halb zu sehen,
+„Notizbuch loeschen" gar nicht. In „Quellen verwalten" fehlte ebenso „Aus Notizbuch
+entfernen". Mit der Tastatur schloss Enter das Menue, statt den Eintrag zu waehlen.
+
+**Ursache:**
+
+1. `.card` und `.dialog` haben `overflow: hidden`, und das Menue lag darin. Mit ein
+   oder zwei Notizbuechern fiel es nicht auf: Die Kachel „+ Neues Notizbuch" steht dann
+   in derselben Zeile und streckt die Karten auf 220 Pixel.
+2. Der Fokus wurde in einem `queueMicrotask` gesetzt, bevor die Eintraege im Dokument
+   standen. Er blieb auf dem Ausloeser.
+
+**Behebung:** Das Menue liegt als `popover` in der obersten Ebene des Browsers, richtet
+sich an seinem Knopf aus und geht nach oben auf, wenn darunter kein Platz ist. Den
+Fokus setzt es nach dem Rendern.
+
+**Lehre:**
+
+1. **Playwright bedient, was ein Mensch nicht erreicht.** Die Tests in
+   `notizbuch.spec.ts` loeschen ihr Notizbuch ueber genau dieses Menue, auch auf
+   schmalen Geraeten, und waren gruen: `click()` rollt den Eintrag vorher ins Bild,
+   selbst in einem Behaelter, der sich von Hand nicht rollen laesst. Ob etwas zu sehen
+   ist, sagt `elementFromPoint`, nicht ein gelungener Klick.
+2. **`detectChanges()` im Unit-Test kann einen Zeitfehler verdecken.** Der Test zum
+   Fokus rendert selbst, gleich nach dem Klick. In der Anwendung kommt das Rendern
+   spaeter.
+
+## F-57 — Der Upload-Dialog lag hinter dem Dialog, der ihn oeffnet
+
+**Status: behoben am 2026-12-31.** Gefunden von Christoph in der Abnahme von Hand.
+
+**Symptom:** „PDFs hinzufuegen" in „Quellen verwalten" tat scheinbar nichts. Der
+Upload-Dialog war offen, lag aber verdeckt hinter der Liste.
+
+**Ursache:** Alle Dialoge haben denselben `z-index`. Dann entscheidet die Reihenfolge
+in der Vorlage, nicht die des Oeffnens, und der Upload-Dialog stand vor „Quellen
+verwalten".
+
+**Behebung:** Er steht jetzt dahinter. Der Test fragt den Browser, was in der Mitte des
+Dialogs obenauf liegt; `toBeVisible()` war auch mit dem Fehler erfuellt.
+
+**Lehre:** Wer aus einem Dialog einen zweiten oeffnet, stellt ihn in der Vorlage hinter
+den ersten.
+
 ## F-58 — Sternchen statt Fettschrift
 
 **Status: behoben am 2026-12-31.** Gefunden von Christoph in der Abnahme von Hand.
