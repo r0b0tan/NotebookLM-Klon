@@ -31,6 +31,7 @@ class XhrDoppel {
 
   status = 200;
   responseText = '{}';
+  inhaltstyp: string | null = 'application/json';
 
   private readonly horcher = new Map<string, Set<() => void>>();
 
@@ -46,6 +47,10 @@ class XhrDoppel {
 
   setRequestHeader(name: string, wert: string): void {
     this.kopfzeilen.set(name.toLowerCase(), wert);
+  }
+
+  getResponseHeader(name: string): string | null {
+    return name.toLowerCase() === 'content-type' ? this.inhaltstyp : null;
   }
 
   send(koerper: unknown): void {
@@ -227,6 +232,41 @@ describe('dateiSenden', () => {
 
     await expect(lauf.ergebnis).rejects.toBeInstanceOf(ApiError);
     await expect(lauf.ergebnis).rejects.toMatchObject({ status: 0, code: 'network_error' });
+  });
+
+  it('haelt die Antwort eines Proxys fuer einen Netzfehler', async () => {
+    // Ist das Backend weg, antwortet der Proxy an seiner Stelle (F-59).
+    const lauf = dateiSenden({ url: '/api/x', datei: datei(), token: Promise.resolve(null) });
+    await gleich();
+
+    XhrDoppel.letzter!.status = 502;
+    XhrDoppel.letzter!.inhaltstyp = 'text/plain';
+    XhrDoppel.letzter!.responseText = '';
+    XhrDoppel.letzter!.ausloesen('load');
+
+    await expect(lauf.ergebnis).rejects.toMatchObject({
+      status: 0,
+      code: 'network_error',
+      message: 'Verbindung zum Server nicht möglich.',
+    });
+  });
+
+  it('laesst einen 502 des Backends stehen', async () => {
+    // So meldet das Backend, dass es die Datei nicht ablegen konnte.
+    const lauf = dateiSenden({ url: '/api/x', datei: datei(), token: Promise.resolve(null) });
+    await gleich();
+
+    XhrDoppel.letzter!.status = 502;
+    XhrDoppel.letzter!.responseText = JSON.stringify({
+      detail: { code: 'upload_failed', message: 'Die Datei konnte nicht gespeichert werden.' },
+    });
+    XhrDoppel.letzter!.ausloesen('load');
+
+    await expect(lauf.ergebnis).rejects.toMatchObject({
+      status: 502,
+      code: 'upload_failed',
+      message: 'Die Datei konnte nicht gespeichert werden.',
+    });
   });
 
   describe('abbrechen', () => {
