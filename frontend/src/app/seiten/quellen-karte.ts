@@ -297,6 +297,31 @@ export class QuellenKarte {
     }
   }
 
+  /** Springt zur eingetippten Seite, höchstens bis zur ersten oder letzten.
+   *
+   * Was keine ganze Zahl ist, ändert nichts. Das Feld wird danach in jedem
+   * Fall von Hand gesetzt: Bleibt die Seite dieselbe, schreibt die Bindung
+   * nicht noch einmal, und die 999 bliebe über Seite 318 stehen.
+   */
+  protected seiteUebernehmen(feld: HTMLInputElement): void {
+    const eingabe = feld.value.trim();
+    if (/^-?\d+$/.test(eingabe)) {
+      this.seite.set(Math.max(1, Math.min(Number(eingabe), this.seitenzahl())));
+    }
+    feld.value = String(this.seite());
+  }
+
+  /** Escape im Seitenfeld: die Eingabe verwerfen und das Feld verlassen.
+   *
+   * Die Taste endet hier. Auf Dokumentebene beendet sie das Vollbild der
+   * Karte, und Escape räumt immer nur eine Schicht ab (F-44).
+   */
+  protected eingabeVerwerfen(feld: HTMLInputElement, ereignis: Event): void {
+    ereignis.stopPropagation();
+    feld.value = String(this.seite());
+    feld.blur();
+  }
+
   /** Eine Zoomstufe groesser (1) oder kleiner (-1); an den Enden geschieht nichts. */
   protected zoomen(schritt: number): void {
     const ziel = ZOOMSTUFEN[ZOOMSTUFEN.indexOf(this.zoom()) + schritt];

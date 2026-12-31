@@ -236,9 +236,31 @@
         >
           ‹
         </button>
-        <span data-testid="seitenanzeige" aria-live="polite">
-          Seite <b>{{ seite() }}</b> / {{ seitenzahl() }}
+        <!--
+          Enter und Escape verlassen das Feld: Auf dem Handy klappt damit die
+          Tastatur zu, und übernommen wird nur an einer Stelle, beim Verlassen.
+        -->
+        <span data-testid="seitenanzeige">
+          Seite
+          <input
+            #seitenfeld
+            class="input seitenfeld"
+            type="text"
+            inputmode="numeric"
+            enterkeyhint="go"
+            autocomplete="off"
+            data-testid="seite-eingabe"
+            [attr.aria-label]="'Seite, 1 bis ' + seitenzahl()"
+            [value]="seite()"
+            (click)="seitenfeld.select()"
+            (keydown.enter)="seitenfeld.blur()"
+            (keydown.escape)="eingabeVerwerfen(seitenfeld, $event)"
+            (blur)="seiteUebernehmen(seitenfeld)"
+          />
+          / {{ seitenzahl() }}
         </span>
+        <!-- Der Wert eines Eingabefelds wird nicht angesagt, wenn er sich ändert. -->
+        <span class="sr-only" aria-live="polite">Seite {{ seite() }} von {{ seitenzahl() }}</span>
         <button
           class="icon-btn"
           type="button"
