@@ -7,10 +7,11 @@ Einsatz, waere ``p_notebook_id`` die einzige Zugriffspruefung, und ein
 vertippter oder manipulierter Wert holte fremde Textstellen in die Antwort.
 
 Dazu liegt hier die Mechanik aus E-21: Eine Frage mit Vorgeschichte loest
-**zwei** Suchen aus -- eine mit dem blossen Wortlaut, eine mit der um den
-Verlauf angereicherten Anfrage -- und ``fuse_rrf`` fuehrt beide Trefferlisten
-ueber ihre Raenge zusammen. ``search_chunks`` selbst weiss davon nichts und
-bleibt eine einzelne Suche; zusammengesetzt wird in ``api/chat.py``.
+**zwei** Suchen aus -- eine mit der ausformulierten Frage (``suchfrage.py``),
+eine mit der um den Verlauf angereicherten Anfrage -- und ``fuse_rrf`` fuehrt
+beide Trefferlisten ueber ihre Raenge zusammen. Ist die Frage fuer sich
+verstaendlich, bleibt es bei einer. ``search_chunks`` selbst weiss davon nichts
+und bleibt eine einzelne Suche; zusammengesetzt wird in ``api/chat.py``.
 """
 
 from __future__ import annotations
