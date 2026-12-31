@@ -226,9 +226,35 @@ Zeit gekostet hat (F-20, F-28, F-29).
 ## Rezept fuer QA-43
 
 Der Dateiendpunkt liefert eine signierte URL und ist nicht ueber die
-Oberflaeche erreichbar. Von Hand geht es so — `<A-ID>` ist die Quellen-ID aus
-einem Notizbuch von Konto A, abzulesen in der Adresszeile oder im
-Netzwerkprotokoll des Browsers:
+Oberflaeche erreichbar. Von Hand geht es auf zwei Wegen, einer genuegt.
+
+`<A-ID>` ist die ID einer Quelle von Konto A. Sie steht im Netzwerkprotokoll
+des Browsers (F12): als Konto A das PDF oeffnen und sie aus der Anfrage
+`/api/sources/<A-ID>/file` ablesen. In der Adresszeile steht nur die ID des
+**Notizbuchs** — mit ihr bekommt jedes Konto 404, und der Fall saehe zu Unrecht
+bestanden aus.
+
+### Weg 1: Browser-Konsole
+
+In der Anwendung als Konto B anmelden, F12 → Konsole, `<A-ID>` ersetzen,
+einfuegen. Chrome verlangt beim ersten Mal, vorher `allow pasting` einzutippen.
+
+```js
+(async () => {
+  const id = '<A-ID>';
+  const key = Object.keys(localStorage).find(k => k.endsWith('-auth-token'));
+  const { access_token, user } = JSON.parse(localStorage.getItem(key));
+  const r = await fetch('/api/sources/' + id + '/file', {
+    headers: { Authorization: 'Bearer ' + access_token },
+  });
+  console.log(user.email, r.status, await r.json());
+})();
+```
+
+Die Ausgabe nennt das angemeldete Konto, damit klar ist, wessen Zugriff
+gerade geprueft wurde.
+
+### Weg 2: Terminal
 
 ```bash
 set -a; source .env; set +a
@@ -246,8 +272,19 @@ curl -s -o /dev/null -w '%{http_code}\n' \
   "http://127.0.0.1:8000/api/sources/<A-ID>/file"
 ```
 
-Erwartet: **404**, nicht 200 und nicht 500. Dass es 404 und nicht 403 ist, ist
+### Erwartet
+
+**404**, nicht 200 und nicht 500. Dass es 404 und nicht 403 ist, ist
 Absicht — die Existenz fremder Daten wird nicht bestaetigt.
+
+**Gegenprobe:** Dieselbe Abfrage als Konto A muss **200** und eine `url`
+liefern. Ohne sie beweist das 404 nichts — ein Tippfehler in der ID ergibt
+dasselbe.
+
+**Kein Fehler:** Eine signierte URL, die Konto A bekommen hat, laesst sich
+auch als Konto B oder ganz ohne Anmeldung oeffnen, bis sie ablaeuft
+(`SIGNED_URL_TTL_SECONDS`). Geprueft wird die Berechtigung beim Ausstellen,
+nicht beim Oeffnen. Dieser Fall prueft das Ausstellen.
 
 ## Rezept fuer QA-52 — Absturz mitten im Einlesen
 
