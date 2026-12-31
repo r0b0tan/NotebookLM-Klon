@@ -1,6 +1,6 @@
 # Abgabestand
 
-Stand **2026-12-31**, nach dem Merge von #60. Repository, CI, QA-Katalog und Bundle
+Stand **2026-12-31**, nach dem Merge von #61. Repository, CI, QA-Katalog und Bundle
 sind am selben Tag nachgesehen, nicht aus aelteren Notizen uebernommen. Aeltere
 Messungen tragen ihr Datum. Wo eine Zahl steht, steht daneben, womit sie sich
 nachsehen laesst.
@@ -13,9 +13,9 @@ nachsehen laesst.
 
 | | Stand |
 |---|---|
-| `master` | `8dc0aee` — PR #60 am 2026-12-31 gemergt |
-| Offene Pull Requests | die Grenzen aus dem Security-Audit |
-| Nicht integriert | nur das aus der Zeile darueber. Neben `master` liegen auf `origin` noch Branches bereits gemergter PRs |
+| `master` | `efcff05` — PR #61 am 2026-12-31 gemergt, CI gruen |
+| Offene Pull Requests | keiner mit Code |
+| Nicht integriert | nichts an der Anwendung. Neben `master` liegen auf `origin` noch Branches bereits gemergter PRs |
 
 ```bash
 git log --oneline -3 origin/master
@@ -47,6 +47,9 @@ Seit dem Stand vom 2026-12-29 dazugekommen:
   Rechte des Service-Clients (F-61), Registrierung auch in der Konfiguration aus.
 * **#60** — grosse Berichte lassen sich auch in Produktion speichern, und die Suche
   findet nur fertig eingelesene Quellen (F-62).
+* **#61** — Deployment-Anleitung nach dem ersten echten Lauf, die CI laedt die
+  nginx-Vorlage.
+* **#62** — Speicher, Fragen und Uploads sind wirksam begrenzt (F-63, F-64).
 * **#30, #34, #37, #38, #40, #45, #47, #52, #53** — nur Dokumentation, Messungen und
   Entwicklungsskripte.
 
@@ -173,10 +176,9 @@ Untersucht und bewusst **nicht** umgesetzt:
 
 ## 3. Was zuerst
 
-1. **#60 und die Grenzen aus dem Audit einspielen.** Ohne #60 scheitern dort grosse Berichte.
-2. **A-1 abschliessen:** Gegenprobe mit einem zweiten Konto, ein grosser Upload, die
+1. **A-1 abschliessen:** Gegenprobe mit einem zweiten Konto, ein grosser Upload, die
    Messung mit drei grossen PDFs, Supabase auf Pro.
-3. **D-1 Loom**, danach.
+2. **D-1 Loom**, danach.
 
 Alles unter 2.3 bleibt liegen. Die Messungen sind das Ergebnis; sie zu einer
 Aenderung am Abgabetag zu machen, waere das Gegenteil dessen, was sie nahelegen.
