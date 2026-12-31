@@ -262,6 +262,34 @@ test.describe('Ein Notizbuch benutzen', () => {
     }
   });
 
+  test('die Sortierung klappt im Stil der App auf und laesst sich waehlen', async ({ page }) => {
+    await anmelden(page);
+    const sortierung = page.getByTestId('sortierung');
+    const eintraege = sortierung.getByRole('option');
+    await sortierung.click();
+
+    // Die Liste des Systems liegt ausserhalb der Seite: Dort haette kein Eintrag
+    // eine Flaeche, und `elementFromPoint` faende ihn nicht. Nur eine Liste, die
+    // die Seite selbst zeichnet, traegt auch deren Farben.
+    await expect(eintraege).toHaveText(['Zuletzt bearbeitet', 'Name', 'Anzahl PDFs']);
+    await expect
+      .poll(() =>
+        eintraege.evaluateAll(
+          (alle) =>
+            alle.filter((eintrag) => {
+              const r = eintrag.getBoundingClientRect();
+              const treffer = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+              return r.height > 0 && treffer !== null && eintrag.contains(treffer);
+            }).length,
+        ),
+      )
+      .toBe(3);
+
+    await eintraege.filter({ hasText: 'Name' }).click();
+    await expect(sortierung).toHaveValue('name');
+    await expect(eintraege.first()).toBeHidden();
+  });
+
   test('ein PDF ohne Text sagt, woran es lag', async ({ page }) => {
     await anmelden(page);
     const titel = await notizbuchAnlegen(page, 'Gescannt');
