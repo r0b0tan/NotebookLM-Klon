@@ -37,6 +37,11 @@ logger = logging.getLogger(__name__)
 # sparen, klein genug, um nicht an Token-Grenzen zu laufen.
 EMBED_BATCH = 64
 
+# Je Insert in `chunks`. Die Datenbank bricht eine Anweisung nach acht Sekunden
+# ab, und jede Zeile bringt einen Vektor mit 1536 Zahlen mit, rund 35 kB JSON.
+# Ein Bericht mit 355 Seiten in einem Insert ist daran gescheitert (F-62).
+SPEICHER_PAKET = 100
+
 
 class IngestionError(Exception):
     """Fachlich abgewiesen - mit Code fuer die Oberflaeche."""
@@ -137,19 +142,11 @@ def _run(
     fortschritt.phase("einbetten", len(chunks))
     vectors = _embed([c.content for c in chunks], settings, on_batch=fortschritt.melden)
 
-    # Ohne Zaehler: Das Schreiben ist ein einziger Aufruf, da gibt es nichts
-    # zu zaehlen. Die Oberflaeche zeigt dann die Beschriftung ohne Balken --
-    # lieber kein Balken als ein erfundener.
-    fortschritt.phase("speichern")
+    fortschritt.phase("speichern", len(chunks))
     # Zu jedem Vektor gehoert die Angabe, aus welchem Vektorraum er stammt.
     # Sie wird hier einmal bestimmt, damit alle Zeilen eines Laufs dieselbe
     # tragen -- auch wenn jemand waehrenddessen die Konfiguration umstellt.
     kennung = embedding_kennung(settings)
-
-    # Ein erneuter Lauf darf keine Dubletten hinterlassen. Der Unique-Index auf
-    # (source_id, chunk_index) wuerde das abfangen, aber mit einem technischen
-    # Fehler statt eines sauberen Ergebnisses.
-    service.table("chunks").delete().eq("source_id", source_id).execute()
 
     rows = [
         {
@@ -171,11 +168,46 @@ def _run(
         }
         for c, vector in zip(chunks, vectors, strict=True)
     ]
-    service.table("chunks").insert(rows).execute()
+    _speichern(service, source_id, rows, on_batch=fortschritt.melden)
 
     return IngestionResult(
         source_id=source_id, page_count=len(pages), chunk_count=len(chunks)
     )
+
+
+def _speichern(
+    service: Client,
+    source_id: str,
+    rows: list[dict[str, object]],
+    *,
+    on_batch: Callable[[int, int], None],
+) -> None:
+    """Ersetzt die Chunks einer Quelle, in Paketen.
+
+    Waehrend des Speicherns liegt damit ein halbes Dokument in der Datenbank.
+    Die Suche findet es nicht: `match_chunks` nimmt nur Quellen, die `ready`
+    sind. Das Aufraeumen nach einem Fehler ist deshalb Ordnung und keine
+    Schutzmassnahme -- es darf scheitern, und der urspruengliche Fehler geht
+    in jedem Fall nach oben.
+    """
+    # Ein erneuter Lauf darf keine Dubletten hinterlassen. Der Unique-Index auf
+    # (source_id, chunk_index) wuerde das abfangen, aber mit einem technischen
+    # Fehler statt eines sauberen Ergebnisses.
+    _chunks_loeschen(service, source_id)
+    try:
+        for start in range(0, len(rows), SPEICHER_PAKET):
+            service.table("chunks").insert(rows[start : start + SPEICHER_PAKET]).execute()
+            on_batch(min(start + SPEICHER_PAKET, len(rows)), len(rows))
+    except Exception:
+        try:
+            _chunks_loeschen(service, source_id)
+        except Exception:
+            logger.exception("Chunks von %s konnten nicht aufgeraeumt werden", source_id)
+        raise
+
+
+def _chunks_loeschen(service: Client, source_id: str) -> None:
+    service.table("chunks").delete().eq("source_id", source_id).execute()
 
 
 def _download(service: Client, settings: Settings, storage_path: str) -> bytes:

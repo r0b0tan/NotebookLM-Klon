@@ -168,6 +168,14 @@ describe('Fortschrittsbalken beim Einlesen', () => {
     expect(text).not.toContain('Seiten');
   });
 
+  it('zeigt auch beim Speichern einen Balken und zaehlt Textstellen', async () => {
+    const fixture = await aufbauen(inPhase('speichern', 1200, 3281));
+    expect(el(fixture, 'phase-q-1')?.textContent).toContain('Wird gespeichert');
+    expect(el(fixture, 'balken-q-1')?.getAttribute('aria-valuenow')).toBe('1200');
+    const text = (el(fixture, 'fortschritt-zahlen-q-1')?.textContent ?? '').replace(/\s+/g, ' ');
+    expect(text).toContain('1200 von 3281 Textstellen');
+  });
+
   describe('die Grenze bei 100 Prozent', () => {
     it('zeigt 99 Prozent, solange auch nur eine Einheit fehlt', async () => {
       const fixture = await aufbauen(inPhase('einbetten', 2852, 2853));

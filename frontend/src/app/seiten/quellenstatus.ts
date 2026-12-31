@@ -42,6 +42,7 @@ const PHASE_TEXT: Record<string, string> = {
 const PHASE_EINHEIT: Record<string, string> = {
   lesen: 'Seiten',
   einbetten: 'Textstellen',
+  speichern: 'Textstellen',
 };
 
 /**
@@ -138,9 +139,8 @@ export function phaseText(quelle: Source): string | null {
  * Die Zahlen fuer den Balken, oder null wenn es keine gibt.
  *
  * Null heisst: keinen Balken zeigen. Das ist der Normalfall vor dem Beginn
- * einer Phase, beim Speichern (ein Aufruf, nichts zu zaehlen) und bei jedem
- * Endstatus. Ein Balken ohne Nenner waere geraten, und geraten wird hier
- * nicht.
+ * einer Phase und bei jedem Endstatus. Ein Balken ohne Nenner waere geraten,
+ * und geraten wird hier nicht.
  *
  * `prozent` erreicht 100 ausschliesslich, wenn die Phase wirklich durch
  * ist. Sonst stuende bei 2852 von 2853 Chunks gerundet 100 Prozent, und der
