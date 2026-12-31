@@ -54,40 +54,66 @@
       @for (wortmeldung of verlauf(); track wortmeldung.id) {
         @if (wortmeldung.rolle === 'user') {
           <div class="msg-user" data-rolle="user" data-testid="wortmeldung-user">
-            @for (teil of wortmeldung.teile; track $index) {
-              {{ teil.text }}
-            }
+            {{ wortmeldung.text }}
           </div>
         } @else {
           <div class="msg-ai" data-rolle="assistant" data-testid="wortmeldung-assistant">
             <div class="msg-ai__bar"></div>
             <div>
-              <p>
-                @for (teil of wortmeldung.teile; track $index) {
-                  @if (teil.beleg; as beleg) {
-                    <button
-                      type="button"
-                      class="fn"
-                      [class.is-active]="istAktiv(wortmeldung.id, beleg.marker)"
-                      [style.--c]="farbe(beleg.source_id)"
-                      [attr.data-testid]="'beleg-' + beleg.marker"
-                      [attr.title]="beleg.filename + ', Seite ' + beleg.page_number"
-                      (click)="belegGewaehlt.emit({ beleg, wortmeldungId: wortmeldung.id })"
-                    >
-                      {{ beleg.marker }}
-                    </button>
-                  } @else {
-                    {{ teil.text }}
+              @for (block of wortmeldung.bloecke; track $index) {
+                @switch (block.art) {
+                  @case ('punkte') {
+                    <ul>
+                      @for (zeile of block.zeilen; track $index) {
+                        <li>
+                          <ng-container
+                            [ngTemplateOutlet]="stuecke"
+                            [ngTemplateOutletContext]="{
+                              $implicit: zeile,
+                              wortmeldungId: wortmeldung.id,
+                            }"
+                          />
+                        </li>
+                      }
+                    </ul>
+                  }
+                  @case ('nummern') {
+                    <ol>
+                      @for (zeile of block.zeilen; track $index) {
+                        <li>
+                          <ng-container
+                            [ngTemplateOutlet]="stuecke"
+                            [ngTemplateOutletContext]="{
+                              $implicit: zeile,
+                              wortmeldungId: wortmeldung.id,
+                            }"
+                          />
+                        </li>
+                      }
+                    </ol>
+                  }
+                  @default {
+                    <p>
+                      <ng-container
+                        [ngTemplateOutlet]="stuecke"
+                        [ngTemplateOutletContext]="{
+                          $implicit: block.zeilen[0],
+                          wortmeldungId: wortmeldung.id,
+                        }"
+                      />
+                    </p>
                   }
                 }
-              </p>
+              }
 
               @for (beleg of wortmeldung.belege; track beleg.marker) {
                 <button
                   type="button"
                   class="cite"
-                  [class.is-active]="istAktiv(wortmeldung.id, beleg.marker)"
+                  [class.is-active]="!entfernt(beleg) && istAktiv(wortmeldung.id, beleg.marker)"
                   [style.--c]="farbe(beleg.source_id)"
+                  [disabled]="entfernt(beleg)"
+                  [attr.title]="entfernt(beleg) ? 'Die Quelle wurde entfernt.' : null"
                   [attr.data-testid]="'belegquelle-' + beleg.marker"
                   (click)="belegGewaehlt.emit({ beleg, wortmeldungId: wortmeldung.id })"
                 >
@@ -168,3 +194,34 @@
     </button>
   </form>
 </section>
+
+<!--
+  Eine Zeile Antworttext. Der Text steht in eigenen Elementen: Als bloße
+  Interpolation bekäme er links und rechts ein Leerzeichen, und aus
+  „**Umsatz**:“ würde „Umsatz :“.
+-->
+<ng-template #stuecke let-zeile let-wortmeldungId="wortmeldungId">
+  @for (teil of zeile; track $index) {
+    @if (teil.beleg; as beleg) {
+      <button
+        type="button"
+        class="fn"
+        [class.is-active]="!entfernt(beleg) && istAktiv(wortmeldungId, beleg.marker)"
+        [style.--c]="farbe(beleg.source_id)"
+        [disabled]="entfernt(beleg)"
+        [attr.data-testid]="'beleg-' + beleg.marker"
+        [attr.title]="
+          entfernt(beleg)
+            ? 'Die Quelle wurde entfernt.'
+            : beleg.filename + ', Seite ' + beleg.page_number
+        "
+        [textContent]="beleg.marker"
+        (click)="belegGewaehlt.emit({ beleg, wortmeldungId })"
+      ></button>
+    } @else if (teil.fett) {
+      <strong>{{ teil.text }}</strong>
+    } @else {
+      <span>{{ teil.text }}</span>
+    }
+  }
+</ng-template>

@@ -80,13 +80,12 @@ git diff --stat 0d6fb13 cea95f1 -- backend/app/rag backend/app/pdf backend/app/a
 | Lauf | Ergebnis |
 |---|---|
 | Backend mit Supabase | **571 bestanden, 19 abgewaehlt** (398 Unit, 173 Integration) |
-| Frontend (`ng test`) | **409 bestanden** |
+| Frontend (`ng test`) | **420 bestanden** |
 | Browser (`npx playwright test`) | **28 bestanden** |
 | `ruff`, Build, Image samt Rauchtest | sauber |
 
-Die Zahlen stammen aus lokalen Laeufen am 2026-12-31 auf dem Stand von #42, die zum
-Backend mit den danach ergaenzten Tests zur Behauptung ohne Beleg, die zu Frontend und
-Browser mit der Behebung von F-56 und F-57. Das Image baut und prueft nur die CI.
+Die Zahlen stammen aus Laeufen am 2026-12-31, jeweils auf dem Stand des Pull Requests,
+der sie zuletzt geaendert hat. Browser-Tests und Image liefen dabei zuletzt nur in der CI.
 
 Die 19 Abwahlen sind 7 bestehende plus die 12 Faelle der Messmechanik aus AP-M3.
 **Eine steigende Zahl von Abwahlen ist hier kein Alarmzeichen** — die

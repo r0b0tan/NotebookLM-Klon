@@ -3116,3 +3116,21 @@ Dialogs obenauf liegt; `toBeVisible()` war auch mit dem Fehler erfuellt.
 
 **Lehre:** Wer aus einem Dialog einen zweiten oeffnet, stellt ihn in der Vorlage hinter
 den ersten.
+
+## F-58 — Sternchen statt Fettschrift
+
+**Status: behoben am 2026-12-31.** Gefunden von Christoph in der Abnahme von Hand.
+
+**Symptom:** Eine Antwort begann mit `**2023:**`, und was im Verlauf ein eigener Absatz
+war, lief in derselben Zeile weiter.
+
+**Ursache:** Das Modell gliedert laengere Antworten mit Markdown. Der Chat setzte den
+Text unveraendert in einen einzigen Absatz.
+
+**Behebung:** `wortmeldung.ts` gliedert die Antwort in Absaetze, Listen, Fettschrift und
+Ueberschriften. Alles andere bleibt als Text stehen, HTML entsteht dabei nie. Den Prompt
+haben wir nicht angefasst: Die Gliederung hilft beim Lesen, und jede Aenderung dort
+braucht eine neue Messung.
+
+**Lehre:** Das Chatmodell-Double antwortet immer in einem schlichten Satz. Wie eine
+echte Antwort aussieht, zeigt kein Lauf damit.
