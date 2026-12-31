@@ -60,6 +60,8 @@ Detailanalyse zu allem hier: [discovery.md](discovery.md)
 | E-37 | Dokumente werden nacheinander eingelesen | **entschieden** |
 | E-38 | Die Uebersicht bleibt stehen, bis das letzte Dokument eingelesen ist | **entschieden** |
 | E-39 | Werkzeugleiste am Dokument: Zoom und Markierung ausblenden | **entschieden** |
+| E-40 | Das Modell erfaehrt Dateiname und Seite jeder Textstelle | **entschieden** |
+| E-41 | Schwelle als Tor, Rechnen mit Schranke, Verweigern ohne Beleg | **entschieden** |
 
 ---
 
@@ -2057,9 +2059,8 @@ nicht vor.
 
 ## E-41 — Schwelle als Tor, Rechnen mit Schranke, Verweigern ohne Beleg
 
-**Status:** offen · *Die drei Aenderungen hat Christoph am 2026-12-31 beauftragt. Die
-Ausgestaltung und die Messung sind noch nicht bestaetigt. Die Formulierung stammt vom
-Agenten.*
+**Status:** entschieden · *Von Christoph am 2026-12-31 beauftragt, nach der Messung
+gemergt (#44) und am selben Tag bestaetigt. Die Formulierung stammt vom Agenten.*
 
 **Lage:** Von einem Lebenslauf mit acht Textstellen kamen drei beim Modell an, es
 rechnete nicht, und seine Verweigerung trug einen Beleg (F-55).
