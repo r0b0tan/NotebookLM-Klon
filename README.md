@@ -60,9 +60,10 @@ Modellname allein genuegt nicht.
    und einer Suche.
 4. Liegt kein Treffer ueber der Mindestaehnlichkeit, wird **kein Modell
    aufgerufen**. Die Anwendung sagt, dass sie nichts gefunden hat.
-5. Das Modell bekommt die Textstellen **nur durchnummeriert**: `[1]` bis `[k]`,
-   ohne Dateinamen, ohne Seitenzahlen. Belegziffern aus frueheren Durchgaengen
-   werden vorher entfernt (E-24).
+5. Das Modell bekommt die Textstellen durchnummeriert, `[1]` bis `[k]`, jede mit
+   Dateiname und Seite, damit es Angaben aus verschiedenen Dokumenten nicht
+   vermischt (E-40). Nennen soll es beides nicht. Belegziffern aus frueheren
+   Durchgaengen werden vorher entfernt (E-24).
 6. Datei, Seite und Markierung setzt das Backend aus den Datenbankzeilen
    zusammen -- nie das Modell. Eine Ziffer, die es nicht bekommen hat, wird
    verworfen; bleibt kein Beleg uebrig, wird die Modellantwort nicht

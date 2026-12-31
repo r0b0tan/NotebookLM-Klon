@@ -2022,3 +2022,33 @@ Knoepfe, uebernimmt aber die Stufe aus der Quellenansicht. „An die Breite
 anpassen" bleibt offen, siehe E-27.
 
 **Im Video in einem Satz:** _(von mir)_
+
+---
+
+## E-40 — Das Modell erfaehrt Dateiname und Seite jeder Textstelle
+
+**Status:** entschieden · *Von Christoph am 2026-12-31 nach der Messung beauftragt
+und bestaetigt, auch dass sich damit Punkt 1 des Zitatvertrags (ADR 0003) aendert.
+Die Formulierung stammt vom Agenten.*
+
+**Lage:** Das Modell bekam die Textstellen nur nummeriert und konnte nicht erkennen,
+welche aus demselben Bericht stammen. In 11 von 30 Antworten datierte es ein Programm
+aus dem Bericht 2024 auf 2025 (F-53).
+
+**Entscheidung:** Vor jeder Textstelle stehen Dateiname und Seite, und Regel 6 im
+Systemprompt verlangt, Angaben aus verschiedenen Dokumenten getrennt zu nennen. Die
+Belege setzt weiterhin allein das Backend zusammen.
+
+**Verworfen:**
+
+- *Buchstaben statt Namen („Dokument A").* Laesst den Zitatvertrag im Wortlaut und
+  nennt oefter beide Programme richtig (35 statt 15 von 60). Dafuer ist das Jahr in 7
+  von 60 Antworten weiter falsch, mit dem Namen in keiner.
+- *Haeufigste Jahreszahl des Dokuments (AP-M4).* Nicht gemessen, braucht eine
+  Migration und ist fuer beliebige PDFs unsicher.
+
+**Preis:** Die Antwort laesst das Programm von 2024 haeufig ganz weg (45 von 60), und
+das Modell koennte Datei oder Seite im Text nennen. Letzteres kam in 200 Antworten
+nicht vor.
+
+**Im Video in einem Satz:** _(von mir)_
