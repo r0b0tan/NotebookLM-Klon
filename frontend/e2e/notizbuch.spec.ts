@@ -326,11 +326,15 @@ test.describe('Ein Notizbuch benutzen', () => {
       // zu haben.
       await expect(page.getByText(titel)).toHaveCount(0);
 
-      // Auch der direkte Aufruf der Adresse hilft nicht.
+      // Auch der direkte Aufruf der Adresse hilft nicht. Fremdes sieht aus wie
+      // Geloeschtes: ein Hinweis **statt** der Ansicht, nicht ueber ihr (F-54).
       await page.goto(adresse);
-      await expect(page.getByTestId('seitenfehler')).toContainText('Nicht gefunden', {
-        timeout: 20_000,
-      });
+      await expect(page.getByTestId('notizbuch-fehlt')).toContainText(
+        'Dieses Notizbuch gibt es nicht',
+        { timeout: 20_000 },
+      );
+      await expect(page.locator('.workspace')).toHaveCount(0);
+      await expect(page.getByText(titel)).toHaveCount(0);
 
       await abmelden(page);
       await anmelden(page);

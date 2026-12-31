@@ -32,6 +32,17 @@ export function istVerbindungsfehler(fehler: unknown): boolean {
   return fehler instanceof ApiError && fehler.code === 'network_error';
 }
 
+/**
+ * Ob es das Angefragte nicht gibt.
+ *
+ * Fremdes meldet das Backend genauso wie Geloeschtes, damit niemand erfaehrt,
+ * was anderen gehoert. Die Oberflaeche darf deshalb nicht behaupten, etwas sei
+ * geloescht worden.
+ */
+export function istNichtGefunden(fehler: unknown): boolean {
+  return fehler instanceof ApiError && fehler.code === 'not_found';
+}
+
 const UNBEKANNT = 'Unerwarteter Fehler. Bitte später erneut versuchen.';
 
 export async function fehlerAusAntwort(response: Response): Promise<ApiError> {
