@@ -1,9 +1,9 @@
 # Abgabestand
 
-Stand **2026-12-30**, nach dem Merge von #29, erhoben am selben Tag gegen den
-tatsaechlichen Zustand von Repository, Datenbank und CI — nicht aus aelteren
-Notizen uebernommen. Wo eine Zahl steht, steht daneben, womit sie sich nachsehen
-laesst.
+Stand **2026-12-31**, nach dem Merge von #42. Repository, CI, QA-Katalog und Bundle
+sind am selben Tag nachgesehen, nicht aus aelteren Notizen uebernommen. Aeltere
+Messungen tragen ihr Datum. Wo eine Zahl steht, steht daneben, womit sie sich
+nachsehen laesst.
 
 ---
 
@@ -13,9 +13,9 @@ laesst.
 
 | | Stand |
 |---|---|
-| `master` | `cea95f1` — PR #29 am 2026-12-30 gemergt, CI gruen |
+| `master` | `68dcb3b` — PR #42 am 2026-12-31 gemergt, CI gruen |
 | Offene Pull Requests | keiner mit Code |
-| Nicht integriert | nichts, auf `origin` liegt nur noch `master` |
+| Nicht integriert | nichts an der Anwendung. Neben `master` liegen auf `origin` noch Branches bereits gemergter PRs (#40, #42 bis #45) |
 
 ```bash
 git log --oneline -3 origin/master
@@ -23,12 +23,21 @@ gh pr list --state open
 git ls-remote --heads origin
 ```
 
-Seit dem Stand vom 2026-12-29 sind drei Pull Requests dazugekommen:
+Seit dem Stand vom 2026-12-29 dazugekommen:
 
 * **#27** — die Messungen AP-M3 bis AP-M5, nur Dokumentation und Messmechanik.
 * **#28** — die neue Oberflaeche nach den Design-Referenzen (E-35, E-36), dazu
   Umbenennen, Herunterladen und Entfernen einer Quelle und die Tests aus AP-01.
 * **#29** — mehrere grosse PDFs zugleich gehen nicht mehr verloren (F-51, E-37).
+* **#31 bis #33, #35, #43** — Bedienung: Uebersicht bleibt bis zum letzten Dokument
+  stehen (E-38), falsche Einstellungen verhindern den Start, klarere Meldungen,
+  Werkzeugleiste am PDF (E-39), Seitenzahl zum Eintippen.
+* **#36, #39** — zweispaltige Seiten werden Spalte fuer Spalte gelesen, Tabellen dabei
+  nicht mehr zerrissen (F-52).
+* **#41, #44** — das Modell kennt Dateiname und Seite (E-40) und darf rechnen. Steht
+  die Antwort nicht in den Textstellen, haengt daran kein Beleg mehr (F-53, F-55, E-41).
+* **#42** — ein geloeschtes Notizbuch nimmt keine Uploads mehr an (F-54).
+* **#30, #34, #37, #38, #40, #45** — nur Dokumentation und Messungen.
 
 ### Was die Anwendung kann, mit echtem Modell geprueft
 
@@ -95,14 +104,14 @@ Geordnet nach den neun Anforderungen des Arbeitgebers
 | # | Punkt | Stand |
 |---|---|---|
 | **A-1** | **Oeffentliches Deployment mit Testzugang** | Image, Compose-Aufbau und nginx-Server-Block sind fertig und lokal gegen einen echten nginx geprueft. **Auf keinem Server gelaufen.** Es fehlen: Supabase-Produktivinstanz, Hostname, Zertifikat, die beiden Pruefkonten. ACME und certbot sind ungetestet. |
-| **A-2** | **Manuelle Abnahme der Kernworkflows** | Der QA-Katalog hat **58 Faelle**, davon **29 ohne automatische Entsprechung** und 3 mit teilweiser. Keiner ist abgehakt. Das ist der einzige Punkt, der den *Eindruck* der Anwendung prueft. |
+| **A-2** | **Manuelle Abnahme der Kernworkflows** | Der QA-Katalog hat **62 Faelle**, davon **29 ohne automatische Entsprechung** und 4 mit teilweiser. Keiner ist abgehakt. Das ist der einzige Punkt, der den *Eindruck* der Anwendung prueft. |
 
 Beides ist ausdruecklich gefordert und nicht ersetzbar: Ein Testzugang ist Teil
 der Aufgabenstellung, und die automatischen Tests pruefen Einzelteile, nicht die
 Benutzbarkeit. Die Zahl der Faelle steht im Katalog selbst:
 
 ```bash
-grep -cE '^\| QA-[0-9]+' docs/qa-katalog.md                  # erwartet: 58
+grep -cE '^\| QA-[0-9]+' docs/qa-katalog.md                  # erwartet: 62
 grep -E '^\| QA-[0-9]+' docs/qa-katalog.md | grep -c '| nein |$'   # erwartet: 29
 ```
 
@@ -122,13 +131,13 @@ Dokumentiert, eingegrenzt, mit Begruendung liegen gelassen. B-2 (AP-01) und B-3
 | # | Punkt | Warum vertretbar |
 |---|---|---|
 | **B-1** | **Verwaiste Storage-Objekte beim Loeschen** (AP-S1). `DELETE /api/notebooks/{id}` loescht die Zeile, das Schema kaskadiert auf `sources`, `chunks`, `messages` — **die PDFs bleiben liegen**. Gemessen am 2026-12-30 auf der lokalen Testinstanz: **1186 verwaiste Objekte, 277 MB** von 16 202 Objekten insgesamt, am Vortag waren es 963. Fuer das Loeschen einer einzelnen Quelle ist es seit #28 geloest. | Kein Datenleck: Die Objekte sind durch RLS und den Pfad weiterhin nur dem Eigentuemer zugaenglich, und die Zeile ist weg. Es ist eine Platzfrage, kein Sicherheitsmangel. Ein Fix ohne vorherigen fehlschlagenden Test waere schlechter als die Luecke. |
-| **B-4** | **Funktionspruefung mit gewoehnlichen einspaltigen PDFs ist duenn.** Die Testfixtures sind einspaltige, mit reportlab erzeugte Dokumente und decken Extraktion, Chunking, Rotation und CropBox ab; AP-M1 hat mit `rag.pdf` die ganze Kette samt echtem Modell gefahren. **Aber:** Antwortqualitaet mit echtem Modell ist an gewoehnlichen Dokumenten nur mit *einer* Frage und einer Folgefrage geprueft, und nie an einem realen, nicht selbst erzeugten einspaltigen PDF. | Die Mechanik ist breit abgesichert; unbekannt ist die Antwortqualitaet, nicht die Funktion. Ein kurzer Durchgang mit einem realen einspaltigen PDF waere trotzdem die billigste verbleibende Absicherung. |
+| **B-4** | **Funktionspruefung mit gewoehnlichen einspaltigen PDFs ist duenn.** Die Testfixtures sind einspaltige, mit reportlab erzeugte Dokumente und decken Extraktion, Chunking, Rotation und CropBox ab; AP-M1 hat mit `rag.pdf` die ganze Kette samt echtem Modell gefahren. Seit F-55 kommt ein realer Lebenslauf von zwei Seiten mit sechs Fragen dazu. **Aber:** An einem laengeren realen Dokument mit gewoehnlichem Fliesstext ist die Antwortqualitaet nicht geprueft. | Die Mechanik ist breit abgesichert; unbekannt ist die Antwortqualitaet, nicht die Funktion. Ein kurzer Durchgang mit einem realen einspaltigen PDF waere trotzdem die billigste verbleibende Absicherung. |
 | **B-5** | **Mobile Benutzbarkeit nur teilweise geprueft.** Vier Browsertests fahren schmale Geraete (`frontend/e2e/notizbuch.spec.ts`); QA-50 — PDF und Markierung auf schmalem Geraet — und QA-51 — Bedienung auf einem echten Telefon — sind von Hand offen. Der Betrachter beginnt in Naturgroesse (595 Pixel), auf einem Telefon muss man dann waagerecht schieben; verkleinern laesst sich die Seite in der Quellenansicht, in der Fundstellen-Blase gibt es keine Zoomknoepfe (E-39). | Die Erreichbarkeit aller Schritte ist automatisch abgesichert, der Leseeindruck des Viewers nicht. „Auf Breite einpassen“ waere eine neue Funktion. |
 | **B-6** | **Die Modellantwort als Blockliste.** `answer.py` faellt bei einem Nicht-String auf `str(...)` zurueck. | Mit `gpt-6-luna` und `langchain-openai` 1.8.11 gemessen: kommt als `str`. Nicht widerlegt, nur heute nicht eingetreten. |
 | **B-7** | **`MARKER` versteht keine Belegspannen** wie `[1]–[7]`. Solche Antworten werden durch `NO_VALID_CITATION` ersetzt. | Der Zitatvertrag haelt — die Anwendung liefert lieber nichts als einen unbelegten Satz. In den 400 Durchgaengen aus AP-M5 kam es nicht vor, in den beiden Messungen zu B-11 zweimal unter 357 und viermal unter 280, in der letzten Messung zu AP-M3 achtmal unter 120. Jedes Mal lautete die Antwort ohnehin, dass die Angabe fehlt. |
 | **B-8** | **Eine Warteschlange fuer alle.** Dokumente werden nacheinander eingelesen (E-37), ueber alle Nutzer hinweg und strikt der Reihe nach. Ein einseitiges PDF wartet, bis die grossen davor fertig sind. Bleibt das Lesen eines PDFs endlos haengen, stehen alle folgenden bis zum Neustart. | Die Oberflaeche zeigt „In Warteschlange“. Parallel gingen Dokumente verloren, und schneller war es kaum: 189 gegen 236 Sekunden. Ein endlos haengendes PDF ist bisher nicht beobachtet. |
 | **B-9** | **Ein laufender Upload haelt die API an.** `upload_source` schreibt synchron in den Storage und blockiert dabei die Ereignisschleife, also auch Statusabfragen und Chat anderer. | Aus dem Code gelesen, nicht als Fehler beobachtet. Lokal hoechstens gut eine Sekunde je Datei, gegen ein entferntes Supabase vermutlich mehr. |
-| **B-10** | **Das Bundle liegt 27 kB ueber dem Budget** von 500 kB. Der Build warnt. | Die Warnung steht bewusst da, statt die Grenze anzuheben. |
+| **B-10** | **Das Bundle liegt 28 kB ueber dem Budget** von 500 kB. Der Build warnt. | Die Warnung steht bewusst da, statt die Grenze anzuheben. |
 | **B-11** | **Fragen nach mehreren Dingen zugleich werden oft unvollstaendig beantwortet** (QA-23). Das Modell bekommt die acht aehnlichsten Textstellen, und ein Teil der Frage kann die uebrigen verdraengen. Die Anwendung sagt dann, zu diesem Teil stehe nichts in den Quellen, obwohl es dort steht. | Einzeln gefragt, kommt die Angabe meist. Zwoelf Textstellen beheben den gemeldeten Fall (`docs/messungen/qa-23-anzahl-textstellen.md`). An den Geschaeftsberichten beantworten sie seit F-52 zwei von zehn schweren Fragen mehr richtig, eine dritte aber mit falscher Zahl und Beleg statt mit „nicht angegeben“. Mehrteilige Fragen loesen sie dort nicht. Empfohlen ist deshalb, bei acht zu bleiben, gemessen am 2026-12-31: `docs/messungen/qa-23-nach-spaltentrennung.md`. |
 
 ### 2.3 Optionale Weiterentwicklungen
@@ -141,6 +150,7 @@ Untersucht und bewusst **nicht** umgesetzt:
 | **C-2** | **Dokumentkennzeichnung im Prompt** (AP-M4). | Am 2026-12-31 in anderer Form eingebaut: Dateiname und Seite statt der haeufigsten Jahreszahl (E-40). Angaben aus zwei Berichten werden nicht mehr vermischt, die Antworten sind aber oft unvollstaendig, und F-01 bleibt in knapp der Haelfte der Antworten falsch. Geprueft nur mit drei Berichten eines Konzerns, siehe `docs/messungen/ap-m4-vergleich.md`. |
 | **C-3** | **Strukturerhaltende Extraktion** (Spike). | Zurueckgestellt, nicht begonnen. |
 | **C-4** | Passwort-Reset, Antwort-Streaming, Content-Blockliste als Abwehr. | Steht nicht in den neun Anforderungen. |
+| **C-5** | **Dateiname und Seitenkopf vor dem Einbetten** (#45). | In dieser Form nicht weiterverfolgen, gemessen am 2026-12-31: Einer von vier offenen Werten wird gefunden, zwei bisher gefundene fallen heraus. Siehe `docs/messungen/kontext-einbettung.md`. |
 
 ### 2.4 Nicht begonnen
 
