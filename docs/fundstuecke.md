@@ -3206,3 +3206,35 @@ Instanz: ohne die Migration 141 von 177 Integrationstests rot, mit ihr alle grue
 **Lehre:** Eine lokale Instanz prueft nur, was sie mit der echten gemeinsam hat. Rechte, die
 aus einer Voreinstellung kommen, stehen in keiner Migration und fallen deshalb erst dort auf,
 wo die Voreinstellung eine andere ist.
+
+## F-62 — Ein grosser Bericht liess sich in Produktion nicht speichern
+
+**Status: behoben am 2026-12-31.** Gefunden von Christoph am ersten Tag in Produktion.
+
+**Symptom:** Ein Geschaeftsbericht mit 355 Seiten wurde gelesen und eingebettet, dann stand
+dort „Verarbeitung fehlgeschlagen". Im Log: `canceling statement due to statement timeout`
+(`57014`).
+
+**Ursache:** Alle Textstellen gingen in einem einzigen Insert an die Datenbank, bei diesem
+Bericht rund 3300 Zeilen mit je einem Vektor aus 1536 Zahlen, zusammen 116 MB. Supabase bricht
+eine Anweisung nach acht Sekunden ab.
+
+**Behebung:**
+
+* Gespeichert wird in Paketen zu 100. Scheitert eines, werden die schon gespeicherten wieder
+  geloescht. „Wird gespeichert" hat jetzt einen Balken.
+* `match_chunks` findet nur noch Quellen mit Status `ready`. Der eine Insert hatte nebenbei
+  zugesichert, dass nie ein halbes Dokument in der Datenbank liegt. Mit Paketen gilt das nicht
+  mehr, und nach einem Absturz mitten im Speichern bliebe die Haelfte sogar durchsuchbar.
+* `citations.chunk_id` hat einen Index. Das Loeschen einer grossen Quelle ist ebenfalls eine
+  einzige Anweisung unter demselben Limit. Gemessen bei 3281 Textstellen und rund 4700 Zitaten:
+  33 statt 1158 ms.
+
+**Warum es vorher nicht auffiel:** Lokal gilt dasselbe Limit, aber die Datenbank ist schneller;
+derselbe Insert braucht dort keine drei Sekunden. Und mit dem Embedding-Double faellt es erst
+recht nicht auf: Seine Vektoren bestehen fast nur aus Nullen, der Insert ist viel kleiner.
+Nachgestellt ist der Fehler mit dicht besetzten Vektoren und einem Limit von 1,5 Sekunden: Der
+alte Code scheitert mit demselben `57014`, der neue speichert alles.
+
+**Lehre:** Ein Zeitlimit prueft man nicht auf dem schnelleren Rechner. Und wer eine einzelne
+Anweisung in mehrere teilt, muss fragen, was sie nebenbei zugesichert hat.
