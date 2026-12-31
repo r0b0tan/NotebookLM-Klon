@@ -24,6 +24,7 @@ class ErrorCode(StrEnum):
     TOO_MANY_PAGES = "too_many_pages"
     PDF_UNREADABLE = "pdf_unreadable"
     PDF_ENCRYPTED = "pdf_encrypted"
+    PDF_TOO_COMPLEX = "pdf_too_complex"
     NO_EXTRACTABLE_TEXT = "no_extractable_text"
     UPLOAD_FAILED = "upload_failed"
     DELETE_FAILED = "delete_failed"
@@ -62,6 +63,7 @@ DAUERHAFTE_FEHLER: frozenset[ErrorCode] = frozenset(
         ErrorCode.TOO_MANY_PAGES,
         ErrorCode.PDF_UNREADABLE,
         ErrorCode.PDF_ENCRYPTED,
+        ErrorCode.PDF_TOO_COMPLEX,
         ErrorCode.NO_EXTRACTABLE_TEXT,
     }
 )
@@ -78,6 +80,7 @@ MESSAGES: dict[ErrorCode, str] = {
     ErrorCode.TOO_MANY_PAGES: "Das Dokument hat zu viele Seiten.",
     ErrorCode.PDF_UNREADABLE: "Die Datei konnte nicht gelesen werden.",
     ErrorCode.PDF_ENCRYPTED: "Das PDF ist passwortgeschützt.",
+    ErrorCode.PDF_TOO_COMPLEX: "Das Dokument ist zu umfangreich.",
     ErrorCode.NO_EXTRACTABLE_TEXT: (
         "Das PDF enthält keinen auslesbaren Text. "
         "Gescannte Dokumente werden nicht unterstützt."

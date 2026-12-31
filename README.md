@@ -342,7 +342,8 @@ Produktionsbuild nicht enthalten.
 Background-Task im selben Prozess, hoechstens `INGESTION_CONCURRENCY` Dokumente
 zugleich. Beides gilt je Prozess: Mit mehreren Workern vervielfachte sich die
 Grenze, und ein Worker hielte Quellen, die bei einem anderen warten, nach
-`INGESTION_TIMEOUT_SECONDS` fuer abgebrochen (F-51).
+`INGESTION_TIMEOUT_SECONDS` fuer abgebrochen (F-51). Nur das PDF selbst liest ein
+eigener Prozess, begrenzt in Speicher und Zeit (F-63).
 
 ### Die Anwendungstests gegen das Image fahren
 

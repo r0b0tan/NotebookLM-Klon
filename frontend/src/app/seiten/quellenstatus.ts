@@ -74,6 +74,7 @@ const DAUERHAFT = new Set([
   'too_many_pages',
   'pdf_unreadable',
   'pdf_encrypted',
+  'pdf_too_complex',
   'no_extractable_text',
 ]);
 
@@ -85,6 +86,7 @@ const AUSWEG: Record<string, string> = {
   too_many_pages: 'Bitte ein kürzeres Dokument hochladen.',
   pdf_unreadable: 'Bitte eine unbeschädigte Fassung hochladen.',
   pdf_encrypted: 'Bitte ein PDF ohne Passwortschutz hochladen.',
+  pdf_too_complex: 'Bitte das Dokument aufteilen und einzeln hochladen.',
   no_extractable_text: 'Bitte ein PDF mit auslesbarem Text hochladen.',
 };
 
@@ -95,6 +97,7 @@ const FEHLER_TEXT: Record<string, string> = {
   too_many_pages: 'Zu viele Seiten.',
   pdf_unreadable: 'Datei konnte nicht gelesen werden.',
   pdf_encrypted: 'PDF ist passwortgeschützt.',
+  pdf_too_complex: 'Dokument ist zu umfangreich.',
   no_extractable_text: 'Kein auslesbarer Text — gescannte PDFs werden nicht unterstützt.',
   embedding_failed: 'Konnte nicht durchsuchbar gemacht werden.',
   ingestion_failed: 'Verarbeitung fehlgeschlagen.',

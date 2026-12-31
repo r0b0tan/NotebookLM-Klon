@@ -28,6 +28,14 @@ class Settings(BaseSettings):
 
     max_upload_bytes: int = Field(default=26_214_400, alias="MAX_UPLOAD_BYTES")
     max_pages_per_pdf: int = Field(default=400, alias="MAX_PAGES_PER_PDF")
+    # Die Seitengrenze sagt nichts darueber, wie viel auf einer Seite steht. Drei
+    # Geschaeftsberichte mit 312 bis 355 Seiten brauchten hoechstens 3281
+    # Textstellen, 211 MB und lokal 46 Sekunden. Der Speicher gilt fuer den
+    # Prozess, der das PDF liest, und muss samt Server in `mem_limit` aus
+    # compose.yaml passen. Siehe F-63.
+    max_chunks_per_pdf: int = Field(default=8000, ge=1, alias="MAX_CHUNKS_PER_PDF")
+    pdf_memory_limit_mb: int = Field(default=600, ge=100, alias="PDF_MEMORY_LIMIT_MB")
+    pdf_timeout_seconds: int = Field(default=300, ge=1, alias="PDF_TIMEOUT_SECONDS")
     # Obergrenze fuer die Modellkosten je Nutzer. 0 schaltet die Grenze ab -
     # nur fuer Tests gedacht, nicht fuer den Betrieb.
     max_questions_per_day: int = Field(default=50, alias="MAX_QUESTIONS_PER_DAY")

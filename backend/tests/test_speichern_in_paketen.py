@@ -21,6 +21,7 @@ from postgrest.exceptions import APIError
 from app.errors import ErrorCode
 from app.pdf.chunking import Chunk
 from app.pdf.extract import Rect
+from app.pdf.leser import Gelesen
 from app.rag import ingest as ingest_modul
 from app.rag.ingest import IngestionError
 
@@ -160,9 +161,9 @@ def _einlesen(monkeypatch, db: DatenbankDouble, anzahl: int, source_id: str = "s
         for i in range(anzahl)
     ]
     monkeypatch.setattr(ingest_modul, "_download", lambda *_a, **_k: b"egal")
-    monkeypatch.setattr(ingest_modul, "_seitenzahl", lambda _d: 355)
-    monkeypatch.setattr(ingest_modul, "_extract", lambda *_a, **_k: [object()] * 355)
-    monkeypatch.setattr(ingest_modul, "chunk_document", lambda *_a, **_k: chunks)
+    monkeypatch.setattr(
+        ingest_modul, "_lesen", lambda *_a, **_k: Gelesen(seiten=355, chunks=tuple(chunks))
+    )
     monkeypatch.setattr(ingest_modul, "get_embeddings", lambda _s: ModellDouble())
     monkeypatch.setattr(ingest_modul, "embedding_kennung", lambda _s: "double:3")
     return ingest_modul.ingest_source(

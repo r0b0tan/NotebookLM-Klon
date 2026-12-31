@@ -18,6 +18,14 @@ describe('Was bei einer gescheiterten Quelle angeboten wird', () => {
     );
   });
 
+  it('raet bei einem zu umfangreichen Dokument zum Aufteilen', () => {
+    const quelle = gescheitert('pdf_too_complex');
+    expect(wiederholbar(quelle)).toBe(false);
+    expect(fehlschlagText(quelle)).toBe(
+      'akte.pdf: Dokument ist zu umfangreich. Bitte das Dokument aufteilen und einzeln hochladen.',
+    );
+  });
+
   it('laesst eine Stoerung weiterhin wiederholen', () => {
     for (const code of ['embedding_failed', 'ingestion_interrupted', 'upload_failed']) {
       expect(wiederholbar(gescheitert(code)), code).toBe(true);
