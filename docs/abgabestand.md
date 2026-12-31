@@ -1,6 +1,6 @@
 # Abgabestand
 
-Stand **2026-12-31**, nach dem Merge von #59. Repository, CI, QA-Katalog und Bundle
+Stand **2026-12-31**, nach dem Merge von #60. Repository, CI, QA-Katalog und Bundle
 sind am selben Tag nachgesehen, nicht aus aelteren Notizen uebernommen. Aeltere
 Messungen tragen ihr Datum. Wo eine Zahl steht, steht daneben, womit sie sich
 nachsehen laesst.
@@ -13,9 +13,9 @@ nachsehen laesst.
 
 | | Stand |
 |---|---|
-| `master` | `2f5503d` — PR #59 am 2026-12-31 gemergt, CI gruen |
-| Offene Pull Requests | keiner mit Code |
-| Nicht integriert | nichts an der Anwendung. Neben `master` liegen auf `origin` noch Branches bereits gemergter PRs (#54 bis #57, #59) |
+| `master` | `8dc0aee` — PR #60 am 2026-12-31 gemergt |
+| Offene Pull Requests | die Grenzen aus dem Security-Audit |
+| Nicht integriert | nur das aus der Zeile darueber. Neben `master` liegen auf `origin` noch Branches bereits gemergter PRs |
 
 ```bash
 git log --oneline -3 origin/master
@@ -45,6 +45,8 @@ Seit dem Stand vom 2026-12-29 dazugekommen:
 * **#51** — Folgefragen werden fuer die Suche ausformuliert (E-21).
 * **#56 bis #59** — fuer den Betrieb: Skript fuer die Konten, einstellbarer Port,
   Rechte des Service-Clients (F-61), Registrierung auch in der Konfiguration aus.
+* **#60** — grosse Berichte lassen sich auch in Produktion speichern, und die Suche
+  findet nur fertig eingelesene Quellen (F-62).
 * **#30, #34, #37, #38, #40, #45, #47, #52, #53** — nur Dokumentation, Messungen und
   Entwicklungsskripte.
 
@@ -112,7 +114,7 @@ Geordnet nach den neun Anforderungen des Arbeitgebers
 | # | Punkt | Stand |
 |---|---|---|
 | **A-1** | **Oeffentliches Deployment mit Testzugang** | **In Betrieb seit dem 2026-12-31** unter <https://notebook.christophbauer.dev>, mit beiden Pruefkonten. Anmelden, Hochladen, Fragen und der Sprung zum Beleg sind dort mit echtem Modell geprueft. **Noch nicht abgenommen**, es fehlen: die Gegenprobe mit einem zweiten Konto, ein Upload nahe 25 MB und die Messung unten. Vor der Abgabe gehoert Supabase auf den Pro-Plan (E-12), sonst pausiert das Projekt nach einer Woche ohne Aktivitaet. |
-| **A-2** | **Manuelle Abnahme der Kernworkflows** | Der QA-Katalog hat **62 Faelle**, davon **29 ohne automatische Entsprechung** und 4 mit teilweiser. Keiner ist abgehakt. Das ist der einzige Punkt, der den *Eindruck* der Anwendung prueft. |
+| **A-2** | **Manuelle Abnahme der Kernworkflows** | Der QA-Katalog hat **62 Faelle**, davon **29 ohne automatische Entsprechung** und 4 mit teilweiser. **Christoph hat am 2026-12-31 alle durchgesehen und abgenommen**, lokal und auf einem echten Telefon. Was dabei auffiel, ist mit F-56 bis F-60 behoben. |
 
 Beides ist ausdruecklich gefordert und nicht ersetzbar: Ein Testzugang ist Teil
 der Aufgabenstellung, und die automatischen Tests pruefen Einzelteile, nicht die
@@ -123,8 +125,8 @@ grep -cE '^\| QA-[0-9]+' docs/qa-katalog.md                  # erwartet: 62
 grep -E '^\| QA-[0-9]+' docs/qa-katalog.md | grep -c '| nein |$'   # erwartet: 29
 ```
 
-**A-2 ist jetzt der groessere Brocken.** Was im Betrieb geprueft ist und was nicht,
-steht im [README](../README.md#stand-des-betriebs).
+**Offen ist damit nur noch A-1.** Was im Betrieb geprueft ist und was nicht, steht im
+[README](../README.md#stand-des-betriebs).
 
 **Zum Deployment gehoert eine Messung:** drei grosse PDFs zugleich auf dem
 Zielserver. Lokal lag die Speicherspitze dabei bei 771 MB, der Container darf
@@ -140,7 +142,7 @@ Dokumentiert, eingegrenzt, mit Begruendung liegen gelassen. B-2 (AP-01) und B-3
 |---|---|---|
 | **B-1** | **Verwaiste Storage-Objekte beim Loeschen** (AP-S1). `DELETE /api/notebooks/{id}` loescht die Zeile, das Schema kaskadiert auf `sources`, `chunks`, `messages` — **die PDFs bleiben liegen**. Gemessen am 2026-12-30 auf der lokalen Testinstanz: **1186 verwaiste Objekte, 277 MB** von 16 202 Objekten insgesamt, am Vortag waren es 963. Fuer das Loeschen einer einzelnen Quelle ist es seit #28 geloest. | Kein Datenleck: Die Objekte sind durch RLS und den Pfad weiterhin nur dem Eigentuemer zugaenglich, und die Zeile ist weg. Es ist eine Platzfrage, kein Sicherheitsmangel. Ein Fix ohne vorherigen fehlschlagenden Test waere schlechter als die Luecke. |
 | **B-4** | **Funktionspruefung mit gewoehnlichen einspaltigen PDFs ist duenn.** Die Testfixtures sind einspaltige, mit reportlab erzeugte Dokumente und decken Extraktion, Chunking, Rotation und CropBox ab; AP-M1 hat mit `rag.pdf` die ganze Kette samt echtem Modell gefahren. Seit F-55 kommt ein realer Lebenslauf von zwei Seiten mit sechs Fragen dazu. **Aber:** An einem laengeren realen Dokument mit gewoehnlichem Fliesstext ist die Antwortqualitaet nicht geprueft. | Die Mechanik ist breit abgesichert; unbekannt ist die Antwortqualitaet, nicht die Funktion. Ein kurzer Durchgang mit einem realen einspaltigen PDF waere trotzdem die billigste verbleibende Absicherung. |
-| **B-5** | **Mobile Benutzbarkeit nur teilweise geprueft.** Fuenf Browsertests fahren schmale Geraete (`frontend/e2e/notizbuch.spec.ts`); QA-50 — PDF und Markierung auf schmalem Geraet — und QA-51 — Bedienung auf einem echten Telefon — sind von Hand offen. Der Betrachter beginnt in Naturgroesse (595 Pixel), auf einem Telefon muss man dann waagerecht schieben; verkleinern laesst sich die Seite in der Quellenansicht, in der Fundstellen-Blase gibt es keine Zoomknoepfe (E-39). | Die Erreichbarkeit aller Schritte ist automatisch abgesichert, der Leseeindruck des Viewers nicht. „Auf Breite einpassen“ waere eine neue Funktion. |
+| **B-5** | **PDF auf dem Telefon nur mit waagerechtem Schieben.** Fuenf Browsertests fahren schmale Geraete (`frontend/e2e/notizbuch.spec.ts`); QA-50 — PDF und Markierung auf schmalem Geraet — und QA-51 — Bedienung auf einem echten Telefon — sind von Hand abgenommen. Der Betrachter beginnt in Naturgroesse (595 Pixel), auf einem Telefon muss man dann waagerecht schieben; verkleinern laesst sich die Seite in der Quellenansicht, in der Fundstellen-Blase gibt es keine Zoomknoepfe (E-39). | Alle Schritte sind erreichbar. „Auf Breite einpassen“ waere eine neue Funktion. |
 | **B-6** | **Die Modellantwort als Blockliste.** `answer.py` faellt bei einem Nicht-String auf `str(...)` zurueck. | Mit `gpt-6-luna` und `langchain-openai` 1.8.11 gemessen: kommt als `str`. Nicht widerlegt, nur heute nicht eingetreten. |
 | **B-7** | **`MARKER` versteht keine Belegspannen** wie `[1]–[7]`. Solche Antworten werden durch `NO_VALID_CITATION` ersetzt. | Der Zitatvertrag haelt — die Anwendung liefert lieber nichts als einen unbelegten Satz. In den 400 Durchgaengen aus AP-M5 kam es nicht vor, in den beiden Messungen zu B-11 zweimal unter 357 und viermal unter 280, in der letzten Messung zu AP-M3 achtmal unter 120. Jedes Mal lautete die Antwort ohnehin, dass die Angabe fehlt. |
 | **B-8** | **Eine Warteschlange fuer alle.** Dokumente werden nacheinander eingelesen (E-37), ueber alle Nutzer hinweg und strikt der Reihe nach. Ein einseitiges PDF wartet, bis die grossen davor fertig sind. Bleibt das Lesen eines PDFs endlos haengen, stehen alle folgenden bis zum Neustart. | Die Oberflaeche zeigt „In Warteschlange“. Parallel gingen Dokumente verloren, und schneller war es kaum: 189 gegen 236 Sekunden. Ein endlos haengendes PDF ist bisher nicht beobachtet. |
@@ -170,11 +172,9 @@ Untersucht und bewusst **nicht** umgesetzt:
 
 ## 3. Was zuerst
 
-1. **A-1 abschliessen:** Gegenprobe mit einem zweiten Konto, ein grosser Upload, die
+1. **#60 und die Grenzen aus dem Audit einspielen.** Ohne #60 scheitern dort grosse Berichte.
+2. **A-1 abschliessen:** Gegenprobe mit einem zweiten Konto, ein grosser Upload, die
    Messung mit drei grossen PDFs, Supabase auf Pro.
-2. **A-2 manuelle Abnahme**, lokal, zuerst die 29 Faelle ohne automatische
-   Entsprechung. Die Oberflaeche ist seit #28 neu, frueheres Ausprobieren zaehlt
-   nicht.
 3. **D-1 Loom**, danach.
 
 Alles unter 2.3 bleibt liegen. Die Messungen sind das Ergebnis; sie zu einer
