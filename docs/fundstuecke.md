@@ -3180,3 +3180,29 @@ sonst laege sie auf dessen Knoepfen.
 
 **Lehre:** Die Referenz zeigt jeden Zustand fuer sich. Was passiert, wenn zwei zusammentreffen,
 steht dort nicht, und eine woertliche Uebernahme erbt genau das.
+
+## F-61 — Der Service-Client haette in Produktion nichts schreiben duerfen
+
+**Status: behoben am 2026-12-31**, bevor die Produktivinstanz ihre Tabellen bekam.
+
+**Symptom:** Keines. Alle Tests waren gruen, lokal wie in der CI.
+
+**Ursache:** `service_role` umgeht Row Level Security, braucht aber trotzdem Rechte auf den
+Tabellen. Die Migrationen vergaben sie nur an `authenticated`. Lokal bekam `service_role` sie
+aus den Voreinstellungen, die neuen Tabellen in `public` alle Rechte mitgeben. Im neuen
+gehosteten Projekt fehlen darin Lesen, Anlegen, Aendern und Loeschen.
+
+**Warum gefaehrlich:** Anmelden und Notizbuecher anlegen haetten funktioniert, erst der erste
+Upload waere gescheitert. Auch die Pruefung vor dem Start haette nichts gemerkt: Sie fragt eine
+Tabelle mit dem oeffentlichen Schluessel ab, und der wird in beiden Faellen abgewiesen.
+
+**Gefunden durch:** Einen Blick in `pg_default_acl` beider Instanzen vor `db push`.
+
+**Behebung:** Eine Migration mit ausdruecklichem `grant` fuer `service_role`, und
+`auto_expose_new_tables: false` in `supabase/config.jsonc`. Damit gibt auch eine frische lokale
+Instanz und die in der CI nichts mehr stillschweigend mit. Nachgewiesen an einer solchen
+Instanz: ohne die Migration 141 von 177 Integrationstests rot, mit ihr alle gruen.
+
+**Lehre:** Eine lokale Instanz prueft nur, was sie mit der echten gemeinsam hat. Rechte, die
+aus einer Voreinstellung kommen, stehen in keiner Migration und fallen deshalb erst dort auf,
+wo die Voreinstellung eine andere ist.
