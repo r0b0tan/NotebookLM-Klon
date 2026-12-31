@@ -2959,7 +2959,8 @@ Jetzt zaehlen diese Schreibweisen mit. Die abgerissenen Zahlenzeilen gingen von
 167 auf 97 zurueck, die Spaltentrennung bleibt gleich gut (nach einem
 nachgebauten Mass wie oben 73,7, 70,2 und 70,0 %, vorher wie nachher). Der Preis:
 Auf wenigen Seiten haengt eine Diagrammzeile wieder am Satz daneben, etwa auf
-IB2023 S. 121. Die Messungen vom selben Tag entstanden vor dieser Korrektur.
+IB2023 S. 121. AP-M3 ist danach wiederholt: weiterhin sechs von zehn richtig,
+siehe `docs/messungen/ap-m3-nach-tabellenkorrektur.md`.
 
 **Lehre:**
 

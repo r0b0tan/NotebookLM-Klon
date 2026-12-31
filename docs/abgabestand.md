@@ -45,8 +45,9 @@ Seit dem Stand vom 2026-12-29 sind drei Pull Requests dazugekommen:
   Fragen an drei Geschaeftsberichte beantwortet die Anwendung seit der
   Spaltentrennung (F-52) sechs richtig, in der Baseline zu AP-M3 waren es drei.
   Bei drei Fragen sagt sie, die Angabe fehle, obwohl sie im Dokument steht. Eine
-  beantwortet sie meist falsch und mit Beleg. Siehe
-  `docs/messungen/ap-m3-nach-spaltentrennung.md`.
+  beantwortet sie meist falsch und mit Beleg. Die Tabellenkorrektur vom 2026-12-31
+  aendert daran nichts. Siehe `docs/messungen/ap-m3-nach-spaltentrennung.md` und
+  `docs/messungen/ap-m3-nach-tabellenkorrektur.md`.
 * **Mehrere grosse PDFs zugleich kommen an.** Drei Geschaeftsberichte mit
   zusammen 985 Seiten, gleichzeitig hochgeladen: alle drei bereit nach
   236 Sekunden. Vor #29 gingen zwei von dreien verloren (F-51).
@@ -54,7 +55,8 @@ Seit dem Stand vom 2026-12-29 sind drei Pull Requests dazugekommen:
 Suche, Prompt, Zitatpruefung und Zerlegung sind seit dem 2026-12-29
 unveraendert, **die Extraktion nicht**: Seit F-52 werden Spalten nacheinander
 gelesen. AP-M3 und der Vergleich von acht und zwoelf Textstellen aus QA-23 sind
-danach am 2026-12-31 wiederholt. AP-M5 ist es nicht und beschreibt fuer die
+danach am 2026-12-31 wiederholt, AP-M3 noch einmal nach der Tabellenkorrektur
+(#39), der Vergleich nicht. AP-M5 ist gar nicht wiederholt und beschreibt fuer die
 Geschaeftsberichte den Stand davor. Die Gegenprobe gilt fuer den Stand bis #29:
 
 ```bash
@@ -120,7 +122,7 @@ Dokumentiert, eingegrenzt, mit Begruendung liegen gelassen. B-2 (AP-01) und B-3
 | **B-4** | **Funktionspruefung mit gewoehnlichen einspaltigen PDFs ist duenn.** Die Testfixtures sind einspaltige, mit reportlab erzeugte Dokumente und decken Extraktion, Chunking, Rotation und CropBox ab; AP-M1 hat mit `rag.pdf` die ganze Kette samt echtem Modell gefahren. **Aber:** Antwortqualitaet mit echtem Modell ist an gewoehnlichen Dokumenten nur mit *einer* Frage und einer Folgefrage geprueft, und nie an einem realen, nicht selbst erzeugten einspaltigen PDF. | Die Mechanik ist breit abgesichert; unbekannt ist die Antwortqualitaet, nicht die Funktion. Ein kurzer Durchgang mit einem realen einspaltigen PDF waere trotzdem die billigste verbleibende Absicherung. |
 | **B-5** | **Mobile Benutzbarkeit nur teilweise geprueft.** Vier Browsertests fahren schmale Geraete (`frontend/e2e/notizbuch.spec.ts`); QA-50 — PDF und Markierung auf schmalem Geraet — und QA-51 — Bedienung auf einem echten Telefon — sind von Hand offen. Der Betrachter beginnt in Naturgroesse (595 Pixel), auf einem Telefon muss man dann waagerecht schieben; verkleinern laesst sich die Seite in der Quellenansicht, in der Fundstellen-Blase gibt es keine Zoomknoepfe (E-39). | Die Erreichbarkeit aller Schritte ist automatisch abgesichert, der Leseeindruck des Viewers nicht. „Auf Breite einpassen“ waere eine neue Funktion. |
 | **B-6** | **Die Modellantwort als Blockliste.** `answer.py` faellt bei einem Nicht-String auf `str(...)` zurueck. | Mit `gpt-6-luna` und `langchain-openai` 1.8.11 gemessen: kommt als `str`. Nicht widerlegt, nur heute nicht eingetreten. |
-| **B-7** | **`MARKER` versteht keine Belegspannen** wie `[1]–[7]`. Solche Antworten werden durch `NO_VALID_CITATION` ersetzt. | Der Zitatvertrag haelt — die Anwendung liefert lieber nichts als einen unbelegten Satz. In den 400 Durchgaengen aus AP-M5 kam es nicht vor, in den beiden Messungen zu B-11 zweimal unter 357 und viermal unter 280. Jedes Mal lautete die Antwort ohnehin, dass die Angabe fehlt. |
+| **B-7** | **`MARKER` versteht keine Belegspannen** wie `[1]–[7]`. Solche Antworten werden durch `NO_VALID_CITATION` ersetzt. | Der Zitatvertrag haelt — die Anwendung liefert lieber nichts als einen unbelegten Satz. In den 400 Durchgaengen aus AP-M5 kam es nicht vor, in den beiden Messungen zu B-11 zweimal unter 357 und viermal unter 280, in der letzten Messung zu AP-M3 achtmal unter 120. Jedes Mal lautete die Antwort ohnehin, dass die Angabe fehlt. |
 | **B-8** | **Eine Warteschlange fuer alle.** Dokumente werden nacheinander eingelesen (E-37), ueber alle Nutzer hinweg und strikt der Reihe nach. Ein einseitiges PDF wartet, bis die grossen davor fertig sind. Bleibt das Lesen eines PDFs endlos haengen, stehen alle folgenden bis zum Neustart. | Die Oberflaeche zeigt „In Warteschlange“. Parallel gingen Dokumente verloren, und schneller war es kaum: 189 gegen 236 Sekunden. Ein endlos haengendes PDF ist bisher nicht beobachtet. |
 | **B-9** | **Ein laufender Upload haelt die API an.** `upload_source` schreibt synchron in den Storage und blockiert dabei die Ereignisschleife, also auch Statusabfragen und Chat anderer. | Aus dem Code gelesen, nicht als Fehler beobachtet. Lokal hoechstens gut eine Sekunde je Datei, gegen ein entferntes Supabase vermutlich mehr. |
 | **B-10** | **Das Bundle liegt 27 kB ueber dem Budget** von 500 kB. Der Build warnt. | Die Warnung steht bewusst da, statt die Grenze anzuheben. |

@@ -70,7 +70,8 @@ dort nicht hingehoert.
   Die Ursachenanalyse dazu steht in `docs/messungen/ap-m3-ursachenanalyse.md`
   und ist **nicht** wiederholend erzeugt -- sie haelt eine einmalige
   Untersuchung fest. Die Baseline stammt von vor der Spaltentrennung; die Zahlen
-  danach stehen in `docs/messungen/ap-m3-nach-spaltentrennung.md`. Ein neuer
+  danach stehen in `docs/messungen/ap-m3-nach-spaltentrennung.md` und
+  `docs/messungen/ap-m3-nach-tabellenkorrektur.md`. Ein neuer
   Lauf ueberschreibt die Baseline: Ergebnis umbenennen, die alte Datei mit
   `git restore` zurueckholen.
 - **Diese Datei bringt die Zahl der abgewaehlten Tests von 7 auf 19.** Zwoelf
