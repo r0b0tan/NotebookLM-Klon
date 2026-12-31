@@ -171,6 +171,41 @@ def fuse_rrf(
     return tuple(geordnet[:budget])
 
 
+def auswaehlen(
+    listen: Sequence[Sequence[RetrievedChunk]],
+    *,
+    budget: int,
+    min_similarity: float,
+) -> tuple[RetrievedChunk, ...]:
+    """Welche Textstellen das Modell zu sehen bekommt.
+
+    ``min_similarity`` entscheidet, **ob** geantwortet wird, nicht wie viel das
+    Modell zu lesen bekommt: Liegt in keiner Liste ein Treffer darueber, ist das
+    Ergebnis leer und es wird kein Modell gefragt. Sonst werden die freien Plaetze
+    mit den naechstbesten Stellen gefuellt.
+
+    Als Filter hat die Schwelle Antworten verdorben: Von einem Lebenslauf mit acht
+    Textstellen kamen drei an, zwei Jahre Festanstellung lagen mit 0,238 knapp
+    darunter (F-55). Das Modell kann eine ueberfluessige Stelle uebergehen, eine
+    fehlende kann es nicht vermissen.
+
+    Was ueber der Schwelle liegt, steht vorn, in derselben Reihenfolge wie ohne das
+    Auffuellen. Zusammengefuehrt wird deshalb zweimal: Ueber alle Treffer auf einmal
+    verdraengte eine Stelle, die in beiden Listen schwach ist, eine gute aus nur
+    einer Liste.
+    """
+    sichere = fuse_rrf(
+        [[t for t in liste if t.similarity >= min_similarity] for liste in listen], budget
+    )
+    if not sichere:
+        return ()
+    vorhanden = {t.id for t in sichere}
+    weitere = [
+        t for t in fuse_rrf(listen, sum(len(li) for li in listen)) if t.id not in vorhanden
+    ]
+    return (*sichere, *weitere)[:budget]
+
+
 def _to_chunk(row: dict[str, Any]) -> RetrievedChunk:
     rects = row.get("rects") or []
     return RetrievedChunk(

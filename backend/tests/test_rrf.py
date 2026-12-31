@@ -14,6 +14,7 @@ from app.rag.retrieval import (
     RRF_K,
     RetrievedChunk,
     angereicherte_anfrage,
+    auswaehlen,
     fuse_rrf,
 )
 
@@ -188,3 +189,82 @@ def test_k_entscheidet_ab_wann_einigkeit_mehr_wiegt_als_rang():
     mit_1 = [t.id for t in fuse_rrf([liste1, liste2], budget=8, k=1)]
     assert mit_60[0] == "doppel", "mit k=60 soll Einigkeit vorgehen"
     assert mit_1[0] != "doppel", "mit k=1 soll der erste Rang vorgehen"
+
+
+# --- auswaehlen: Schwelle als Tor, nicht als Filter (F-55) -----------------
+
+
+def _liste(werte: dict[str, float]) -> list[RetrievedChunk]:
+    """Eine Trefferliste, wie die Suche sie liefert: nach Aehnlichkeit geordnet."""
+    return [
+        chunk(kennung, aehnlichkeit=wert)
+        for kennung, wert in sorted(werte.items(), key=lambda p: p[1], reverse=True)
+    ]
+
+
+#: Gemessen am 2026-12-31 mit dem echten Embedding, "Wieviele Arbeitserfahrung hat
+#: Herr Bauer insgesamt?" an einem Lebenslauf mit acht Textstellen: der blosse
+#: Wortlaut und die um die Vorfrage angereicherte Anfrage.
+WORTLAUT = {
+    "profil": 0.4144, "trainee": 0.3095, "freiberuflich": 0.2686, "festanstellung": 0.2380,
+    "evaluator": 0.2132, "kenntnisse": 0.0916, "browser": 0.0823, "projekte": 0.0587,
+}
+ANGEREICHERT = {
+    "profil": 0.4033, "trainee": 0.2737, "freiberuflich": 0.2349, "festanstellung": 0.1906,
+    "evaluator": 0.1752, "browser": 0.0844, "kenntnisse": 0.0820, "projekte": 0.0690,
+}
+
+
+def _kennungen(treffer) -> list[str]:
+    return [t.id for t in treffer]
+
+
+def test_kleines_dokument_kommt_vollstaendig_an():
+    """Der gemeldete Fall. Zwei Jahre Festanstellung lagen mit 0,238 knapp unter
+    0,25 und fehlten der Antwort, obwohl fuenf Plaetze frei waren."""
+    treffer = auswaehlen(
+        [_liste(WORTLAUT), _liste(ANGEREICHERT)], budget=8, min_similarity=0.25
+    )
+    assert _kennungen(treffer)[:3] == ["profil", "trainee", "freiberuflich"]
+    assert sorted(_kennungen(treffer)) == sorted(WORTLAUT)
+
+
+def test_was_ueber_der_schwelle_liegt_behaelt_platz_und_reihenfolge():
+    """Aufgefuellt wird **dahinter**. Zwei Stellen unter der Schwelle, auf die
+    sich beide Suchen einigen, verdraengen keine einzige sichere."""
+    eine = _liste({"a": 0.9, "x": 0.20, "y": 0.19})
+    andere = _liste({"b": 0.8, "x": 0.20, "y": 0.19})
+    # Gegenprobe: Blosses Zusammenfuehren ohne Schwelle zoege x nach vorn.
+    assert _kennungen(fuse_rrf([eine, andere], 2))[0] == "x"
+
+    treffer = auswaehlen([eine, andere], budget=3, min_similarity=0.25)
+    assert _kennungen(treffer) == ["a", "b", "x"]
+
+
+def test_volles_kontingent_ueber_der_schwelle_aendert_nichts():
+    """Grosse Dokumente: Das Ergebnis ist genau das der bisherigen Suche."""
+    eine = _liste({f"a{i}": 0.9 - i / 100 for i in range(8)})
+    andere = _liste({f"a{i}": 0.5 + i / 100 for i in range(4, 8)} | {"tief": 0.1})
+    bisher = fuse_rrf([eine, [t for t in andere if t.similarity >= 0.25]], 8)
+
+    assert auswaehlen([eine, andere], budget=8, min_similarity=0.25) == bisher
+    assert len(bisher) == 8
+
+
+def test_ohne_einen_einzigen_sicheren_treffer_bleibt_es_leer():
+    """Das Tor: Leer heisst, es wird kein Modell gefragt."""
+    knapp = _liste({"a": 0.2499, "b": 0.24})
+    assert auswaehlen([knapp, knapp], budget=8, min_similarity=0.25) == ()
+    assert auswaehlen([], budget=8, min_similarity=0.25) == ()
+
+
+def test_genau_auf_der_schwelle_zaehlt_als_treffer():
+    """Wie bisher in ``match_chunks``: groesser **oder gleich**."""
+    treffer = auswaehlen([_liste({"a": 0.25, "b": 0.1})], budget=8, min_similarity=0.25)
+    assert _kennungen(treffer) == ["a", "b"]
+
+
+def test_die_erste_frage_mit_nur_einer_suche_behaelt_die_reihenfolge():
+    """Die erste Frage eines Notizbuchs: eine Suche, nichts zusammenzufuehren."""
+    liste = _liste(WORTLAUT)
+    assert auswaehlen([liste], budget=5, min_similarity=0.25) == tuple(liste[:5])
