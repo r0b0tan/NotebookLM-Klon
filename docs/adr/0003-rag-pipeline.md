@@ -126,8 +126,7 @@ Gut:
 - Eine erfundene Quellenangabe ist strukturell ausgeschlossen.
 - RLS greift auch in der Vektorsuche.
 - Eine Folgefrage ohne eigenes Subjekt („Und was kostet der Austausch?") findet
-  den zuvor besprochenen Gegenstand, ohne dass ein Chatmodell die Frage
-  umformulieren muesste (E-21).
+  den zuvor besprochenen Gegenstand (E-21).
 
 Preis:
 
@@ -137,15 +136,17 @@ Preis:
   und das Zitat im Chunk wiederfinden — mit Rueckfallweg, wenn es
   paraphrasiert. Bewusst offen gelassen.
 - **Eine Frage mit Vorgeschichte kostet ein zweites Embedding und eine zweite
-  Suche** (E-21): einmal der blosse Wortlaut, einmal die um den Verlauf
-  angereicherte Anfrage, zusammengefuehrt ueber die Raenge beider Trefferlisten
-  (`fuse_rrf`, `1/(60+Rang)`). Zusammengefuehrt wird ueber Raenge und nicht ueber
+  Suche** (E-21): einmal die vom Modell ausformulierte Frage, einmal die um den
+  Verlauf angereicherte Anfrage, zusammengefuehrt ueber die Raenge beider
+  Trefferlisten (`fuse_rrf`, `1/(60+Rang)`). Zusammengefuehrt wird ueber Raenge und nicht ueber
   Aehnlichkeiten, weil die Werte zweier verschiedener Anfragen nicht streng
-  vergleichbar sind. Der Preis ist ein zusaetzlicher Modellaufruf je Folgefrage
-  und eine Rundreise mehr in der Antwortzeit; ohne Vorgeschichte faellt beides
-  weg. Dazu bleibt RRF blind dafuer, *wie gut* ein Treffer war -- ein in beiden
-  Listen mittelmaessiger Chunk kann einen sehr guten aus nur einer Liste
-  verdraengen.
+  vergleichbar sind. Der Preis ist ein zusaetzlicher Chataufruf je Folgefrage
+  und rund eine Sekunde Antwortzeit; ohne Vorgeschichte faellt beides weg.
+  Scheitert der Aufruf, wird mit dem Wortlaut gesucht. Gibt das Modell die Frage
+  unveraendert zurueck, ist sie eigenstaendig, und die zweite Suche entfaellt; sie
+  zoege sonst Textstellen zum vorigen Thema heran. Dazu bleibt RRF blind dafuer,
+  *wie gut* ein Treffer war -- ein in beiden Listen mittelmaessiger Chunk kann
+  einen sehr guten aus nur einer Liste verdraengen.
 
 ## Belege
 
@@ -153,7 +154,8 @@ Preis:
 |---|---|
 | Zitatvertrag gegen ein luegendes Modell | `backend/tests/test_answer.py` (20 Tests) |
 | Chunking haelt Inhalt und Offsets deckungsgleich | `backend/tests/test_chunking.py` (79 Tests) |
-| Die Doubles selbst | `backend/tests/test_fakes.py` (12 Tests) |
+| Die Doubles selbst | `backend/tests/test_fakes.py` (15 Tests) |
+| Folgefragen ausformulieren | `backend/tests/test_suchfrage.py` (13 Tests) |
 | Ganze Kette an frisch hochgeladener Quelle | `backend/tests/integration/test_rag_durchlauf.py` (20 Tests) |
 | API-Beleg trifft im Browser den Text | `frontend/e2e/zitat-navigation.spec.ts`, Block „Beleg aus dem vollstaendigen Durchlauf" |
 

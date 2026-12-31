@@ -19,6 +19,7 @@ from langchain_core.messages import HumanMessage, SystemMessage
 from app.rag.answer import build_messages
 from app.rag.fakes import HashingEmbeddings, LexicalChatModel, _frage, _kontextbloecke
 from app.rag.retrieval import RetrievedChunk
+from app.rag.suchfrage import suchfrage_formulieren
 
 
 def chunk(nr: int, text: str) -> RetrievedChunk:
@@ -50,6 +51,12 @@ def test_frage_wird_von_den_textstellen_getrennt():
                                    (chunk(2, LAUFZEIT),))[-1].content)
     assert _frage(nachricht) == "Wie lang ist die Kuendigungsfrist?"
     assert "Abschnitt zwei" not in _frage(nachricht)
+
+
+def test_das_double_formuliert_keine_folgefrage_aus():
+    """Leer heisst: nicht gelungen. Dann sucht die Anwendung mit Wortlaut und Verlauf."""
+    verlauf = (("user", "Wie lang ist die Frist?"), ("assistant", "Drei Monate. [1]"))
+    assert suchfrage_formulieren(LexicalChatModel(), "Und danach?", verlauf) == ""
 
 
 def test_antwort_nennt_den_satz_der_die_frage_beantwortet():

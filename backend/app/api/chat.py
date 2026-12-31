@@ -8,8 +8,9 @@ Der Ablauf einer Frage:
    bezahlter Aufruf.
 3. Gibt es ueberhaupt fertig eingelesene Quellen? Sonst eine klare Auskunft
    statt einer Antwort ohne Grundlage.
-4. Frage einbetten und aehnliche Textstellen suchen - ebenfalls ueber den
-   Nutzer-Client, damit RLS auch die Suche begrenzt.
+4. Eine Folgefrage fuer die Suche ausformulieren, dann einbetten und aehnliche
+   Textstellen suchen - ebenfalls ueber den Nutzer-Client, damit RLS auch die
+   Suche begrenzt.
 5. Kein Treffer oberhalb der Mindestaehnlichkeit: Es wird **kein Modell
    aufgerufen**. Das spart Kosten und verhindert eine erfundene Antwort. Gibt es
    einen, werden die freien Plaetze mit den naechstbesten Stellen gefuellt.
@@ -46,6 +47,7 @@ from app.rag.llm import (
     get_embeddings,
 )
 from app.rag.retrieval import angereicherte_anfrage, auswaehlen, search_chunks
+from app.rag.suchfrage import suchfrage_formulieren
 
 logger = logging.getLogger(__name__)
 
@@ -191,18 +193,15 @@ def ask(
         raise api_error(hindernis, status.HTTP_409_CONFLICT)
 
     # Der Verlauf wird **vor** der Suche gelesen, nicht erst fuer den Prompt:
-    # Aus ihm entsteht die zweite Suchanfrage (E-21). Die aktuelle Frage steht
-    # noch nicht in der Tabelle -- gespeichert wird erst am Ende -, der Verlauf
-    # enthaelt also nur Zurueckliegendes.
+    # Aus ihm entstehen die Suchanfragen einer Folgefrage (E-21). Die aktuelle
+    # Frage steht noch nicht in der Tabelle -- gespeichert wird erst am Ende -,
+    # der Verlauf enthaelt also nur Zurueckliegendes.
     verlauf = _verlauf(client, notebook_id, settings.history_turns)
-    angereichert = angereicherte_anfrage(inhalt, verlauf)
+    anfragen = _suchanfragen(settings, inhalt, verlauf)
 
     try:
         einbetter = get_embeddings(settings)
-        anfragen = [inhalt]
-        if angereichert != inhalt:
-            anfragen.append(angereichert)
-        # Zwei getrennte Aufrufe, nicht ein `embed_documents`: Manche Modelle
+        # Getrennte Aufrufe, nicht ein `embed_documents`: Manche Modelle
         # betten Frage und Dokument verschieden ein, und die Chunks im Index
         # sind als Dokumente eingebettet. Eine Suchanfrage als Dokument zu
         # behandeln, waere ein stiller Fehler im Vektorraum.
@@ -294,6 +293,30 @@ def ask(
         )
 
     return _speichern(service, notebook_id, inhalt, text=antwort.text, citations=antwort.citations)
+
+
+def _suchanfragen(
+    settings: Settings, frage: str, verlauf: tuple[tuple[str, str], ...]
+) -> list[str]:
+    """Womit gesucht wird: eine Anfrage, bei einer Folgefrage zwei (E-21).
+
+    Gibt das Modell die Frage unveraendert zurueck, braucht sie das Gespraech
+    nicht. Die angereicherte Anfrage suchte dann nach dem alten Thema mit und
+    verdraengte die Textstellen zum neuen.
+
+    Das Ausformulieren verbessert die Suche, es ist keine Bedingung fuer sie.
+    Schlaegt es fehl, tritt der Wortlaut an seine Stelle.
+    """
+    if not verlauf:
+        return [frage]
+    try:
+        suchfrage = suchfrage_formulieren(get_chat_model(settings), frage, verlauf)
+    except Exception:
+        logger.warning("Folgefrage nicht ausformuliert, gesucht wird im Wortlaut", exc_info=True)
+        suchfrage = ""
+    if suchfrage == " ".join(frage.split()):
+        return [frage]
+    return [suchfrage or frage, angereicherte_anfrage(frage, verlauf)]
 
 
 def _tageslimit_pruefen(client, settings: Settings) -> None:
