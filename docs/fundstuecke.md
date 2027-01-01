@@ -3234,7 +3234,8 @@ eine Anweisung nach acht Sekunden ab.
 derselbe Insert braucht dort keine drei Sekunden. Und mit dem Embedding-Double faellt es erst
 recht nicht auf: Seine Vektoren bestehen fast nur aus Nullen, der Insert ist viel kleiner.
 Nachgestellt ist der Fehler mit dicht besetzten Vektoren und einem Limit von 1,5 Sekunden: Der
-alte Code scheitert mit demselben `57014`, der neue speichert alles.
+alte Code scheitert mit demselben `57014`, der neue speichert alles. Im Betrieb hat Christoph
+denselben Bericht danach erneut verarbeitet: Er wird fertig, und der Beleg fuehrt zur Stelle.
 
 **Lehre:** Ein Zeitlimit prueft man nicht auf dem schnelleren Rechner. Und wer eine einzelne
 Anweisung in mehrere teilt, muss fragen, was sie nebenbei zugesichert hat.
