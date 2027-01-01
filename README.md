@@ -564,8 +564,8 @@ In Betrieb seit dem 2026-12-31 unter <https://notebook.christophbauer.dev>:
 nginx auf dem Host, Cloudflare davor, ein gehostetes Supabase-Projekt mit allen
 zwoelf Migrationen und drei Konten.
 
-**Dort geprueft**, alles am 2026-12-31 und damit vor der Umstellung auf zwoelf
-Textstellen und vor dem Zoomen mit den Fingern:
+**Dort geprueft**, bis auf den letzten Punkt am 2026-12-31 und damit vor der
+Umstellung auf zwoelf Textstellen:
 
 - Anmelden, sechs kleine Test-PDFs hochladen, fragen, vom Beleg zur markierten
   Stelle springen -- mit echtem Modell.
@@ -577,6 +577,9 @@ Textstellen und vor dem Zoomen mit den Fingern:
 - Ohne Anmeldung antwortet die API mit 401, die Registrierung ist aus.
 - Der Port des Containers ist von aussen nicht erreichbar.
 - nginx laesst einen Upload von 2 MB bis zur Anwendung durch.
+- Am 2027-01-01 auf einem Telefon: Das PDF laesst sich mit zwei Fingern zoomen,
+  in der Blase am Beleg und in der Ansicht „Quellen“, und die Seitenzahl laesst
+  sich eingeben.
 
 **Dort noch nicht geprueft:**
 
