@@ -105,7 +105,7 @@ git diff --stat 0d6fb13 cea95f1 -- backend/app/rag backend/app/pdf backend/app/a
 
 | Lauf | Ergebnis |
 |---|---|
-| Backend mit Supabase | **658 bestanden, 19 abgewaehlt** (467 Unit, 191 Integration) |
+| Backend mit Supabase | **664 bestanden, 19 abgewaehlt** (467 Unit, 197 Integration) |
 | Frontend (`ng test`) | **441 bestanden** |
 | Browser (`npx playwright test`) | **35 bestanden** |
 | `ruff`, Build, Image samt Rauchtest | sauber |
@@ -156,7 +156,7 @@ Dokumentiert, eingegrenzt, mit Begruendung liegen gelassen. B-2 (AP-01) und B-3
 
 | # | Punkt | Warum vertretbar |
 |---|---|---|
-| **B-1** | **Verwaiste Storage-Objekte beim Loeschen** (AP-S1). `DELETE /api/notebooks/{id}` loescht die Zeile, das Schema kaskadiert auf `sources`, `chunks`, `messages` — **die PDFs bleiben liegen**. Gemessen am 2026-12-30 auf der lokalen Testinstanz: **1186 verwaiste Objekte, 277 MB** von 16 202 Objekten insgesamt, am Vortag waren es 963. Fuer das Loeschen einer einzelnen Quelle ist es seit #28 geloest. | Kein Datenleck: Die Objekte sind durch RLS und den Pfad weiterhin nur dem Eigentuemer zugaenglich, und die Zeile ist weg. Es ist eine Platzfrage, kein Sicherheitsmangel. Ein Fix ohne vorherigen fehlschlagenden Test waere schlechter als die Luecke. |
+| **B-1** | **PDFs aus frueher geloeschten Notizbuechern liegen noch im Speicher** (AP-S1). Seit dem 2027-01-01 nimmt `DELETE /api/notebooks/{id}` die Dateien mit, erst die Dateien, dann die Zeile. Der Altbestand ist nicht aufgeraeumt. | Zugaenglich sind die Dateien weiterhin nur dem Eigentuemer. Wie viele es in Produktion sind, ist nicht nachgesehen. |
 | **B-4** | **Sehr lange Fliesstexte sind nicht geprueft.** Die Testfixtures sind einspaltige, mit reportlab erzeugte Dokumente und decken Extraktion, Chunking, Rotation und CropBox ab; AP-M1 hat mit `rag.pdf` die ganze Kette samt echtem Modell gefahren. Seit F-55 kommt ein realer Lebenslauf von zwei Seiten mit sechs Fragen dazu. Seit dem 2026-12-31 auch ein erfundener Bericht von 15 Seiten mit 21 Fragen (`docs/messungen/fliesstext-acht-gegen-zwoelf.md`). **Aber:** Ein realer Fliesstext mit hundert Seiten und mehr ist nicht geprueft. | Die Mechanik ist breit abgesichert, und an 15 Seiten stimmt auch die Antwortqualitaet. |
 | **B-5** | **Doppeltippen und die Sperre gegen das Vergroessern der ganzen Anwendung sind auf keinem echten Telefon geprueft** (E-39). Ein Browsertest stellt beides in Chromium nach. Das Zoomen mit zwei Fingern hat Christoph am 2027-01-01 auf einem Telefon ausprobiert, es geht in der Blase und in der Ansicht „Quellen“. QA-50 — PDF und Markierung auf schmalem Geraet — und QA-51 — Bedienung auf einem echten Telefon — sind am Stand davor abgenommen. | Das PDF passt sich am Telefon von selbst ein, und zwei Finger reichen zum Zoomen. |
 | **B-6** | **Die Modellantwort als Blockliste.** `answer.py` faellt bei einem Nicht-String auf `str(...)` zurueck. | Mit `gpt-6-luna` und `langchain-openai` 1.8.11 gemessen: kommt als `str`. Nicht widerlegt, nur heute nicht eingetreten. |

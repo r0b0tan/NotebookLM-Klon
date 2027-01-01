@@ -143,8 +143,6 @@ der CI gibt es nicht.
   [Stand des Betriebs](#stand-des-betriebs).
 - **Dokumente werden nacheinander eingelesen**, ueber alle Nutzer hinweg. Ein
   kleines PDF wartet, bis ein grosses davor fertig ist.
-- **Beim Loeschen eines Notizbuchs bleiben die PDF-Dateien im Speicher liegen.**
-  Zugaenglich sind sie weiterhin nur dem Eigentuemer.
 - **Aus dem eigenen Security-Audit sind Befunde offen.** Fremde Daten sind
   darueber nach dem Ergebnis des Audits nicht erreichbar.
 
