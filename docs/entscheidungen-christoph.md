@@ -2085,8 +2085,28 @@ nicht bestaetigt.*
 *Verworfen:* alle Seiten untereinander zum Durchscrollen. Das ist die Variante, die
 E-18 wegen Zeit und Speicher ausgeschlossen hat.
 
-**Grenze:** In der Blase geht Zoomen nur mit den Fingern. Knoepfe dafuer gibt es in
-der Ansicht „Quellen". Am Rechner beginnt ein Dokument weiter bei 100 %.
+**Grenze:** Am Rechner beginnt ein Dokument weiter bei 100 %.
+
+**Zweiter Nachtrag vom 2027-01-01 — am Telefon keine Leiste:** *Christoph hat das
+Zoomen auf einem echten Telefon ausprobiert und wollte danach nur noch eine Art zu
+zoomen. Die ganze Leiste wegzulassen und das Doppeltippen waren der Vorschlag des
+Agenten, Christoph hat beides beauftragt. Auch die Sperre in Punkt 4 wollte er, wie
+sie umgesetzt ist, hat er noch nicht bestaetigt.*
+
+1. Auf schmalen Geraeten entfaellt die Leiste ganz, auch der Schalter fuer die
+   Markierung. In der Blase gab es beides schon vorher nicht. Die Seite wird dadurch
+   rund ein Fuenftel breiter. Die Seitenzahl laesst sich weiter eingeben.
+2. Doppeltippen vergroessert auf das Doppelte, noch einmal passt wieder ein. Ohne das
+   koennte nicht mehr zoomen, wer nur einen Finger frei hat.
+3. Ganz zusammengezogen gilt die Seite als eingepasst und folgt dem Fenster, etwa beim
+   Drehen. Vorher machte das der Klick auf die Prozentzahl.
+4. Zwei Finger neben dem PDF vergroessern auf Android nicht mehr die ganze Anwendung.
+   Auf dem PDF taten sie es schon vorher nicht, wohl aber auf jeder Leiste daneben.
+
+**Preis von Punkt 4:** Wer schlecht sieht, kann Chat und Bedienung auf Android nicht mehr
+mit den Fingern vergroessern. Chrome hebt die Sperre in den Bedienungshilfen auf. Auf
+dem iPhone wirkt sie nicht. Quer gehalten sind viele Telefone breiter als 767 Pixel und
+zeigen dann die Ansicht fuer den Rechner, samt Leiste.
 
 **Im Video in einem Satz:** _(von mir)_
 

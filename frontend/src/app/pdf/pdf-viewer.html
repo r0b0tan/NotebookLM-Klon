@@ -26,8 +26,9 @@
       [style.width.px]="aktuelle.width"
       [style.height.px]="aktuelle.height"
       (pointerenter)="ziehbarPruefen()"
-      (pointerdown)="zugBeginnen($event)"
+      (pointerdown)="tippBeginnen($event); zugBeginnen($event)"
       (pointermove)="zugFolgen($event)"
+      (pointerup)="tippEnden($event)"
     >
       <canvas
         #pageCanvas

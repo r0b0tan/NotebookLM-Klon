@@ -41,7 +41,7 @@ class BetrachterDoppel {
   readonly citation = input<Citation | null>(null);
   readonly zoom = model<number | null>(1);
   readonly stelleEinpassen = input(false);
-  readonly stufe = output<number>();
+  readonly einpassbar = input(false);
   readonly markierungSichtbar = input(true);
   readonly seite = model(1);
   readonly seitenzahl = output<number>();
@@ -490,17 +490,19 @@ describe('Werkzeugleiste', () => {
     expect(doppel(fixture).markierungSichtbar()).toBe(true);
   });
 
-  it('faellt in der Blase weg, Betrachter und Zoomstufe bleiben', async () => {
+  it('faellt in der Blase weg, der Betrachter bleibt', async () => {
     const fixture = await aufbauen(318);
     await klick(fixture, 'zoom-groesser');
     const vorher = doppel(fixture);
 
+    // Die Blase gibt es nur auf schmalen Geraeten.
+    TestBed.inject(Fenster).setzenFuerTest(true);
     await setzen(fixture, 'alsSheet', true);
 
     expect(el(fixture, '[data-testid="werkzeugleiste"]')).toBeNull();
     // Dieselbe Instanz: Eine neue lüde das PDF noch einmal.
     expect(doppel(fixture)).toBe(vorher);
-    expect(doppel(fixture).zoom()).toBe(1.25);
+    expect(doppel(fixture).zoom()).toBeNull();
   });
 });
 
@@ -509,7 +511,7 @@ describe('Werkzeugleiste', () => {
  *
  * Wie gross es dabei wird, rechnet der Betrachter aus, das prueft
  * `notizbuch.spec.ts` im Browser. Hier geht es darum, was die Karte von ihm
- * verlangt und was sie mit der gemeldeten Stufe macht.
+ * verlangt.
  */
 describe('Zoom und Blaettern auf schmalen Geraeten', () => {
   async function schmal(felder: Record<string, unknown> = {}): Promise<Fixture> {
@@ -542,24 +544,33 @@ describe('Zoom und Blaettern auf schmalen Geraeten', () => {
   const text = (fixture: Fixture, kennung: string) =>
     el(fixture, `[data-testid="${kennung}"]`).textContent!.trim();
 
-  it('passt ein und zeigt die gemeldete Stufe, von der aus es weitergeht', async () => {
-    const fixture = await schmal();
+  it('passt ein und ueberlaesst das Zoomen den Fingern', async () => {
+    const fixture = await schmal({ citation: beleg() });
     expect(doppel(fixture).zoom()).toBeNull();
     expect(doppel(fixture).stelleEinpassen()).toBe(false);
+    expect(doppel(fixture).einpassbar()).toBe(true);
+    expect(el(fixture, '[data-testid="werkzeugleiste"]')).toBeNull();
+    // Die Seitenzahl einzugeben bleibt.
+    expect(feld(fixture)).not.toBeNull();
+  });
 
-    // 50 % waeren kaum kleiner, und darunter gibt es keine Stufe.
-    await tun(fixture, () => doppel(fixture).stufe.emit(0.514));
-    expect(text(fixture, 'zoom-stufe')).toBe('51 %');
-    expect((el(fixture, '[data-testid="zoom-kleiner"]') as HTMLButtonElement).disabled).toBe(true);
+  it('zeigt die Leiste wieder, sobald Platz ist, und dann bei 100 Prozent', async () => {
+    const fixture = await schmal();
+    await tun(fixture, () => TestBed.inject(Fenster).setzenFuerTest(false));
+    expect(el(fixture, '[data-testid="werkzeugleiste"]')).not.toBeNull();
+    expect(text(fixture, 'zoom-stufe')).toBe('100 %');
+    expect(doppel(fixture).zoom()).toBe(1);
+    expect(doppel(fixture).einpassbar()).toBe(false);
+  });
 
-    await klick(fixture, 'zoom-groesser');
-    expect(doppel(fixture).zoom()).toBe(0.75);
-    await klick(fixture, 'zoom-stufe');
-    expect(doppel(fixture).zoom()).toBeNull();
+  it('laesst keine Markierung ausgeblendet zurueck, wenn die Leiste verschwindet', async () => {
+    const fixture = await aufbauen(3);
+    await tun(fixture, () => fixture.componentRef.setInput('citation', beleg()));
+    await klick(fixture, 'markierung-umschalten');
+    expect(doppel(fixture).markierungSichtbar()).toBe(false);
 
-    await tun(fixture, () => doppel(fixture).stufe.emit(0.6));
-    await klick(fixture, 'zoom-kleiner');
-    expect(doppel(fixture).zoom()).toBe(0.5);
+    await tun(fixture, () => TestBed.inject(Fenster).setzenFuerTest(true));
+    expect(doppel(fixture).markierungSichtbar()).toBe(true);
   });
 
   it('beginnt jede Fundstelle wieder eingepasst', async () => {

@@ -48,6 +48,12 @@ interface Layout {
 const KLEINSTE_STUFE = 0.5;
 const GROESSTE_STUFE = 3;
 
+/** Ein Finger, der sich weiter bewegt, tippt nicht. In Pixeln. */
+const TIPP_WEG = 10;
+/** So schnell und so nah beieinander gelten zwei Tipper als Doppeltippen. */
+const DOPPELTIPP_MS = 400;
+const DOPPELTIPP_WEG = 40;
+
 /** Abstand der eingepassten Fundstelle zum Rand, in Pixeln. */
 const STELLENRAND = 8;
 
@@ -77,6 +83,12 @@ interface Stelle {
 interface Griff {
   readonly abstand: number;
   readonly stelle: Stelle;
+}
+
+/** Ein Punkt im Fenster. */
+interface Punkt {
+  readonly x: number;
+  readonly y: number;
 }
 
 /** Wo die Maus und wo der Bildausschnitt stand, als die Seite gegriffen wurde. */
@@ -166,8 +178,13 @@ export class PdfViewer {
   readonly zoom = model<number | null>(1);
   /** Beim Einpassen zaehlt die Breite der Fundstelle statt der ganzen Seite. */
   readonly stelleEinpassen = input(false);
-  /** Die Stufe, in der die Seite steht - auch beim Einpassen eine Zahl. */
-  readonly stufe = output<number>();
+  /** Ob eingepasst die Ausgangslage ist, zu der die Finger zurueckfuehren.
+   *
+   * Doppeltippen vergroessert dann und passt wieder ein, und eine ganz
+   * zusammengezogene Seite gilt als eingepasst. Fuer schmale Geraete: Dort gibt
+   * es keine Knoepfe zum Zoomen.
+   */
+  readonly einpassbar = input(false);
 
   protected readonly status = signal<'leer' | 'laedt' | 'bereit' | 'fehler'>('leer');
   protected readonly errorMessage = signal<string | null>(null);
@@ -232,6 +249,11 @@ export class PdfViewer {
   protected readonly ziehbar = signal(false);
   private zug: Zug | null = null;
   private griff: Griff | null = null;
+  /** Wo der Finger gerade aufgesetzt hat, solange daraus ein Tippen werden kann. */
+  private aufgesetzt: Punkt | null = null;
+  private letzterTipp: (Punkt & { readonly zeit: number }) | null = null;
+  /** Der Punkt, der beim naechsten Zoomen stehen bleibt; sonst ist es die Mitte. */
+  private haltepunkt: Punkt | null = null;
   /** Die Breite, die der Seite zur Verfuegung steht; 0, solange sie niemand sieht. */
   private readonly breite = signal(0);
 
@@ -265,8 +287,7 @@ export class PdfViewer {
           return;
         }
         const breite = this.breite();
-        const citation = this.stelleEinpassen() ? this.citation() : null;
-        const stelle = citation?.page === nummer ? citation.rects : [];
+        const stelle = this.einzupassendeStelle(nummer);
         // Ohne Breite ist der Betrachter ausgeblendet. Er zeichnet, sobald er
         // sichtbar wird und der Beobachter sich meldet.
         if (breite > 0) {
@@ -422,13 +443,13 @@ export class PdfViewer {
         // Eine neue Seite beginnt oben, nicht auf der Hoehe der vorigen.
         this.container()?.nativeElement.scrollTo({ top: 0 });
       }
+      this.haltepunkt = null;
       this.streckung.set(1);
       this.layout.set({
         token: this.renderToken,
         zoom,
         page: { number: sicher, width: viewport.width, height: viewport.height },
       });
-      this.stufe.emit(zoom);
     } catch {
       this.status.set('fehler');
       this.errorMessage.set('Die Seite konnte nicht geladen werden.');
@@ -602,9 +623,71 @@ export class PdfViewer {
       return;
     }
     this.griff = null;
-    if (layout && this.streckung() !== 1) {
-      this.zoom.set(layout.zoom * this.streckung());
+    if (!layout || this.streckung() === 1) {
+      return;
     }
+    const stufe = layout.zoom * this.streckung();
+    const abweichung = Math.abs(stufe / this.eingepassteStufe(layout) - 1);
+    const ziel = this.einpassbar() && abweichung < 0.01 ? null : stufe;
+    if (ziel === this.zoom()) {
+      // Niemand misst neu, also auch niemand, der die Streckung zuruecknimmt.
+      this.streckung.set(1);
+    } else {
+      this.zoom.set(ziel);
+    }
+  }
+
+  /** Merkt sich, wo ein Finger aufsetzt. Ein zweiter macht daraus einen Griff. */
+  protected tippBeginnen(ereignis: PointerEvent): void {
+    const allein = ereignis.isPrimary && ereignis.button === 0;
+    this.aufgesetzt = allein ? { x: ereignis.clientX, y: ereignis.clientY } : null;
+    if (!allein) {
+      this.letzterTipp = null;
+    }
+  }
+
+  /** Zweimal kurz nacheinander auf dieselbe Stelle getippt: zoomen.
+   *
+   * Selbst gezaehlt statt `dblclick`: Ob ein Telefon das Ereignis beim Tippen
+   * schickt, haengt vom Browser ab. Scrollt der Finger, kommt `pointercancel`
+   * statt `pointerup`, und es zaehlt nicht.
+   */
+  protected tippEnden(ereignis: PointerEvent): void {
+    const hier = { x: ereignis.clientX, y: ereignis.clientY };
+    const nah = (punkt: Punkt, weg: number) => Math.hypot(punkt.x - hier.x, punkt.y - hier.y) < weg;
+    const davor = this.letzterTipp;
+    const getippt = this.aufgesetzt && nah(this.aufgesetzt, TIPP_WEG);
+    this.aufgesetzt = null;
+    this.letzterTipp = null;
+    if (!this.einpassbar() || !getippt) {
+      return;
+    }
+    if (davor && ereignis.timeStamp - davor.zeit < DOPPELTIPP_MS && nah(davor, DOPPELTIPP_WEG)) {
+      this.zoomUmschalten(hier);
+    } else {
+      this.letzterTipp = { ...hier, zeit: ereignis.timeStamp };
+    }
+  }
+
+  /** Eingepasst wird doppelt so gross, und was groesser ist, wieder eingepasst. */
+  private zoomUmschalten(punkt: Punkt): void {
+    const layout = this.layout();
+    if (!layout) {
+      return;
+    }
+    const vergroessert = layout.zoom > this.eingepassteStufe(layout) * 1.05;
+    this.haltepunkt = punkt;
+    this.zoom.set(vergroessert ? null : Math.min(2 * layout.zoom, GROESSTE_STUFE));
+  }
+
+  private einzupassendeStelle(nummer: number): readonly CitationRect[] {
+    const citation = this.stelleEinpassen() ? this.citation() : null;
+    return citation?.page === nummer ? citation.rects : [];
+  }
+
+  /** In welcher Stufe die gezeigte Seite eingepasst steht oder stuende. */
+  private eingepassteStufe({ page, zoom }: Layout): number {
+    return passendeStufe(this.breite(), page.width / zoom, this.einzupassendeStelle(page.number));
   }
 
   private fingerlage(ereignis: TouchEvent): { x: number; y: number; abstand: number } {
@@ -617,20 +700,22 @@ export class PdfViewer {
     };
   }
 
-  /** Haelt beim Zoomen die Stelle fest, die gerade in der Mitte steht.
+  /** Haelt beim Zoomen die Stelle fest, die gerade in der Mitte steht oder auf
+   * die getippt wurde.
    *
    * Ohne das behielte der Browser die Scrollposition in Pixeln, und die
    * gelesene Stelle wanderte mit jeder Stufe weiter aus dem Bild. Gemessen
    * wird vor der neuen Groesse, gescrollt erst, wenn sie im DOM steht.
    */
   private bildmitteHalten(): void {
-    const mitte = this.mitte();
+    const fest = this.haltepunkt;
+    const mitte = fest ?? this.mitte();
     const stelle = mitte && this.stelleUnter(mitte.x, mitte.y);
     if (!stelle) {
       return;
     }
     this.nachDemZeichnen(() => {
-      const jetzt = this.mitte();
+      const jetzt = fest ?? this.mitte();
       if (jetzt) {
         this.stelleSchieben(stelle, jetzt.x, jetzt.y);
       }
