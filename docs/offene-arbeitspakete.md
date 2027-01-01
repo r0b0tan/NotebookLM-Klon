@@ -1,6 +1,6 @@
 # Offene Arbeitspakete
 
-Stand **2026-12-30**. Was bekannt, aber nicht erledigt ist — mit dem Grund, aus
+Stand **2027-01-01**. Was bekannt, aber nicht erledigt ist — mit dem Grund, aus
 dem es liegen bleibt. Erledigte Punkte werden hier gestrichen, nicht
 umgeschrieben.
 
@@ -10,55 +10,11 @@ steht daneben der Befehl, mit dem sich der Stand nachsehen lässt.
 
 ---
 
-## AP-S1 — Verwaiste Storage-Objekte nach dem Löschen eines Notizbuchs
-
-**Zustand: Defekt bestätigt, nicht behoben, bewusst zurückgestellt.**
-
-`DELETE /api/notebooks/{id}` löscht die Zeile in `notebooks`. Das Schema
-kaskadiert auf `sources`, `chunks` und `messages` — die **PDFs im Storage
-bleiben liegen**, für immer.
-
-```bash
-grep -rn "storage.*remove" backend/app      # erwartet: zwei Fundstellen
-grep -rn "@router.delete" backend/app       # erwartet: zwei Endpunkte
-```
-
-Beide Zahlen standen hier bis zum 2026-12-30 auf eins — eine Behauptung aus
-der Zeit vor Paket 3 von E-35, genau die lautlose Veralterung, vor der diese
-Liste oben warnt. Die zwei Fundstellen sind heute: das Aufräumen eines
-fehlgeschlagenen Uploads und `DELETE /api/sources/{id}`.
-
-**Die Lösung ist keine Neuerfindung mehr, sondern eine Übertragung.**
-`delete_source` löst dasselbe Problem bereits richtig, mitsamt begründeter
-Reihenfolge: erst die Datei, dann die Zeile — andersherum wäre die Zeile weg
-und die Datei bliebe liegen, und niemand käme mehr an sie heran. Für das
-Notizbuch sind es vier Schritte statt der heutigen zwei:
-
-1. Zugehörigkeit über den Nutzer-Client feststellen (RLS), **vor** allem
-   anderen.
-2. Alle `storage_path` der Quellen einsammeln, solange die Zeilen da sind.
-3. Dateien über den Service-Client entfernen; scheitert das, 502
-   `DELETE_FAILED` wie beim Quellenlöschen.
-4. Erst dann die `notebooks`-Zeile löschen.
-
-Offen ist dabei **eine Entscheidung**: Soll der Aufruf auf das Entfernen
-warten (ehrlich, aber bei vielen großen PDFs langsam) oder es als
-Hintergrundaufgabe nachziehen (schnell, aber ein Fehlschlag fällt niemandem
-auf)? Empfehlung: warten. Der Aufruf ist selten, und ein stiller Fehlschlag
-ist genau der Zustand, aus dem dieser Punkt entstanden ist.
-
-**Warum es zurückgestellt ist:** Christoph hat die Reihenfolge am 2026-12-29
-bewusst so gesetzt — die Lücke ist bekannt und eingegrenzt, die Antwortqualität
-mit einem echten Sprachmodell war dagegen die eigentliche Unbekannte. Erst
-messen, dann aufräumen.
-
-**Was zu tun wäre:** Zuerst ein fehlschlagender Regressionstest, der nach dem
-Löschen eines Notizbuchs im Storage nachsieht; dann der Fix.
-
----
-
 ## Offen gebliebene Punkte aus abgeschlossenen Paketen
 
+- **PDFs aus früher gelöschten Notizbüchern** (aus AP-S1). Seit dem 2027-01-01
+  nimmt das Löschen die Dateien mit, die älteren liegen noch im Speicher. Zu
+  erkennen sind sie daran, dass es zu ihrem Ordner kein Notizbuch mehr gibt.
 - **Weiche Trennzeichen zerreißen Wörter** (aufgefallen bei E-42). Chrome druckt
   sie als unsichtbare Leerzeichen; im Index und im Zitat steht dann „ent schied“
   statt „entschied“, und die Suche findet deutlich weniger. Betroffen sind

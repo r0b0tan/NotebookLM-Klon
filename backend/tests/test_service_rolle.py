@@ -41,6 +41,10 @@ ERLAUBT = {
         "gibt weder eine Loesch-Policy auf `sources` noch eine Schreib-Policy "
         "im Storage; gelesen wird vorher ueber den Nutzer-Client"
     ),
+    "_dateien_entfernen": (
+        "Entfernt die PDFs eines geloeschten Notizbuchs; im Storage gibt es keine "
+        "Schreib-Policy, und die Zugehoerigkeit steht vorher ueber den Nutzer-Client fest"
+    ),
     "ask": "Schreibt Nachrichten und Zitate, die Nutzer nicht selbst schreiben duerfen",
 }
 
@@ -96,7 +100,7 @@ def test_kein_service_client_ausserhalb_der_api():
     vorbei - und ein Notizbuch koennte Textstellen eines fremden finden.
     """
     dateien = set(_aufrufstellen())
-    erlaubte_dateien = {"app/api/sources.py", "app/api/chat.py"}
+    erlaubte_dateien = {"app/api/sources.py", "app/api/chat.py", "app/api/notebooks.py"}
     assert dateien <= erlaubte_dateien, (
         f"Service-Role-Key ausserhalb der API-Schicht: {sorted(dateien - erlaubte_dateien)}"
     )
