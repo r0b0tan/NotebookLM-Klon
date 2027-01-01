@@ -62,6 +62,7 @@ Detailanalyse zu allem hier: [discovery.md](discovery.md)
 | E-39 | Werkzeugleiste am Dokument: Zoom und Markierung ausblenden | **entschieden** |
 | E-40 | Das Modell erfaehrt Dateiname und Seite jeder Textstelle | **entschieden** |
 | E-41 | Schwelle als Tor, Rechnen mit Schranke, Verweigern ohne Beleg | **entschieden** |
+| E-42 | Zwoelf statt acht Textstellen | **entschieden** |
 
 ---
 
@@ -2130,5 +2131,46 @@ rechnete nicht, und seine Verweigerung trug einen Beleg (F-55).
 **Preis:** Belegt sind bei einer Rechnung die Ausgangswerte, nicht das Ergebnis. Eine
 feste Auskunft sagt nicht mehr, *was* fehlt. Kurze Dokumente kosten mehr Token. In 2
 von 30 Antworten nannte das Modell den bereinigten statt des gefragten Umsatzes.
+
+**Im Video in einem Satz:** _(von mir)_
+
+---
+
+## E-42 — Zwoelf statt acht Textstellen
+
+**Status:** entschieden am 2026-12-31 · *Vom Agenten nach der Messung vorgeschlagen, von
+Christoph beauftragt. Die Formulierung stammt vom Agenten.*
+
+**Lage:** Das Modell bekam die acht aehnlichsten Textstellen. An einem gewoehnlichen
+Bericht von 15 Seiten fehlten dadurch Teile von Antworten, die ueber das Dokument
+verteilt sind, einmal regelmaessig und ohne Hinweis. Zwei Messungen an den
+Geschaeftsberichten hatten vorher empfohlen, bei acht zu bleiben.
+
+**Entscheidung:** `RETRIEVAL_TOP_K` steht auf 12.
+
+**Warum trotz der frueheren Empfehlung:** Sie hing fast allein an einer Frage (F-04), und
+zwoelf beantwortete auch dort zwei von zehn schweren Fragen mehr richtig. An
+gewoehnlichem Fliesstext schliesst zwoelf die meisten Luecken, ohne eine falsche Zahl. Und
+solche Texte werden eher hochgeladen als Geschaeftsberichte mit 300 Seiten.
+
+**Verworfen:** *Bei acht bleiben.* Eine Antwort, die vollstaendig klingt und es nicht ist,
+faellt niemandem auf.
+
+**Preis:**
+
+- F-04 nennt mit zwoelf Stellen eine falsche Zahl mit Beleg, wo vorher „nicht angegeben"
+  stand.
+- Eine Frage mit falscher Annahme wird abgelehnt statt berichtigt, in sechs von sechs
+  Durchgaengen gegen drei von sechs.
+- Rund 40 Prozent mehr Eingabe-Token je Antwort.
+
+**Was es nicht loest:** Zusammenfassungen. Die gesuchten Stellen liegen dort auf Rang 30
+und 40.
+
+Eine vorhandene `.env` ueberschreibt die neue Vorgabe. Der Wert 8 in `match_chunks` bleibt
+ohne Wirkung, weil die Anwendung die Anzahl immer mitgibt.
+
+Messungen: `docs/messungen/fliesstext-acht-gegen-zwoelf.md`,
+`docs/messungen/qa-23-nach-spaltentrennung.md`.
 
 **Im Video in einem Satz:** _(von mir)_

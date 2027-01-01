@@ -96,7 +96,7 @@ class Settings(BaseSettings):
     # deckt 18 statt 39 Prozent der Seite ab. Siehe E-19.
     chunk_max_chars: int = Field(default=600, alias="CHUNK_MAX_CHARS")
     chunk_overlap_chars: int = Field(default=100, alias="CHUNK_OVERLAP_CHARS")
-    retrieval_top_k: int = Field(default=8, alias="RETRIEVAL_TOP_K")
+    retrieval_top_k: int = Field(default=12, alias="RETRIEVAL_TOP_K")
     # Unterhalb dieser Aehnlichkeit wird gar kein Modell aufgerufen: keine
     # Antwort ohne Grundlage, und keine Kosten fuer eine Frage, zu der nichts
     # im Dokument steht.
