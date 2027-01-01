@@ -1,6 +1,6 @@
 # Abgabestand
 
-Stand **2027-01-01**, nach dem Merge von #67. Repository und CI sind am selben Tag
+Stand **2027-01-01**, nach dem Merge von #68. Repository und CI sind am selben Tag
 nachgesehen, QA-Katalog und Bundle am 2026-12-31, nichts ist aus aelteren Notizen
 uebernommen. Aeltere Messungen tragen ihr Datum. Wo eine Zahl steht, steht daneben,
 womit sie sich nachsehen laesst.
@@ -13,8 +13,8 @@ womit sie sich nachsehen laesst.
 
 | | Stand |
 |---|---|
-| `master` | `860f36b` — PR #67 am 2027-01-01 gemergt, nur Dokumentation |
-| In Betrieb | seit dem 2027-01-01 mit #64 und #65, an der ausgelieferten Oberflaeche nachgesehen |
+| `master` | `fdf056d` — PR #68 am 2027-01-01 gemergt |
+| In Betrieb | seit dem 2027-01-01 der Stand nach #68, an der ausgelieferten Oberflaeche nachgesehen |
 | Offene Pull Requests | keiner mit Code |
 | Nicht integriert | nichts an der Anwendung. Neben `master` liegen auf `origin` noch Branches bereits gemergter PRs |
 
@@ -158,7 +158,7 @@ Dokumentiert, eingegrenzt, mit Begruendung liegen gelassen. B-2 (AP-01) und B-3
 |---|---|---|
 | **B-1** | **Verwaiste Storage-Objekte beim Loeschen** (AP-S1). `DELETE /api/notebooks/{id}` loescht die Zeile, das Schema kaskadiert auf `sources`, `chunks`, `messages` — **die PDFs bleiben liegen**. Gemessen am 2026-12-30 auf der lokalen Testinstanz: **1186 verwaiste Objekte, 277 MB** von 16 202 Objekten insgesamt, am Vortag waren es 963. Fuer das Loeschen einer einzelnen Quelle ist es seit #28 geloest. | Kein Datenleck: Die Objekte sind durch RLS und den Pfad weiterhin nur dem Eigentuemer zugaenglich, und die Zeile ist weg. Es ist eine Platzfrage, kein Sicherheitsmangel. Ein Fix ohne vorherigen fehlschlagenden Test waere schlechter als die Luecke. |
 | **B-4** | **Sehr lange Fliesstexte sind nicht geprueft.** Die Testfixtures sind einspaltige, mit reportlab erzeugte Dokumente und decken Extraktion, Chunking, Rotation und CropBox ab; AP-M1 hat mit `rag.pdf` die ganze Kette samt echtem Modell gefahren. Seit F-55 kommt ein realer Lebenslauf von zwei Seiten mit sechs Fragen dazu. Seit dem 2026-12-31 auch ein erfundener Bericht von 15 Seiten mit 21 Fragen (`docs/messungen/fliesstext-acht-gegen-zwoelf.md`). **Aber:** Ein realer Fliesstext mit hundert Seiten und mehr ist nicht geprueft. | Die Mechanik ist breit abgesichert, und an 15 Seiten stimmt auch die Antwortqualitaet. |
-| **B-5** | **Doppeltippen und die Sperre gegen das Vergroessern der ganzen Anwendung sind auf keinem echten Telefon geprueft** (E-39). Ein Browsertest stellt beides in Chromium nach. Das Zoomen mit zwei Fingern hat Christoph am 2027-01-01 auf einem Telefon ausprobiert, es geht in der Blase und in der Ansicht „Quellen“. QA-50 — PDF und Markierung auf schmalem Geraet — und QA-51 — Bedienung auf einem echten Telefon — sind am Stand davor abgenommen. | Das PDF passt sich am Telefon von selbst ein, und zwei Finger reichen zum Zoomen. |
+| **B-5** | **Auf einem iPhone ist die Bedienung nicht geprueft.** Auf einem Android-Telefon hat Christoph am 2027-01-01 im Betrieb ausprobiert: Zoomen mit zwei Fingern, Doppeltippen und die Sperre gegen das Vergroessern der ganzen Anwendung, alles geht (E-39). QA-50 — PDF und Markierung auf schmalem Geraet — und QA-51 — Bedienung auf einem echten Telefon — sind am Stand davor abgenommen. | Die Sperre beachtet ein iPhone beim Zoomen mit den Fingern nicht, dort laesst sich also weiter die ganze Anwendung vergroessern. Das stoert, verhindert aber nichts. |
 | **B-6** | **Die Modellantwort als Blockliste.** `answer.py` faellt bei einem Nicht-String auf `str(...)` zurueck. | Mit `gpt-6-luna` und `langchain-openai` 1.8.11 gemessen: kommt als `str`. Nicht widerlegt, nur heute nicht eingetreten. |
 | **B-7** | **`MARKER` versteht keine Belegspannen** wie `[1]–[7]`. Solche Antworten werden durch `NO_VALID_CITATION` ersetzt. | Der Zitatvertrag haelt — die Anwendung liefert lieber nichts als einen unbelegten Satz. In den 400 Durchgaengen aus AP-M5 kam es nicht vor, in den beiden Messungen zu B-11 zweimal unter 357 und viermal unter 280, in der letzten Messung zu AP-M3 achtmal unter 120. Jedes Mal lautete die Antwort ohnehin, dass die Angabe fehlt. |
 | **B-8** | **Eine Warteschlange fuer alle.** Dokumente werden nacheinander eingelesen (E-37), ueber alle Nutzer hinweg und strikt der Reihe nach. Ein einseitiges PDF wartet, bis die grossen davor fertig sind. Bleibt das Lesen eines PDFs haengen, wird es nach fuenf Minuten abgebrochen (F-63). | Die Oberflaeche zeigt „In Warteschlange“. Parallel gingen Dokumente verloren, und schneller war es kaum: 189 gegen 236 Sekunden. |

@@ -577,12 +577,13 @@ Umstellung auf zwoelf Textstellen:
 - Ohne Anmeldung antwortet die API mit 401, die Registrierung ist aus.
 - Der Port des Containers ist von aussen nicht erreichbar.
 - nginx laesst einen Upload von 2 MB bis zur Anwendung durch.
-- Am 2027-01-01 auf einem Telefon: Das PDF laesst sich mit zwei Fingern zoomen,
-  in der Blase am Beleg und in der Ansicht „Quellen“, und die Seitenzahl laesst
-  sich eingeben.
+- Am 2027-01-01 auf einem Android-Telefon: Das PDF laesst sich mit zwei Fingern und
+  durch Doppeltippen zoomen, die Anwendung selbst bleibt dabei stehen, und die
+  Seitenzahl laesst sich eingeben.
 
 **Dort noch nicht geprueft:**
 
+- Die Bedienung auf einem iPhone.
 - Ein Upload nahe 25 MB.
 - Wie hoch die Speicherspitze bei drei grossen PDFs liegt und wie lange sie
   brauchen: Beobachtet ist es, Zahlen sind nicht festgehalten.

@@ -965,7 +965,7 @@ entstehen aber genau hier: je Frage ein Embedding und ein Modellaufruf.
 4. Die Antwort ist ein `429` mit `Retry-After` — berechnet aus dem Zeitpunkt,
    zu dem die aelteste gezaehlte Frage aus dem Fenster faellt.
 
-**Nachtrag 2026-12-31** · *offen, von Christoph noch nicht bestaetigt* — Punkt 3
+**Nachtrag 2026-12-31** · *von Christoph am 2027-01-01 bestaetigt* — Punkt 3
 gilt nicht mehr. Gezaehlt wird in der Tabelle `verbrauch`, je Nutzer-ID aus dem
 geprueften Token, weil sich der alte Zaehler durch Loeschen und durch
 gleichzeitige Fragen umgehen liess (F-64). Neu sind drei Werte: 50 Uploads am
@@ -2066,8 +2066,8 @@ waechst hier also bewusst.
 
 **Nachtrag vom 2027-01-01 — am Telefon:** *Dass die Fundstelle ganz zu sehen ist
 und man mit den Fingern zoomt, hat Christoph vorgegeben. Zum Blaettern in der
-Blase hat er die Umsetzung dem Agenten ueberlassen. Die Einzelheiten hat er noch
-nicht bestaetigt.*
+Blase hat er die Umsetzung dem Agenten ueberlassen. Die Einzelheiten hat er am selben
+Tag bestaetigt.*
 
 1. In der Blase ist die Fundstelle so gross wie moeglich und ganz zu sehen,
    hoechstens mit 100 %. Die Breite der ganzen Seite waere einfacher gewesen, eine
@@ -2090,8 +2090,9 @@ E-18 wegen Zeit und Speicher ausgeschlossen hat.
 **Zweiter Nachtrag vom 2027-01-01 — am Telefon keine Leiste:** *Christoph hat das
 Zoomen auf einem echten Telefon ausprobiert und wollte danach nur noch eine Art zu
 zoomen. Die ganze Leiste wegzulassen und das Doppeltippen waren der Vorschlag des
-Agenten, Christoph hat beides beauftragt. Auch die Sperre in Punkt 4 wollte er, wie
-sie umgesetzt ist, hat er noch nicht bestaetigt.*
+Agenten, Christoph hat beides beauftragt. Auch die Sperre in Punkt 4 wollte er. Die
+Umsetzung samt ihrem Preis hat er am selben Tag bestaetigt, Doppeltippen und Sperre
+danach auf seinem Telefon ausprobiert: Beides geht.*
 
 1. Auf schmalen Geraeten entfaellt die Leiste ganz, auch der Schalter fuer die
    Markierung. In der Blase gab es beides schon vorher nicht. Die Seite wird dadurch
