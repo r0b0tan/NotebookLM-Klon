@@ -29,6 +29,7 @@ class ErrorCode(StrEnum):
     UPLOAD_FAILED = "upload_failed"
     UPLOAD_LIMIT_REACHED = "upload_limit_reached"
     DELETE_FAILED = "delete_failed"
+    NOTEBOOK_DELETE_FAILED = "notebook_delete_failed"
     DUPLICATE_SOURCE = "duplicate_source"
     EMBEDDING_FAILED = "embedding_failed"
     INGESTION_FAILED = "ingestion_failed"
@@ -91,6 +92,9 @@ MESSAGES: dict[ErrorCode, str] = {
         "Das Upload-Kontingent für heute ist aufgebraucht. Bitte später erneut versuchen."
     ),
     ErrorCode.DELETE_FAILED: "Die Quelle konnte nicht entfernt werden.",
+    ErrorCode.NOTEBOOK_DELETE_FAILED: (
+        "Das Notizbuch konnte nicht gelöscht werden. Bitte erneut versuchen."
+    ),
     # Der vorhandene Dateiname wird zur Laufzeit eingesetzt. Er steht hier
     # nicht als Platzhalter im Text, sondern wird angehaengt: Eine Meldung
     # ohne Namen liesse den Nutzer die zweite Zeile suchen, die es nicht gibt.
