@@ -11,6 +11,7 @@ import type { ComponentFixture } from '@angular/core/testing';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import type { Source } from '../core/api-model';
+import { Fenster } from '../core/fenster';
 import type { Citation } from '../pdf/citation';
 import { PdfViewer } from '../pdf/pdf-viewer';
 import { QuellenKarte } from './quellen-karte';
@@ -38,7 +39,9 @@ class BetrachterDoppel {
   // Vorlage der Karte -- und zwar zu Recht.
   readonly src = input.required<string>();
   readonly citation = input<Citation | null>(null);
-  readonly zoom = input(1);
+  readonly zoom = model<number | null>(1);
+  readonly stelleEinpassen = input(false);
+  readonly stufe = output<number>();
   readonly markierungSichtbar = input(true);
   readonly seite = model(1);
   readonly seitenzahl = output<number>();
@@ -498,5 +501,96 @@ describe('Werkzeugleiste', () => {
     // Dieselbe Instanz: Eine neue lüde das PDF noch einmal.
     expect(doppel(fixture)).toBe(vorher);
     expect(doppel(fixture).zoom()).toBe(1.25);
+  });
+});
+
+/**
+ * Auf schmalen Geraeten passt sich das Dokument in die Breite ein (E-39).
+ *
+ * Wie gross es dabei wird, rechnet der Betrachter aus, das prueft
+ * `notizbuch.spec.ts` im Browser. Hier geht es darum, was die Karte von ihm
+ * verlangt und was sie mit der gemeldeten Stufe macht.
+ */
+describe('Zoom und Blaettern auf schmalen Geraeten', () => {
+  async function schmal(felder: Record<string, unknown> = {}): Promise<Fixture> {
+    const fixture = await aufbauen(3);
+    TestBed.inject(Fenster).setzenFuerTest(true);
+    for (const [name, wert] of Object.entries(felder)) {
+      fixture.componentRef.setInput(name, wert);
+    }
+    fixture.detectChanges();
+    await fixture.whenStable();
+    return fixture;
+  }
+
+  async function tun(fixture: Fixture, was: () => void): Promise<void> {
+    was();
+    fixture.detectChanges();
+    await fixture.whenStable();
+  }
+
+  const klick = (fixture: Fixture, kennung: string) =>
+    tun(fixture, () => el(fixture, `[data-testid="${kennung}"]`).click());
+
+  const beleg = (): Citation => ({
+    id: 'b-1',
+    page: 2,
+    quote: 'Zitat',
+    rects: [{ x: 0.1, y: 0.2, w: 0.3, h: 0.02 }],
+  });
+
+  const text = (fixture: Fixture, kennung: string) =>
+    el(fixture, `[data-testid="${kennung}"]`).textContent!.trim();
+
+  it('passt ein und zeigt die gemeldete Stufe, von der aus es weitergeht', async () => {
+    const fixture = await schmal();
+    expect(doppel(fixture).zoom()).toBeNull();
+    expect(doppel(fixture).stelleEinpassen()).toBe(false);
+
+    // 50 % waeren kaum kleiner, und darunter gibt es keine Stufe.
+    await tun(fixture, () => doppel(fixture).stufe.emit(0.514));
+    expect(text(fixture, 'zoom-stufe')).toBe('51 %');
+    expect((el(fixture, '[data-testid="zoom-kleiner"]') as HTMLButtonElement).disabled).toBe(true);
+
+    await klick(fixture, 'zoom-groesser');
+    expect(doppel(fixture).zoom()).toBe(0.75);
+    await klick(fixture, 'zoom-stufe');
+    expect(doppel(fixture).zoom()).toBeNull();
+
+    await tun(fixture, () => doppel(fixture).stufe.emit(0.6));
+    await klick(fixture, 'zoom-kleiner');
+    expect(doppel(fixture).zoom()).toBe(0.5);
+  });
+
+  it('beginnt jede Fundstelle wieder eingepasst', async () => {
+    const fixture = await schmal({ alsSheet: true, citation: beleg() });
+    expect(doppel(fixture).zoom()).toBeNull();
+    expect(doppel(fixture).stelleEinpassen()).toBe(true);
+
+    await tun(fixture, () => doppel(fixture).zoom.set(2.2));
+    await tun(fixture, () => fixture.componentRef.setInput('citation', beleg()));
+    expect(doppel(fixture).zoom()).toBeNull();
+  });
+
+  it('blaettert in der Blase und zeigt dann ganze Seiten', async () => {
+    const fixture = await schmal({ alsSheet: true, citation: beleg() });
+    const gesperrt = (kennung: string) =>
+      (el(fixture, `[data-testid="${kennung}"]`) as HTMLButtonElement).disabled;
+    await tun(fixture, () => doppel(fixture).seite.set(2));
+
+    await klick(fixture, 'sheet-seite-vor');
+    expect(doppel(fixture).seite()).toBe(3);
+    expect(text(fixture, 'sheet-seite')).toBe('S. 3 / 3');
+    expect(gesperrt('sheet-seite-vor')).toBe(true);
+    expect(doppel(fixture).stelleEinpassen()).toBe(false);
+
+    await klick(fixture, 'sheet-seite-zurueck');
+    await klick(fixture, 'sheet-seite-zurueck');
+    expect(text(fixture, 'sheet-seite')).toBe('S. 1 / 3');
+    expect(gesperrt('sheet-seite-zurueck')).toBe(true);
+
+    // Die naechste Fundstelle zaehlt wieder.
+    await tun(fixture, () => fixture.componentRef.setInput('citation', beleg()));
+    expect(doppel(fixture).stelleEinpassen()).toBe(true);
   });
 });

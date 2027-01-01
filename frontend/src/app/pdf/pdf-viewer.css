@@ -18,6 +18,8 @@
    Seite kennt. */
 .viewer {
   max-height: var(--betrachterhoehe, 80vh);
+  /* Ein Finger scrollt, zwei zoomen die Seite und nicht die ganze Anwendung. */
+  touch-action: pan-x pan-y;
 }
 
 .seite {

@@ -1,6 +1,10 @@
 <div
   class="viewer"
   #container
+  (touchstart)="griffBeginnen($event)"
+  (touchmove)="griffFolgen($event)"
+  (touchend)="griffEnden($event)"
+  (touchcancel)="griffEnden($event)"
   data-testid="pdf-viewer"
   [attr.data-painted]="painted()"
   [attr.data-rendered-zoom]="renderedZoom()"

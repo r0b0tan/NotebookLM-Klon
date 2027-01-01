@@ -1918,7 +1918,8 @@ werden -- so greift die Regel der Referenz unveraendert.
   und war vor Paket 4 genauso; die Referenz zeigt an dieser Stelle einen
   Textblock, der sich umbricht, und sagt deshalb nichts dazu. Eine Anpassung
   („auf Breite einpassen") waere eine Funktionsaenderung am Betrachter und
-  steht bewusst aus.
+  steht bewusst aus. *Seit dem 2027-01-01 passt er sich ein, siehe den Nachtrag
+  zu E-39.*
 
 ## E-36 — Eine Sitzung, die von aussen endet, fuehrt zur Anmeldung
 
@@ -2063,9 +2064,29 @@ waechst hier also bewusst.
 - *Die Knoepfe in die Leiste mit dem Seitenwechsler.* War der erste Vorschlag;
   Christoph wollte sie links.
 
-**Grenze:** Die Fundstellen-Blase auf schmalen Geraeten hat keine eigenen
-Knoepfe, uebernimmt aber die Stufe aus der Quellenansicht. „An die Breite
-anpassen" bleibt offen, siehe E-27.
+**Nachtrag vom 2027-01-01 — am Telefon:** *Dass die Fundstelle ganz zu sehen ist
+und man mit den Fingern zoomt, hat Christoph vorgegeben. Zum Blaettern in der
+Blase hat er die Umsetzung dem Agenten ueberlassen. Die Einzelheiten hat er noch
+nicht bestaetigt.*
+
+1. In der Blase ist die Fundstelle so gross wie moeglich und ganz zu sehen,
+   hoechstens mit 100 %. Die Breite der ganzen Seite waere einfacher gewesen, eine
+   A4-Seite steht dann aber bei 62 %. In der Ansicht „Quellen" passt die ganze
+   Seite in die Breite.
+2. Zwei Finger zoomen die Seite, bis 300 % und nicht kleiner als der Bildschirm.
+   Jede neue Fundstelle beginnt wieder eingepasst.
+3. Die Blase bekommt Pfeile fuer die Seite, im Kopf neben der Seitenzahl. Die am
+   Fuss wechseln weiter die Fundstelle und sehen jetzt gesperrt aus, wenn es nur
+   eine gibt. Nach dem Blaettern zaehlt die ganze Seite.
+4. Gezeichnet wird in der Aufloesung des Geraets, sonst waere eine verkleinerte
+   Seite am Telefon unleserlich. Das gilt auch fuer scharfe Bildschirme am Rechner.
+5. Beim Blaettern beginnt jede Seite oben, auch am Rechner.
+
+*Verworfen:* alle Seiten untereinander zum Durchscrollen. Das ist die Variante, die
+E-18 wegen Zeit und Speicher ausgeschlossen hat.
+
+**Grenze:** In der Blase geht Zoomen nur mit den Fingern. Knoepfe dafuer gibt es in
+der Ansicht „Quellen". Am Rechner beginnt ein Dokument weiter bei 100 %.
 
 **Im Video in einem Satz:** _(von mir)_
 

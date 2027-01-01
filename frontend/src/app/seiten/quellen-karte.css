@@ -23,6 +23,12 @@
   display: none;
 }
 
+/* Der Seitenwechsler im Kopf der Blase. */
+.blattwechsel {
+  display: flex;
+  align-items: center;
+}
+
 /* Die Seitenzahl im Seitenwechsler. `.input` aus der Referenz, auf die Hoehe
  * der 44 Pixel hohen Leiste gebracht und breit genug fuer drei Ziffern --
  * mehr als 400 Seiten nimmt die Anwendung nicht an (E-30).
@@ -111,7 +117,9 @@
   outline-offset: -2px;
 }
 
-.werkzeuge__block .icon-btn:disabled {
+/* Gesperrt sieht ein Knopf auch so aus. Die Referenz zeigt den Fall nicht, und
+ * die Pfeile an „Fundstelle 1 von 1“ luden zum Blaettern ein. */
+.icon-btn:disabled {
   background: none;
   color: var(--muted);
   opacity: 0.45;

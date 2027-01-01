@@ -43,9 +43,32 @@
         <i class="dot" [style.--c]="aktiveFarbe()"></i>
         <span data-testid="sheet-datei">{{ aktiveDatei() }}</span>
       </div>
-      <span class="sheet__page" data-testid="sheet-seite">
-        S. {{ seite() }} / {{ seitenzahl() }}
-      </span>
+      <!-- Die Pfeile am Fuß wechseln die Fundstelle, diese hier die Seite. -->
+      <div class="sheet__page blattwechsel">
+        <button
+          class="icon-btn"
+          type="button"
+          aria-label="Vorherige Seite"
+          data-testid="sheet-seite-zurueck"
+          [disabled]="seite() <= 1"
+          (click)="blaettern(-1)"
+        >
+          ‹
+        </button>
+        <span data-testid="sheet-seite" aria-live="polite">
+          S. {{ seite() }} / {{ seitenzahl() }}
+        </span>
+        <button
+          class="icon-btn"
+          type="button"
+          aria-label="Nächste Seite"
+          data-testid="sheet-seite-vor"
+          [disabled]="seite() >= seitenzahl()"
+          (click)="blaettern(1)"
+        >
+          ›
+        </button>
+      </div>
       <button
         class="icon-btn"
         type="button"
@@ -312,9 +335,9 @@
           <button
             class="werkzeuge__stufe"
             type="button"
-            title="Auf 100 % zurücksetzen"
             data-testid="zoom-stufe"
-            [attr.aria-label]="'Zoom ' + zoomProzent() + ', auf 100 % zurücksetzen'"
+            [attr.title]="zoomZurueck()"
+            [attr.aria-label]="'Zoom ' + zoomProzent() + '. ' + zoomZurueck()"
             (click)="zoomZuruecksetzen()"
           >
             {{ zoomProzent() }}
@@ -326,7 +349,7 @@
               aria-label="Vergrößern"
               title="Vergrößern"
               data-testid="zoom-groesser"
-              [disabled]="groessteStufe()"
+              [disabled]="groessere() === undefined"
               (click)="zoomen(1)"
             >
               <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2">
@@ -339,7 +362,7 @@
               aria-label="Verkleinern"
               title="Verkleinern"
               data-testid="zoom-kleiner"
-              [disabled]="kleinsteStufe()"
+              [disabled]="kleinere() === undefined"
               (click)="zoomen(-1)"
             >
               <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2">
@@ -378,10 +401,12 @@
       <app-pdf-viewer
         [src]="url"
         [citation]="citation()"
-        [zoom]="zoom()"
+        [(zoom)]="zoom"
+        [stelleEinpassen]="alsSheet() && !geblaettert()"
         [markierungSichtbar]="markierungSichtbar()"
         [(seite)]="seite"
         (seitenzahl)="seitenzahl.set($event)"
+        (stufe)="eingepassteStufe.set($event)"
       />
     </div>
 
