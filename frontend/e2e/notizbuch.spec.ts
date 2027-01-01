@@ -1313,6 +1313,8 @@ test.describe('Das PDF am Telefon', () => {
       if (
         !viewer ||
         !canvas ||
+        // Ausgeblendet misst alles 0, und „gezeichnet“ bleibt dabei stehen.
+        viewer.clientWidth === 0 ||
         viewer.dataset['painted'] !== 'true' ||
         Number(viewer.dataset['renderedPage']) !== seite ||
         zoom <= (zoomUeber ?? 0) ||
