@@ -3041,10 +3041,10 @@ Modell die Berufsjahre nicht zusammen?
 **Ursache:** Dreimal die Anwendung.
 
 1. **Suche:** Die Mindestaehnlichkeit von 0,25 filterte einzelne Stellen. Von acht
-   kamen drei an. Zwei Jahre Festanstellung lagen mit 0,238 darunter, waehrend fuenf
+   kamen drei an. Eine ganze Station lag mit 0,238 darunter, waehrend fuenf
    Plaetze frei blieben. Der Antwort war das nicht anzusehen.
 2. **Prompt:** „Steht die Antwort nicht in den Textstellen, sage genau das" liest sich
-   als Verbot zu rechnen. Das heutige Datum fehlte, „seit Maerz 2026" war damit keine
+   als Verbot zu rechnen. Das heutige Datum fehlte, „seit Maerz" war damit keine
    Dauer.
 3. **Zitatvertrag:** Antworten ohne Beleg werden verworfen. Eine Verweigerung kam also
    nur im Wortlaut durch, wenn sie einen Beleg trug, der nichts belegt.
@@ -3057,7 +3057,7 @@ Verweigert wird mit einem Signalwort, den Text setzt die Anwendung (E-41). Messu
 **Lehre:**
 
 1. **Bevor das Modell schuld ist, nachsehen, was es zu lesen bekam.** Mit einer
-   Aenderung am Prompt allein haette es gerechnet, ohne die Festanstellung zu kennen.
+   Aenderung am Prompt allein haette es gerechnet, ohne diese Station zu kennen.
 2. **Wer dem Modell etwas erlaubt, muss messen, wo es das nicht tun soll.** Die erste
    Fassung loeste den gemeldeten Fall und erfand nebenbei einen Umsatzrueckgang von 18
    Mrd. €, mit gueltigen Belegen. Keine der AP-M3-Fragen haette das gezeigt.

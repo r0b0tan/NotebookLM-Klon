@@ -186,8 +186,8 @@ def auswaehlen(
     mit den naechstbesten Stellen gefuellt.
 
     Als Filter hat die Schwelle Antworten verdorben: Von einem Lebenslauf mit acht
-    Textstellen kamen drei an, zwei Jahre Festanstellung lagen mit 0,238 knapp
-    darunter (F-55). Das Modell kann eine ueberfluessige Stelle uebergehen, eine
+    Textstellen kamen drei an, eine ganze Station lag mit 0,238 knapp darunter
+    (F-55). Das Modell kann eine ueberfluessige Stelle uebergehen, eine
     fehlende kann es nicht vermissen.
 
     Was ueber der Schwelle liegt, steht vorn, in derselben Reihenfolge wie ohne das

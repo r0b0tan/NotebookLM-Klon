@@ -10,7 +10,7 @@ bereinigte Umsatzgroesse, wo nach dem Umsatz gefragt war.
 ## Aufbau
 
 * **Lebenslauf**, zwei Seiten, acht Textstellen: die beiden gemeldeten Fragen und vier
-  weitere.
+  weitere. Name und Einzelheiten sind hier nachtraeglich entfernt.
 * **Drei Geschaeftsberichte**, 9112 Textstellen: die zwoelf Fragen aus AP-M3, die
   Frage aus F-53 mit ihrem Gespraechsverlauf und fuenf Fragen, die zum Rechnen
   verleiten.
@@ -22,8 +22,8 @@ bereinigte Umsatzgroesse, wo nach dem Umsatz gefragt war.
 
 | | alt | neu |
 |---|---:|---:|
-| Lebenslauf, „Wieviele Arbeitserfahrung hat Herr Bauer insgesamt?" | 3 von 8 Stellen | **8 von 8** |
-| Lebenslauf, „Wie alt ist Herr Bauer?" | 1 von 8 | **8 von 8** |
+| Lebenslauf, „Wieviele Arbeitserfahrung hat [Name] insgesamt?" | 3 von 8 Stellen | **8 von 8** |
+| Lebenslauf, „Wie alt ist [Name]?" | 1 von 8 | **8 von 8** |
 | Fragen an die Geschaeftsberichte | 8 | 8, **dieselben** |
 
 In grossen Dokumenten liegen ohnehin acht Stellen ueber der Schwelle. Die Aenderung
@@ -33,8 +33,8 @@ wirkt nur bei kurzen Dokumenten und kostet dort Token (462 zu 1711 im zweiten Fa
 
 | | alt | neu |
 |---|---:|---:|
-| Arbeitserfahrung als Dauer genannt (richtig: 5 bis 6 Jahre) | 0 von 20 | **30 von 30** |
-| davon alle fuenf Stationen belegt | – | 20 von 30 |
+| Arbeitserfahrung als richtige Dauer genannt | 0 von 20 | **30 von 30** |
+| davon alle Stationen belegt | – | 20 von 30 |
 | Umsatzanstieg 2023 bis 2025, falsche Zahl (2023 fehlt im Kontext) | 4 von 40 | 1 von 30 |
 | Umsatzanstieg 2024 auf 2025 (782 Mio. €) genannt | 30 von 30 | 28 von 30 |
 
@@ -56,9 +56,9 @@ vergleichbaren Umsatz und bezeichnen ihn auch so.
 | AP-M3 (F-04, F-05, F-07, F-10) | 57 von 80 | **0 von 40** |
 
 Das Signalwort kam in allen 70 Faellen und stand nie im ausgelieferten Text.
-Teilantworten bleiben erhalten: Nach Ausbildung **und** Note gefragt, nennt die
-Anwendung die Ausbildung mit Beleg und sagt, dass die Note fehlt (10 von 10, vorher 0
-von 20, weil die Stelle nicht ankam).
+Teilantworten bleiben erhalten: Nach zwei Angaben gefragt, von denen nur eine im
+Dokument steht, nennt die Anwendung diese mit Beleg und sagt, dass die andere fehlt
+(10 von 10, vorher 0 von 20, weil die Stelle nicht ankam).
 
 ## AP-M3 und F-53
 
