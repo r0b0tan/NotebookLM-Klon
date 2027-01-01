@@ -46,7 +46,7 @@ Zerlegung, Suche und Zitatpruefung sind eigener Code.
 Einlesen:  PDF -> Woerter mit Koordinaten -> Textstellen (rund 600 Zeichen,
            nie ueber eine Seitengrenze) -> Einbettung -> pgvector
 
-Frage:     Folgefrage ausformulieren -> Vektorsuche -> bis zu 8 Textstellen
+Frage:     Folgefrage ausformulieren -> Vektorsuche -> bis zu 12 Textstellen
            -> Modell -> Belege pruefen -> Antwort
 ```
 
@@ -91,6 +91,7 @@ wurde. Der Preis ist ein Modellaufruf und rund eine Sekunde je Folgefrage. Siehe
 |---|---|---|
 | Unit-, Integrations- und Browsertests in der CI, bei jedem Pull Request und auf `master` | **Ersatzmodelle** (`LLM_PROVIDER=fake`). Integrations- und Browsertests laufen gegen eine echte Supabase-Instanz | Ablaeufe, Zugriffstrennung, Zitatmechanik, Lage der Markierung im PDF. Ueber die Antwortqualitaet sagen sie nichts |
 | Messungen an drei Geschaeftsberichten mit 985 Seiten, von Hand gestartet | **echt**: `gpt-6-luna`, `text-embedding-3-small` | Suche und Antwortqualitaet bei schweren Fragen |
+| Messung an einem erfundenen Bericht mit 15 Seiten Fliesstext, von Hand gestartet | **echt** | Antwortqualitaet bei gewoehnlichen Fragen |
 | Stichprobe in der Demo mit sechs kleinen PDFs | **echt** | Der Weg vom Hochladen bis zur markierten Stelle laeuft im Betrieb |
 
 Dazu prueft die CI Linting, Build und das Image samt Rauchtest. Der
@@ -101,6 +102,10 @@ unter [Tests ausfuehren](#tests-ausfuehren).
 
 **Was die Messungen mit dem echten Modell ergaben:**
 
+- **Gewoehnlicher Fliesstext:** 18 von 20 Fragen in jedem Durchgang richtig, keine
+  Antwort mit einer falschen Zahl. Mit acht statt zwoelf Textstellen waren es 15,
+  deshalb bekommt das Modell jetzt zwoelf
+  ([Messung](docs/messungen/fliesstext-acht-gegen-zwoelf.md)).
 - **Zehn absichtlich schwere Einzelfragen:** sechs richtig, gezaehlt nach der
   Mehrzahl von je zehn Antworten. Eine davon ist in den Berichten nicht
   beantwortbar, richtig ist dort, nichts zu erfinden. In der Baseline mit einem
@@ -115,19 +120,25 @@ unter [Tests ausfuehren](#tests-ausfuehren).
   Den Unterschied machte, die zweite Suche bei eigenstaendigen Fragen wegzulassen
   ([Messung](docs/messungen/e21-ausformulieren.md)).
 
-Das sind einmalige Messungen an drei Berichten desselben Konzerns, mit selbst
-geschriebenen Fragen. Auf andere Dokumente lassen sie sich nicht uebertragen.
-Eingecheckt ist das Skript der Baseline, die Skripte der drei verlinkten
-Messungen sind es nicht. Eine automatische Qualitaetsschwelle in der CI gibt es
-nicht.
+Die drei Ergebnisse an den Geschaeftsberichten gelten fuer acht Textstellen. Mit
+zwoelf waren acht der zehn schweren Fragen richtig, dafuer bekam eine andere eine
+falsche Zahl mit Beleg
+([Messung](docs/messungen/qa-23-nach-spaltentrennung.md),
+[E-42](docs/entscheidungen-christoph.md#e-42--zwoelf-statt-acht-textstellen)).
+
+Alles sind einmalige Messungen an einem erfundenen Bericht und an drei Berichten
+desselben Konzerns, mit selbst geschriebenen Fragen. Auf andere Dokumente lassen
+sie sich nicht uebertragen. Eingecheckt ist das Skript der Baseline, die Skripte
+der verlinkten Messungen sind es nicht. Eine automatische Qualitaetsschwelle in
+der CI gibt es nicht.
 
 ### Grenzen und offene Punkte
 
 - **Tabellenwerte und Fragen nach mehreren Dingen zugleich** sind die Schwaeche
-  der Suche: Die noetige Textstelle liegt oft nicht unter den acht, die das
-  Modell bekommt.
-- **Laengere PDFs mit gewoehnlichem Fliesstext** sind auf Antwortqualitaet nicht
-  gemessen.
+  der Suche: Die noetige Textstelle liegt oft nicht unter den zwoelf, die
+  das Modell bekommt.
+- **Zusammenfassungen** laengerer Dokumente lassen Wichtiges aus. Im gemessenen
+  Bericht fehlten jedes Mal Gesamtkosten und Eroeffnungsdatum.
 - **In der Demo noch nicht geprueft** sind der Zugriff mit einem zweiten Konto
   und grosse Uploads. Siehe [Stand des Betriebs](#stand-des-betriebs).
 - **Dokumente werden nacheinander eingelesen**, ueber alle Nutzer hinweg. Ein

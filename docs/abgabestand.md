@@ -70,7 +70,13 @@ Seit dem Stand vom 2026-12-29 dazugekommen:
   Bei drei Fragen sagt sie, die Angabe fehle, obwohl sie im Dokument steht. Eine
   beantwortet sie meist falsch und mit Beleg. Die Tabellenkorrektur vom 2026-12-31
   aendert daran nichts. Siehe `docs/messungen/ap-m3-nach-spaltentrennung.md` und
-  `docs/messungen/ap-m3-nach-tabellenkorrektur.md`.
+  `docs/messungen/ap-m3-nach-tabellenkorrektur.md`. Das gilt fuer acht Textstellen. Mit
+  zwoelf, wie seit E-42 eingestellt, waren es acht von zehn, und eine andere Frage
+  bekommt eine falsche Zahl mit Beleg. Gemessen vor der Tabellenkorrektur.
+* **Gewoehnlicher Fliesstext gelingt.** An einem Bericht von 15 Seiten waren mit zwoelf
+  Textstellen 18 von 20 Fragen in jedem Durchgang richtig, keine Antwort nannte eine
+  falsche Zahl. Zusammenfassungen lassen Wichtiges aus. Siehe
+  `docs/messungen/fliesstext-acht-gegen-zwoelf.md`.
 * **Mehrere grosse PDFs zugleich kommen an.** Drei Geschaeftsberichte mit
   zusammen 985 Seiten, gleichzeitig hochgeladen: alle drei bereit nach
   236 Sekunden. Vor #29 gingen zwei von dreien verloren (F-51).
@@ -93,7 +99,7 @@ git diff --stat 0d6fb13 cea95f1 -- backend/app/rag backend/app/pdf backend/app/a
 
 | Lauf | Ergebnis |
 |---|---|
-| Backend mit Supabase | **657 bestanden, 19 abgewaehlt** (466 Unit, 191 Integration) |
+| Backend mit Supabase | **658 bestanden, 19 abgewaehlt** (467 Unit, 191 Integration) |
 | Frontend (`ng test`) | **436 bestanden** |
 | Browser (`npx playwright test`) | **33 bestanden** |
 | `ruff`, Build, Image samt Rauchtest | sauber |
@@ -144,14 +150,14 @@ Dokumentiert, eingegrenzt, mit Begruendung liegen gelassen. B-2 (AP-01) und B-3
 | # | Punkt | Warum vertretbar |
 |---|---|---|
 | **B-1** | **Verwaiste Storage-Objekte beim Loeschen** (AP-S1). `DELETE /api/notebooks/{id}` loescht die Zeile, das Schema kaskadiert auf `sources`, `chunks`, `messages` — **die PDFs bleiben liegen**. Gemessen am 2026-12-30 auf der lokalen Testinstanz: **1186 verwaiste Objekte, 277 MB** von 16 202 Objekten insgesamt, am Vortag waren es 963. Fuer das Loeschen einer einzelnen Quelle ist es seit #28 geloest. | Kein Datenleck: Die Objekte sind durch RLS und den Pfad weiterhin nur dem Eigentuemer zugaenglich, und die Zeile ist weg. Es ist eine Platzfrage, kein Sicherheitsmangel. Ein Fix ohne vorherigen fehlschlagenden Test waere schlechter als die Luecke. |
-| **B-4** | **Funktionspruefung mit gewoehnlichen einspaltigen PDFs ist duenn.** Die Testfixtures sind einspaltige, mit reportlab erzeugte Dokumente und decken Extraktion, Chunking, Rotation und CropBox ab; AP-M1 hat mit `rag.pdf` die ganze Kette samt echtem Modell gefahren. Seit F-55 kommt ein realer Lebenslauf von zwei Seiten mit sechs Fragen dazu. **Aber:** An einem laengeren realen Dokument mit gewoehnlichem Fliesstext ist die Antwortqualitaet nicht geprueft. | Die Mechanik ist breit abgesichert; unbekannt ist die Antwortqualitaet, nicht die Funktion. Ein kurzer Durchgang mit einem realen einspaltigen PDF waere trotzdem die billigste verbleibende Absicherung. |
+| **B-4** | **Sehr lange Fliesstexte sind nicht geprueft.** Die Testfixtures sind einspaltige, mit reportlab erzeugte Dokumente und decken Extraktion, Chunking, Rotation und CropBox ab; AP-M1 hat mit `rag.pdf` die ganze Kette samt echtem Modell gefahren. Seit F-55 kommt ein realer Lebenslauf von zwei Seiten mit sechs Fragen dazu. Seit dem 2026-12-31 auch ein erfundener Bericht von 15 Seiten mit 21 Fragen (`docs/messungen/fliesstext-acht-gegen-zwoelf.md`). **Aber:** Ein realer Fliesstext mit hundert Seiten und mehr ist nicht geprueft. | Die Mechanik ist breit abgesichert, und an 15 Seiten stimmt auch die Antwortqualitaet. |
 | **B-5** | **PDF auf dem Telefon nur mit waagerechtem Schieben.** Fuenf Browsertests fahren schmale Geraete (`frontend/e2e/notizbuch.spec.ts`); QA-50 — PDF und Markierung auf schmalem Geraet — und QA-51 — Bedienung auf einem echten Telefon — sind von Hand abgenommen. Der Betrachter beginnt in Naturgroesse (595 Pixel), auf einem Telefon muss man dann waagerecht schieben; verkleinern laesst sich die Seite in der Quellenansicht, in der Fundstellen-Blase gibt es keine Zoomknoepfe (E-39). | Alle Schritte sind erreichbar. „Auf Breite einpassen“ waere eine neue Funktion. |
 | **B-6** | **Die Modellantwort als Blockliste.** `answer.py` faellt bei einem Nicht-String auf `str(...)` zurueck. | Mit `gpt-6-luna` und `langchain-openai` 1.8.11 gemessen: kommt als `str`. Nicht widerlegt, nur heute nicht eingetreten. |
 | **B-7** | **`MARKER` versteht keine Belegspannen** wie `[1]–[7]`. Solche Antworten werden durch `NO_VALID_CITATION` ersetzt. | Der Zitatvertrag haelt — die Anwendung liefert lieber nichts als einen unbelegten Satz. In den 400 Durchgaengen aus AP-M5 kam es nicht vor, in den beiden Messungen zu B-11 zweimal unter 357 und viermal unter 280, in der letzten Messung zu AP-M3 achtmal unter 120. Jedes Mal lautete die Antwort ohnehin, dass die Angabe fehlt. |
 | **B-8** | **Eine Warteschlange fuer alle.** Dokumente werden nacheinander eingelesen (E-37), ueber alle Nutzer hinweg und strikt der Reihe nach. Ein einseitiges PDF wartet, bis die grossen davor fertig sind. Bleibt das Lesen eines PDFs haengen, wird es nach fuenf Minuten abgebrochen (F-63). | Die Oberflaeche zeigt „In Warteschlange“. Parallel gingen Dokumente verloren, und schneller war es kaum: 189 gegen 236 Sekunden. |
 | **B-9** | **Ein laufender Upload haelt die API an.** `upload_source` schreibt synchron in den Storage und blockiert dabei die Ereignisschleife, also auch Statusabfragen und Chat anderer. | Aus dem Code gelesen, nicht als Fehler beobachtet. Lokal hoechstens gut eine Sekunde je Datei, gegen ein entferntes Supabase vermutlich mehr. |
 | **B-10** | **Das Bundle liegt 33 kB ueber dem Budget** von 500 kB. Der Build warnt. | Die Warnung steht bewusst da, statt die Grenze anzuheben. |
-| **B-11** | **Fragen nach mehreren Dingen zugleich werden oft unvollstaendig beantwortet** (QA-23). Das Modell bekommt die acht aehnlichsten Textstellen, und ein Teil der Frage kann die uebrigen verdraengen. Die Anwendung sagt dann, zu diesem Teil stehe nichts in den Quellen, obwohl es dort steht. | Einzeln gefragt, kommt die Angabe meist. Zwoelf Textstellen beheben den gemeldeten Fall (`docs/messungen/qa-23-anzahl-textstellen.md`). An den Geschaeftsberichten beantworten sie seit F-52 zwei von zehn schweren Fragen mehr richtig, eine dritte aber mit falscher Zahl und Beleg statt mit „nicht angegeben“. Mehrteilige Fragen loesen sie dort nicht. Empfohlen ist deshalb, bei acht zu bleiben, gemessen am 2026-12-31: `docs/messungen/qa-23-nach-spaltentrennung.md`. |
+| **B-11** | **Fragen nach mehreren Dingen zugleich werden oft unvollstaendig beantwortet** (QA-23). Das Modell bekommt die zwoelf aehnlichsten Textstellen, bis zum 2026-12-31 waren es acht, und ein Teil der Frage kann die uebrigen verdraengen. Die Anwendung sagt dann, zu diesem Teil stehe nichts in den Quellen, obwohl es dort steht. Zusammenfassungen lassen aus demselben Grund Wichtiges aus. | Einzeln gefragt, kommt die Angabe meist. Zwoelf Textstellen beheben den gemeldeten Fall und die meisten Luecken an gewoehnlichem Fliesstext. An den Geschaeftsberichten loesen sie mehrteilige Fragen nicht, und eine Frage bekommt dort eine falsche Zahl mit Beleg statt „nicht angegeben“. Die Abwaegung steht in E-42. |
 | **B-12** | **Offene Befunde des Security-Audits vom 2026-12-31.** Der Server nimmt einen Upload ganz an, bevor er die Anmeldung prueft, also bis zu 32 MB ohne Konto. ADR 0002 sagt, Nutzer bekaemen keine Schreibrechte; lokal gemessen hat `authenticated` sie, und allein RLS weist die Zugriffe ab. Es gibt keine Content-Security-Policy, `/docs` und `/openapi.json` sind oeffentlich, und ungueltige IDs ergeben 500 statt 404. Fuer Python fehlt ein Lockfile. | Fremde Daten sind darueber nicht erreichbar; das Audit hat die Trennung der Nutzer geprueft und fand keine Luecke. Die beiden schweren Befunde und das fehlende Upload-Limit sind behoben (F-63, F-64). Geloeschte PDFs siehe B-1. |
 
 ### 2.3 Optionale Weiterentwicklungen

@@ -85,9 +85,9 @@ def _rangliste(settings, alice, notebook_id: str, frage: str) -> list:
 def test_das_kontingent_wird_auch_unter_der_schwelle_ausgefuellt(
     api, alice, alice_notebook, alice_rag_source, settings, modell
 ):
-    """Ueber der Schwelle liegt weniger als acht, gibt es aber mehr zu lesen.
+    """Ueber der Schwelle liegt weniger als das Kontingent, zu lesen gibt es mehr.
 
-    Genau acht, nicht "mindestens die sicheren": Nach oben begrenzt weiterhin
+    Genau so viele, nicht "mindestens die sicheren": Nach oben begrenzt weiterhin
     ``retrieval_top_k``.
     """
     rangliste = _rangliste(settings, alice, alice_notebook, RAG_QUESTION)

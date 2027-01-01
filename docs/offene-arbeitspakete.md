@@ -59,6 +59,12 @@ Löschen eines Notizbuchs im Storage nachsieht; dann der Fix.
 
 ## Offen gebliebene Punkte aus abgeschlossenen Paketen
 
+- **Weiche Trennzeichen zerreißen Wörter** (aufgefallen bei E-42). Chrome druckt
+  sie als unsichtbare Leerzeichen; im Index und im Zitat steht dann „ent schied“
+  statt „entschied“, und die Suche findet deutlich weniger. Betroffen sind
+  Webseiten mit solchen Zeichen, als PDF gedruckt. Das Leerzeichen beginnt an
+  derselben Stelle wie der folgende Buchstabe, daran ließe es sich erkennen.
+  Siehe `docs/messungen/fliesstext-acht-gegen-zwoelf.md`.
 - **Die Modellantwort als Blockliste** (aus AP-M1). `answer.py` fällt bei einem
   Nicht-String auf `str(...)` zurück; käme der Inhalt je als Liste von
   Content-Blöcken, stünde deren `repr` im Antworttext, ohne dass ein Test
