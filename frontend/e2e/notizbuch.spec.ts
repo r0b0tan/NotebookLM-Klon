@@ -1081,6 +1081,10 @@ test.describe('Ein Notizbuch benutzen', () => {
       await expect(page.locator('[data-testid^="quelle-"][data-status="ready"]')).toHaveCount(9, {
         timeout: 60_000,
       });
+      // „Notizbuch angelegt“ liegt vier Sekunden lang unten im Fenster, hier also
+      // auf dem Fuss des Dialogs. Ist das Einlesen schneller, traefe die Pruefung
+      // die Meldung statt der Groesse des Dialogs.
+      await expect(page.locator('.toast')).toHaveCount(0, { timeout: 15_000 });
       expect(await verdeckt(page, 'upload-fertig'), '„Fertig“ beim Hochladen').toEqual([]);
       await page.getByTestId('upload-fertig').click();
 
