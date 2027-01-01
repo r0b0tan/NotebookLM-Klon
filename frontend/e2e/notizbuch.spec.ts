@@ -1294,3 +1294,175 @@ test.describe('Ein Notizbuch benutzen', () => {
     }
   });
 });
+
+/**
+ * Das PDF am Telefon (E-39): mit Beruehrung und drei Geraetepixeln je CSS-Pixel.
+ *
+ * Die Zusicherungen grenzen nach beiden Seiten ab. „Die Fundstelle ist ganz zu
+ * sehen" waere auch bei einer briefmarkengrossen Seite wahr.
+ */
+test.describe('Das PDF am Telefon', () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, deviceScaleFactor: 3 });
+
+  /** Was zu sehen ist, in einem Zug erhoben (F-39). Masse relativ zum Betrachter. */
+  async function bild(page: Page, soll: { seite: number; zoomUeber?: number; zoomUnter?: number }) {
+    const griff = await page.waitForFunction(({ seite, zoomUeber, zoomUnter }) => {
+      const viewer = document.querySelector<HTMLElement>('[data-testid="pdf-viewer"]');
+      const canvas = viewer?.querySelector('canvas');
+      const zoom = Number(viewer?.dataset['renderedZoom']);
+      if (
+        !viewer ||
+        !canvas ||
+        viewer.dataset['painted'] !== 'true' ||
+        Number(viewer.dataset['renderedPage']) !== seite ||
+        zoom <= (zoomUeber ?? 0) ||
+        zoom >= (zoomUnter ?? Infinity)
+      ) {
+        return null;
+      }
+      const rahmen = viewer.getBoundingClientRect();
+      const blatt = canvas.getBoundingClientRect();
+      const zeilen = [...viewer.querySelectorAll('[data-testid="markierung"]')].map((m) =>
+        m.getBoundingClientRect(),
+      );
+      return {
+        zoom,
+        fenster: { breite: viewer.clientWidth, hoehe: viewer.clientHeight, ...rahmen.toJSON() },
+        blatt: {
+          links: blatt.left - rahmen.left,
+          oben: blatt.top - rahmen.top,
+          breite: blatt.width,
+        },
+        canvasBreite: canvas.width,
+        waagerechtVerdeckt: viewer.scrollWidth - viewer.clientWidth,
+        gescrollt: viewer.scrollTop,
+        stelle: zeilen.length
+          ? {
+              links: Math.min(...zeilen.map((z) => z.left)) - rahmen.left,
+              rechts: Math.max(...zeilen.map((z) => z.right)) - rahmen.left,
+              oben: Math.min(...zeilen.map((z) => z.top)) - rahmen.top,
+              unten: Math.max(...zeilen.map((z) => z.bottom)) - rahmen.top,
+            }
+          : null,
+      };
+    }, soll);
+    return (await griff.jsonValue())!;
+  }
+
+  function ganzZuSehen(b: Awaited<ReturnType<typeof bild>>): void {
+    const stelle = b.stelle!;
+    expect(stelle.links, 'links abgeschnitten').toBeGreaterThanOrEqual(0);
+    expect(stelle.rechts, 'rechts abgeschnitten').toBeLessThanOrEqual(b.fenster.breite);
+    expect(stelle.oben, 'oben abgeschnitten').toBeGreaterThanOrEqual(0);
+    expect(stelle.unten, 'unten abgeschnitten').toBeLessThanOrEqual(b.fenster.hoehe);
+    // Und so gross wie moeglich: Entweder fuellt sie die Breite, oder 100 % sind erreicht.
+    if (b.zoom < 1) {
+      expect(stelle.rechts - stelle.links).toBeGreaterThan(b.fenster.breite * 0.85);
+    }
+    expect(b.zoom).toBeLessThanOrEqual(1);
+  }
+
+  test('Fundstelle ganz zu sehen, mit zwei Fingern zoomen, blaettern', async ({ page }) => {
+    await anmelden(page);
+    const titel = await notizbuchAnlegen(page, 'Telefon');
+    try {
+      await hochladen(page, FIXTURE);
+      await page.getByTestId('frage').fill(FRAGE);
+      await page.getByTestId('absenden').click();
+      const beleg = page.locator('[data-rolle="assistant"]').first().getByTestId('beleg-1');
+      await beleg.click({ timeout: 60_000 });
+      await expect(page.getByTestId('sheet-seite')).toHaveText('S. 2 / 3');
+
+      // Die Blase faehrt herein und aendert ihre Hoehe mit einer Bewegung.
+      // Die Finger brauchen ihren festen Platz im Fenster.
+      const stehtStill = () =>
+        expect
+          .poll(() => page.locator('#sources').evaluate((e) => e.getAnimations().length))
+          .toBe(0);
+      await stehtStill();
+      const anfang = await bild(page, { seite: 2 });
+      ganzZuSehen(anfang);
+      expect(anfang.canvasBreite / anfang.blatt.breite, 'unscharf gezeichnet').toBeCloseTo(3, 1);
+
+      // Schmaler geworden, etwa nach dem Drehen: kleiner, aber wieder ganz.
+      await page.setViewportSize({ width: 320, height: 700 });
+      await expect
+        .poll(async () => (await bild(page, { seite: 2 })).zoom)
+        .toBeLessThan(anfang.zoom);
+      await expect(async () => ganzZuSehen(await bild(page, { seite: 2 }))).toPass();
+      await page.setViewportSize({ width: 390, height: 844 });
+      await expect.poll(async () => (await bild(page, { seite: 2 })).zoom).toBe(anfang.zoom);
+      await stehtStill();
+      await expect(async () => ganzZuSehen(await bild(page, { seite: 2 }))).toPass();
+
+      // Zwei Finger auf der Fundstelle, auf den doppelten Abstand gezogen.
+      const vorher = await bild(page, { seite: 2 });
+      const x = vorher.fenster.x + vorher.fenster.breite / 2;
+      const y = vorher.fenster.y + (vorher.stelle!.oben + vorher.stelle!.unten) / 2;
+      const sitzung = await page.context().newCDPSession(page);
+      const finger = (type: 'touchStart' | 'touchMove' | 'touchEnd', abstand: number | null) =>
+        sitzung.send('Input.dispatchTouchEvent', {
+          type,
+          touchPoints:
+            abstand === null
+              ? []
+              : [
+                  { x: x - abstand / 2, y, id: 0 },
+                  { x: x + abstand / 2, y, id: 1 },
+                ],
+        });
+      await finger('touchStart', 100);
+      for (const abstand of [120, 150, 180, 200]) {
+        await finger('touchMove', abstand);
+      }
+      await finger('touchEnd', null);
+
+      const nachher = await bild(page, { seite: 2, zoomUeber: vorher.zoom * 1.5 });
+      expect(nachher.zoom / vorher.zoom).toBeCloseTo(2, 1);
+      expect(nachher.blatt.breite / vorher.blatt.breite).toBeCloseTo(2, 1);
+      // Was zwischen den Fingern lag, liegt dort noch.
+      const unterFingern = (b: typeof vorher) => ({
+        x: (x - b.fenster.x - b.blatt.links) / b.blatt.breite,
+        y: (y - b.fenster.y - b.blatt.oben) / b.blatt.breite,
+      });
+      expect(unterFingern(nachher).x).toBeCloseTo(unterFingern(vorher).x, 2);
+      expect(unterFingern(nachher).y).toBeCloseTo(unterFingern(vorher).y, 2);
+      // Gezoomt ist die Seite, nicht die Anwendung.
+      expect(await page.evaluate(() => window.visualViewport!.scale)).toBe(1);
+
+      // Und kleiner als der Bildschirm wird sie nicht.
+      await finger('touchStart', 300);
+      await finger('touchMove', 150);
+      await finger('touchMove', 20);
+      await finger('touchEnd', null);
+      const klein = await bild(page, { seite: 2, zoomUnter: vorher.zoom });
+      expect(klein.waagerechtVerdeckt).toBe(0);
+      expect(klein.blatt.breite).toBeGreaterThan(klein.fenster.breite * 0.9);
+
+      // Blaettern: Die neue Seite beginnt oben, die Fundstelle bleibt auf ihrer.
+      await page.getByTestId('sheet-seite-vor').click();
+      const dritte = await bild(page, { seite: 3 });
+      expect(dritte.gescrollt).toBe(0);
+      expect(dritte.stelle).toBeNull();
+      await expect(page.getByTestId('sheet-seite-vor')).toBeDisabled();
+
+      // Derselbe Beleg noch einmal: zurueck auf seine Seite, wieder ganz zu sehen.
+      await page.getByTestId('sheet-schliessen').click();
+      await beleg.click();
+      await expect.poll(async () => (await bild(page, { seite: 2 })).zoom).toBe(anfang.zoom);
+      ganzZuSehen(await bild(page, { seite: 2 }));
+      await page.getByTestId('sheet-schliessen').click();
+
+      // In der Ansicht „Quellen“ passt die ganze Seite in die Breite.
+      await page.getByTestId('ansicht-quellen').click();
+      await expect.poll(async () => (await bild(page, { seite: 2 })).waagerechtVerdeckt).toBe(0);
+      const quellen = await bild(page, { seite: 2 });
+      expect(quellen.blatt.breite).toBeGreaterThan(quellen.fenster.breite * 0.9);
+      await expect(page.getByTestId('zoom-stufe')).toHaveText(
+        `${Math.round(quellen.zoom * 100)} %`,
+      );
+    } finally {
+      await aufraeumen(page, titel);
+    }
+  });
+});

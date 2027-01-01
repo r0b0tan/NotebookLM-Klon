@@ -43,6 +43,22 @@ interface Layout {
   readonly page: RenderedPage;
 }
 
+/** Die Grenzen beim Zoomen mit den Fingern, dieselben wie in der Werkzeugleiste.
+ * Kleiner als der Betrachter wird eine Seite dabei nicht. */
+const KLEINSTE_STUFE = 0.5;
+const GROESSTE_STUFE = 3;
+
+/** Abstand der eingepassten Fundstelle zum Rand, in Pixeln. */
+const STELLENRAND = 8;
+
+/** So viele Pixel bekommt ein Canvas hoechstens.
+ *
+ * Ein Telefon hat bis zu drei Geraetepixel je CSS-Pixel. Eine A4-Seite bei
+ * 300 % braeuchte damit 40 Millionen, also 160 MB, und iOS zeichnet ab rund 16
+ * Millionen gar nichts mehr.
+ */
+const PIXEL_HOECHSTENS = 2 ** 23;
+
 /** Positioniertes Overlay-Rechteck in Pixeln der gerenderten Seite. */
 interface Overlay {
   readonly left: number;
@@ -51,10 +67,16 @@ interface Overlay {
   readonly height: number;
 }
 
-/** Welche Stelle der Seite in der Mitte des Betrachters steht, als Anteil 0..1. */
-interface Bildmitte {
+/** Eine Stelle der Seite, als Anteil 0..1. */
+interface Stelle {
   readonly x: number;
   readonly y: number;
+}
+
+/** Zwei Finger auf der Seite: wie weit sie auseinander lagen und auf welcher Stelle. */
+interface Griff {
+  readonly abstand: number;
+  readonly stelle: Stelle;
 }
 
 /** Wo die Maus und wo der Bildausschnitt stand, als die Seite gegriffen wurde. */
@@ -63,6 +85,42 @@ interface Zug {
   readonly mausY: number;
   readonly links: number;
   readonly oben: number;
+}
+
+/** Das kleinste Rechteck um alle Zeilen einer Fundstelle, in Anteilen der Seite. */
+function umriss(rects: readonly CitationRect[]): {
+  links: number;
+  oben: number;
+  breite: number;
+  hoehe: number;
+} {
+  const links = Math.min(...rects.map((r) => r.x));
+  const oben = Math.min(...rects.map((r) => r.y));
+  return {
+    links,
+    oben,
+    breite: Math.max(...rects.map((r) => r.x + r.w)) - links,
+    hoehe: Math.max(...rects.map((r) => r.y + r.h)) - oben,
+  };
+}
+
+/** Die Stufe, in der die Seite genau in die Breite passt.
+ *
+ * Mit Fundstelle darf sie groesser sein, solange die Fundstelle ganz zu sehen
+ * bleibt: Eine A4-Seite steht am Telefon sonst bei rund 60 %. Ueber 100 % geht
+ * es deswegen nicht, sonst fuellte ein einzelnes Wort den Bildschirm.
+ */
+function passendeStufe(
+  breite: number,
+  seitenbreite: number,
+  stelle: readonly CitationRect[],
+): number {
+  const seite = breite / seitenbreite;
+  if (!stelle.length) {
+    return seite;
+  }
+  const fundstelle = (breite - 2 * STELLENRAND) / (umriss(stelle).breite * seitenbreite);
+  return Math.max(seite, Math.min(fundstelle, 1));
 }
 
 /**
@@ -101,8 +159,15 @@ export class PdfViewer {
    * wiedergaebe, risse den Leser jedes Mal auf ihre Seite zurueck.
    */
   readonly markierungSichtbar = input(true);
-  /** Zoomstufe, 1 entspricht 100 Prozent. */
-  readonly zoom = input(1);
+  /** Zoomstufe, 1 entspricht 100 Prozent. `null` passt die Seite in die Breite ein.
+   *
+   * Zweiwegig, weil auch die Finger auf der Seite sie aendern.
+   */
+  readonly zoom = model<number | null>(1);
+  /** Beim Einpassen zaehlt die Breite der Fundstelle statt der ganzen Seite. */
+  readonly stelleEinpassen = input(false);
+  /** Die Stufe, in der die Seite steht - auch beim Einpassen eine Zahl. */
+  readonly stufe = output<number>();
 
   protected readonly status = signal<'leer' | 'laedt' | 'bereit' | 'fehler'>('leer');
   protected readonly errorMessage = signal<string | null>(null);
@@ -126,7 +191,20 @@ export class PdfViewer {
   protected readonly painted = signal(false);
 
   private readonly layout = signal<Layout | null>(null);
-  protected readonly page = computed<RenderedPage | null>(() => this.layout()?.page ?? null);
+  /** Um wie viel zwei Finger die gezeichnete Seite gerade strecken.
+   *
+   * Neu gezeichnet wird erst nach dem Loslassen. Bis dahin streckt der Browser
+   * das fertige Bild, sonst ruckelte jede Bewegung.
+   */
+  private readonly streckung = signal(1);
+  /** Die Seite in der Groesse, in der sie gerade zu sehen ist. */
+  protected readonly page = computed<RenderedPage | null>(() => {
+    const page = this.layout()?.page;
+    const faktor = this.streckung();
+    return page
+      ? { number: page.number, width: page.width * faktor, height: page.height * faktor }
+      : null;
+  });
 
   private readonly container = viewChild<ElementRef<HTMLElement>>('container');
 
@@ -153,6 +231,9 @@ export class PdfViewer {
   /** Steht die Seite ueber, gibt es also etwas zu ziehen? */
   protected readonly ziehbar = signal(false);
   private zug: Zug | null = null;
+  private griff: Griff | null = null;
+  /** Die Breite, die der Seite zur Verfuegung steht; 0, solange sie niemand sieht. */
+  private readonly breite = signal(0);
 
   constructor() {
     // 1. Dokument laden.
@@ -179,7 +260,20 @@ export class PdfViewer {
         // kann. Eine 0 oder eine 999 bei 318 Seiten waere sonst ein Fehler
         // tief in pdf.js statt einer harmlosen Randseite.
         const nummer = Math.min(Math.max(1, this.seite()), document.numPages);
-        void this.messen(document, nummer, zoom);
+        if (zoom !== null) {
+          void this.messen(document, nummer, () => zoom);
+          return;
+        }
+        const breite = this.breite();
+        const citation = this.stelleEinpassen() ? this.citation() : null;
+        const stelle = citation?.page === nummer ? citation.rects : [];
+        // Ohne Breite ist der Betrachter ausgeblendet. Er zeichnet, sobald er
+        // sichtbar wird und der Beobachter sich meldet.
+        if (breite > 0) {
+          void this.messen(document, nummer, (seitenbreite) =>
+            passendeStufe(breite, seitenbreite, stelle),
+          );
+        }
       }
     });
 
@@ -200,18 +294,49 @@ export class PdfViewer {
     //    zeichnet neu, und wer weiter unten liest, verloere dabei seine Stelle.
     //    Ein erneuter Klick auf denselben Beleg springt trotzdem - der
     //    Einbettende uebergibt dann ein neues Objekt.
+    //
+    //    Eine eingepasste Fundstelle dagegen nach jedem Zeichnen: Neu gezeichnet
+    //    wird sie nur, wenn sich die Breite aendert, etwa beim Drehen.
     effect(() => {
       const fertig = this.painted();
       const citation = this.citation();
+      const eingepasst = this.zoom() === null && this.stelleEinpassen();
       if (
         fertig &&
         citation &&
-        citation !== this.angesprungen &&
+        (eingepasst || citation !== this.angesprungen) &&
         this.renderedPage() === citation.page
       ) {
         this.angesprungen = citation;
-        queueMicrotask(() => this.scrollToHighlight());
+        queueMicrotask(() =>
+          eingepasst ? this.fundstelleZeigen(citation) : this.scrollToHighlight(),
+        );
       }
+    });
+
+    // 6. Die verfuegbare Breite verfolgen. `contentRect` ist sie ohne Polster
+    //    und Rollbalken. Die 0 beim Ausblenden zaehlt nicht: Sonst zeichnete
+    //    jeder Wechsel zwischen Chat und Quellen dieselbe Seite neu.
+    //
+    //    Breiter wird es nur, wenn der Betrachter selbst breiter wird. Sonst
+    //    macht ein Rollbalken die Seite schmaler und damit niedriger, er
+    //    verschwindet deshalb, und das Spiel beginnt von vorn.
+    effect((aufraeumen) => {
+      const host = this.container()?.nativeElement;
+      if (!host || typeof ResizeObserver !== 'function') {
+        return;
+      }
+      let aussen = 0;
+      const beobachter = new ResizeObserver(([eintrag]) => {
+        const breite = Math.floor(eintrag.contentRect.width);
+        if (breite > 0) {
+          const gleich = host.offsetWidth === aussen;
+          aussen = host.offsetWidth;
+          this.breite.update((bisher) => (gleich ? Math.min(bisher, breite) : breite));
+        }
+      });
+      beobachter.observe(host);
+      aufraeumen(() => beobachter.disconnect());
     });
   }
 
@@ -242,6 +367,8 @@ export class PdfViewer {
     this.renderedZoom.set(null);
     this.renderedPage.set(null);
     this.layout.set(null);
+    this.streckung.set(1);
+    this.griff = null;
     this.geladen.set(null);
     this.errorMessage.set(null);
     this.angesprungen = null;
@@ -275,23 +402,33 @@ export class PdfViewer {
     }
   }
 
-  private async messen(document: PDFDocumentProxy, nummer: number, zoom: number): Promise<void> {
+  private async messen(
+    document: PDFDocumentProxy,
+    nummer: number,
+    stufeFuer: (seitenbreite: number) => number,
+  ): Promise<void> {
     const sicher = Math.min(Math.max(nummer, 1), document.numPages);
     this.painted.set(false);
     try {
       const page = await document.getPage(sicher);
       // getViewport beruecksichtigt /Rotate und die CropBox: die Masse
       // entsprechen genau der Basis, gegen die das Backend normalisiert hat.
+      const zoom = stufeFuer(page.getViewport({ scale: 1 }).width);
       const viewport = page.getViewport({ scale: zoom });
       const bisher = this.layout();
       if (bisher && bisher.page.number === sicher && bisher.zoom !== zoom) {
         this.bildmitteHalten();
+      } else if (bisher && bisher.page.number !== sicher) {
+        // Eine neue Seite beginnt oben, nicht auf der Hoehe der vorigen.
+        this.container()?.nativeElement.scrollTo({ top: 0 });
       }
+      this.streckung.set(1);
       this.layout.set({
         token: this.renderToken,
         zoom,
         page: { number: sicher, width: viewport.width, height: viewport.height },
       });
+      this.stufe.emit(zoom);
     } catch {
       this.status.set('fehler');
       this.errorMessage.set('Die Seite konnte nicht geladen werden.');
@@ -330,14 +467,33 @@ export class PdfViewer {
     if (layout.token !== this.renderToken) {
       return;
     }
-    const viewport = page.getViewport({ scale: layout.zoom });
-    canvas.width = Math.floor(viewport.width);
-    canvas.height = Math.floor(viewport.height);
+    // In Geraetepixeln zeichnen, angezeigt wird in CSS-Pixeln. Ohne das waere
+    // eine eingepasste Seite am Telefon nicht klein, sondern unleserlich.
+    const masse = page.getViewport({ scale: layout.zoom });
+    const schaerfe = Math.min(
+      window.devicePixelRatio || 1,
+      Math.sqrt(PIXEL_HOECHSTENS / (masse.width * masse.height)),
+    );
+    const viewport = page.getViewport({ scale: layout.zoom * schaerfe });
 
-    const task = page.render({ canvas, canvasContext: context, viewport });
+    // Erst daneben zeichnen, dann uebertragen: Ein neues Mass leert das Canvas,
+    // und nach jedem Zoomen mit den Fingern blitzte die Seite weiss auf. Nur
+    // eine andere Seite wird sofort geleert, sonst laege die Markierung kurz
+    // auf dem falschen Text.
+    if (this.renderedPage() !== layout.page.number) {
+      canvas.width = 1;
+    }
+    const puffer = window.document.createElement('canvas');
+    puffer.width = Math.floor(viewport.width);
+    puffer.height = Math.floor(viewport.height);
+
+    const task = page.render({ canvas: puffer, viewport });
     this.activeRender = task;
     try {
       await task.promise;
+      canvas.width = puffer.width;
+      canvas.height = puffer.height;
+      context.drawImage(puffer, 0, 0);
     } catch (error) {
       // Ein abgebrochener Vorgang ist kein Fehler, sondern der Normalfall bei
       // schnellen Seiten- oder Zoomwechseln.
@@ -349,6 +505,8 @@ export class PdfViewer {
       if (this.activeRender === task) {
         this.activeRender = null;
       }
+      // Sonst haelt iOS den Speicher noch eine Weile fest.
+      puffer.width = 0;
     }
 
     if (layout.token === this.renderToken) {
@@ -403,6 +561,62 @@ export class PdfViewer {
     host.scrollTop = this.zug.oben - (ereignis.clientY - this.zug.mausY);
   }
 
+  /** Zwei Finger greifen die Seite. */
+  protected griffBeginnen(ereignis: TouchEvent): void {
+    if (ereignis.touches.length !== 2 || !this.layout()) {
+      return;
+    }
+    const finger = this.fingerlage(ereignis);
+    const stelle = this.stelleUnter(finger.x, finger.y);
+    this.griff = stelle ? { abstand: finger.abstand / this.streckung(), stelle } : null;
+  }
+
+  /** Streckt die Seite mit den Fingern.
+   *
+   * Die Stelle, auf der sie aufgesetzt haben, bleibt zwischen ihnen. Damit
+   * laesst sich die Seite auch mit zwei Fingern schieben.
+   */
+  protected griffFolgen(ereignis: TouchEvent): void {
+    const griff = this.griff;
+    const layout = this.layout();
+    if (!griff || !layout || ereignis.touches.length !== 2) {
+      return;
+    }
+    // Sonst vergroesserte der Browser die ganze Anwendung.
+    if (ereignis.cancelable) {
+      ereignis.preventDefault();
+    }
+    const finger = this.fingerlage(ereignis);
+    const ganzeSeite = (this.breite() * layout.zoom) / layout.page.width;
+    const kleinste = Math.min(layout.zoom, ganzeSeite < 1 ? ganzeSeite : KLEINSTE_STUFE);
+    const gewuenscht = (layout.zoom * finger.abstand) / griff.abstand;
+    const stufe = Math.min(Math.max(gewuenscht, kleinste), GROESSTE_STUFE);
+    this.streckung.set(stufe / layout.zoom);
+    this.nachDemZeichnen(() => this.stelleSchieben(griff.stelle, finger.x, finger.y));
+  }
+
+  /** Nach dem Loslassen gilt die neue Stufe, und die Seite wird scharf gezeichnet. */
+  protected griffEnden(ereignis: TouchEvent): void {
+    const layout = this.layout();
+    if (!this.griff || ereignis.touches.length >= 2) {
+      return;
+    }
+    this.griff = null;
+    if (layout && this.streckung() !== 1) {
+      this.zoom.set(layout.zoom * this.streckung());
+    }
+  }
+
+  private fingerlage(ereignis: TouchEvent): { x: number; y: number; abstand: number } {
+    const [a, b] = Array.from(ereignis.touches);
+    return {
+      x: (a.clientX + b.clientX) / 2,
+      y: (a.clientY + b.clientY) / 2,
+      // Nie 0: Durch den Abstand wird geteilt.
+      abstand: Math.max(1, Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY)),
+    };
+  }
+
   /** Haelt beim Zoomen die Stelle fest, die gerade in der Mitte steht.
    *
    * Ohne das behielte der Browser die Scrollposition in Pixeln, und die
@@ -410,36 +624,76 @@ export class PdfViewer {
    * wird vor der neuen Groesse, gescrollt erst, wenn sie im DOM steht.
    */
   private bildmitteHalten(): void {
-    const mitte = this.bildmitte();
-    if (!mitte) {
+    const mitte = this.mitte();
+    const stelle = mitte && this.stelleUnter(mitte.x, mitte.y);
+    if (!stelle) {
       return;
     }
-    afterNextRender(
-      () => {
-        const host = this.container()?.nativeElement;
-        const jetzt = this.bildmitte();
-        const seite = host?.querySelector<HTMLElement>('.seite');
-        if (host && jetzt && seite) {
-          host.scrollLeft += (mitte.x - jetzt.x) * seite.offsetWidth;
-          host.scrollTop += (mitte.y - jetzt.y) * seite.offsetHeight;
-        }
-      },
-      { injector: this.injector },
-    );
+    this.nachDemZeichnen(() => {
+      const jetzt = this.mitte();
+      if (jetzt) {
+        this.stelleSchieben(stelle, jetzt.x, jetzt.y);
+      }
+    });
   }
 
-  private bildmitte(): Bildmitte | null {
+  private nachDemZeichnen(was: () => void): void {
+    afterNextRender(was, { injector: this.injector });
+  }
+
+  private blatt(): DOMRect | null {
+    const seite = this.container()?.nativeElement.querySelector('.seite');
+    return seite?.getBoundingClientRect() ?? null;
+  }
+
+  /** Die Mitte des Betrachters im Fenster. */
+  private mitte(): { x: number; y: number } | null {
     const host = this.container()?.nativeElement;
-    const seite = host?.querySelector<HTMLElement>('.seite');
-    if (!host || !seite) {
+    if (!host) {
       return null;
     }
     const rahmen = host.getBoundingClientRect();
-    const blatt = seite.getBoundingClientRect();
-    return {
-      x: (rahmen.left + host.clientWidth / 2 - blatt.left) / blatt.width,
-      y: (rahmen.top + host.clientHeight / 2 - blatt.top) / blatt.height,
-    };
+    return { x: rahmen.left + host.clientWidth / 2, y: rahmen.top + host.clientHeight / 2 };
+  }
+
+  /** Welche Stelle der Seite unter einem Punkt des Fensters liegt. */
+  private stelleUnter(x: number, y: number): Stelle | null {
+    const blatt = this.blatt();
+    return blatt && { x: (x - blatt.left) / blatt.width, y: (y - blatt.top) / blatt.height };
+  }
+
+  /** Scrollt so, dass eine Stelle der Seite unter einem Punkt des Fensters liegt. */
+  private stelleSchieben(stelle: Stelle, x: number, y: number): void {
+    const blatt = this.blatt();
+    if (blatt) {
+      this.container()!.nativeElement.scrollBy({
+        left: blatt.left + stelle.x * blatt.width - x,
+        top: blatt.top + stelle.y * blatt.height - y,
+      });
+    }
+  }
+
+  /** Stellt die eingepasste Fundstelle ganz ins Bild.
+   *
+   * In die Mitte, und eine, die hoeher ist als der Betrachter, an den Anfang.
+   */
+  private fundstelleZeigen(citation: Citation): void {
+    const host = this.container()?.nativeElement;
+    const blatt = this.blatt();
+    const mitte = this.mitte();
+    if (!host || !blatt || !mitte || !citation.rects.length) {
+      return;
+    }
+    const stelle = umriss(citation.rects);
+    const sichtbar = (host.clientHeight - 2 * STELLENRAND) / blatt.height;
+    this.stelleSchieben(
+      {
+        x: stelle.links + stelle.breite / 2,
+        y: stelle.oben + Math.min(stelle.hoehe, sichtbar) / 2,
+      },
+      mitte.x,
+      mitte.y,
+    );
   }
 
   private scrollToHighlight(): void {

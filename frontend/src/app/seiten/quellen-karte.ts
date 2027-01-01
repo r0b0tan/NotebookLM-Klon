@@ -104,11 +104,45 @@ export class QuellenKarte {
   protected readonly seite = signal(1);
   protected readonly seitenzahl = signal(0);
 
-  /** Die gewaehlte Zoomstufe. Sie bleibt beim Wechsel der Quelle stehen. */
-  protected readonly zoom = signal(1);
-  protected readonly zoomProzent = computed(() => `${this.zoom() * 100} %`);
-  protected readonly kleinsteStufe = computed(() => this.zoom() === ZOOMSTUFEN[0]);
-  protected readonly groessteStufe = computed(() => this.zoom() === ZOOMSTUFEN.at(-1));
+  /** Die gewaehlte Zoomstufe. Sie bleibt beim Wechsel der Quelle stehen.
+   *
+   * `null` heisst: in die Breite eingepasst. So beginnt es auf schmalen
+   * Geraeten, und so beginnt dort jede Fundstelle wieder. Bliebe die Stufe vom
+   * Zoomen mit den Fingern stehen, waere die naechste abgeschnitten.
+   */
+  protected readonly zoom = linkedSignal<unknown, number | null>({
+    source: () => this.schmal() && [this.alsSheet(), this.citation()],
+    computation: (schmal) => (schmal ? null : 1),
+  });
+  /** Die Stufe, die der Betrachter beim Einpassen gemeldet hat. */
+  protected readonly eingepassteStufe = signal(1);
+  private readonly stufe = computed(() => this.zoom() ?? this.eingepassteStufe());
+  protected readonly zoomProzent = computed(() => `${Math.round(this.stufe() * 100)} %`);
+  protected readonly zoomZurueck = computed(() =>
+    this.schmal() ? 'Auf die Breite einpassen' : 'Auf 100 % zurücksetzen',
+  );
+  /** Die naechsten Stufen darunter und darueber; an den Enden gibt es keine.
+   *
+   * Von der jetzigen Stufe aus gesucht und nicht abgezaehlt: Eingepasst oder mit
+   * den Fingern gezoomt steht die Seite zwischen zwei Stufen. Was kaum abweicht,
+   * zaehlt nicht, sonst aenderte der Klick von 49 auf 50 % sichtbar nichts.
+   */
+  protected readonly kleinere = computed(() =>
+    ZOOMSTUFEN.filter((stufe) => stufe < this.stufe() * 0.95).at(-1),
+  );
+  protected readonly groessere = computed(() =>
+    ZOOMSTUFEN.find((stufe) => stufe > this.stufe() * 1.05),
+  );
+
+  /** Hat der Nutzer in der Blase weitergeblaettert?
+   *
+   * Dann zaehlt die ganze Seite und nicht mehr die Fundstelle, auch wenn er auf
+   * deren Seite zurueckkommt.
+   */
+  protected readonly geblaettert = linkedSignal({
+    source: this.citation,
+    computation: () => false,
+  });
 
   /** Ist die Markierung der Fundstelle eingeblendet?
    *
@@ -294,6 +328,7 @@ export class QuellenKarte {
     const ziel = this.seite() + schritt;
     if (ziel >= 1 && ziel <= this.seitenzahl()) {
       this.seite.set(ziel);
+      this.geblaettert.set(true);
     }
   }
 
@@ -324,14 +359,14 @@ export class QuellenKarte {
 
   /** Eine Zoomstufe groesser (1) oder kleiner (-1); an den Enden geschieht nichts. */
   protected zoomen(schritt: number): void {
-    const ziel = ZOOMSTUFEN[ZOOMSTUFEN.indexOf(this.zoom()) + schritt];
+    const ziel = schritt > 0 ? this.groessere() : this.kleinere();
     if (ziel !== undefined) {
       this.zoom.set(ziel);
     }
   }
 
   protected zoomZuruecksetzen(): void {
-    this.zoom.set(1);
+    this.zoom.set(this.schmal() ? null : 1);
   }
 
   protected markierungUmschalten(): void {
