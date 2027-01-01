@@ -8,3 +8,29 @@
 :host {
   display: contents;
 }
+
+/* Die Referenz gibt dem Dialog keine Hoechsthoehe, weil ihre Beispiele kurz
+   sind. Mit neun Quellen wuchs er aus dem Fenster und schnitt ab (F-65). Die
+   Zeile braucht ein festes Mass, sonst waechst sie mit, und `100%` begrenzt
+   nichts.
+
+   Gerollt wird hier der ganze Dialog. Wer eine Liste zeigt, rollt besser nur
+   diese, siehe `quellen-verwalten.css`. */
+.backdrop {
+  grid-template-rows: minmax(0, 1fr);
+}
+.dialog {
+  display: flex;
+  flex-direction: column;
+  max-height: 100%;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+@media (max-width: 767px) {
+  .dialog--vollbild {
+    height: 100%;
+    padding-top: env(safe-area-inset-top);
+    border-radius: 0;
+  }
+}

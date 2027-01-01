@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+
 import { expect, test, type Page } from '@playwright/test';
 
 import { KONTEN } from './konten';
@@ -1031,6 +1033,82 @@ test.describe('Ein Notizbuch benutzen', () => {
       await expect(upload).toHaveCount(0);
       await expect(verwalten).toBeVisible();
     } finally {
+      await aufraeumen(page, titel);
+    }
+  });
+
+  // Ohne Hoechsthoehe wuchs der Dialog mit jeder Quelle, am Telefon nach oben aus
+  // dem Bild. Die Ueberschrift und die ersten Quellen waren dann nicht mehr zu
+  // erreichen, am Rechner fehlte „Fertig“ (F-65).
+  test('viele Quellen schieben keinen Dialog aus dem Fenster', async ({ page }) => {
+    await anmelden(page);
+    const titel = await notizbuchAnlegen(page, 'Viele Quellen');
+    const verwalten = page.getByTestId('dialog-verwalten');
+    const optionen = verwalten.getByRole('button', { name: /^Optionen für/ });
+    const oeffnen = async (width: number, height: number) => {
+      await page.setViewportSize({ width, height });
+      const umschalter = page.getByTestId('ansicht-quellen');
+      if (await umschalter.isVisible()) {
+        await umschalter.click();
+      }
+      await page.getByTestId('quellen-verwalten').click();
+      await expect(verwalten).toBeVisible();
+      return (await verwalten.boundingBox())!;
+    };
+    const schliessen = async () => {
+      await page.getByTestId('verwalten-fertig').click();
+      await expect(verwalten).toHaveCount(0);
+    };
+    try {
+      await hochladen(page, FIXTURE);
+
+      // Am Telefon fuellt er das Fenster schon mit einer Quelle, am Rechner nicht.
+      expect(await oeffnen(390, 844)).toEqual({ x: 0, y: 0, width: 390, height: 844 });
+      await schliessen();
+      expect((await oeffnen(1280, 720)).height).toBeLessThan(400);
+      await schliessen();
+
+      // Dieselbe Datei mit einem Kommentar am Ende gilt nicht als Dublette.
+      const pdf = readFileSync(MEHRSEITIG);
+      await page.getByTestId('pdf-hinzufuegen').click();
+      await page.getByTestId('dateien').setInputFiles(
+        Array.from({ length: 8 }, (_, i) => ({
+          name: `quelle-${i + 1}.pdf`,
+          mimeType: 'application/pdf',
+          buffer: Buffer.concat([pdf, Buffer.from(`\n% ${i}\n`)]),
+        })),
+      );
+      await expect(page.locator('[data-testid^="quelle-"][data-status="ready"]')).toHaveCount(9, {
+        timeout: 60_000,
+      });
+      expect(await verdeckt(page, 'upload-fertig'), '„Fertig“ beim Hochladen').toEqual([]);
+      await page.getByTestId('upload-fertig').click();
+
+      for (const [breite, hoehe] of [
+        [390, 844],
+        [375, 600],
+        [844, 390],
+        [1280, 560],
+      ]) {
+        const groesse = `${breite} x ${hoehe}`;
+        const kasten = await oeffnen(breite, hoehe);
+        expect(kasten.y, `Oberkante bei ${groesse}`).toBeGreaterThanOrEqual(0);
+        expect(kasten.y + kasten.height, `Unterkante bei ${groesse}`).toBeLessThanOrEqual(hoehe);
+
+        await expect(optionen).toHaveCount(9);
+        for (const knopf of [optionen.last(), optionen.first()]) {
+          await knopf.click();
+          expect(await unerreichbareEintraege(page), `Menue bei ${groesse}`).toEqual([]);
+          await page.keyboard.press('Escape');
+          await expect(page.getByRole('menu')).toHaveCount(0);
+          // Gerollt wird nur die Liste. Ueberschrift und Knoepfe bleiben stehen.
+          expect(await verdeckt(page, 'verwalten-anzahl'), `Kopf bei ${groesse}`).toEqual([]);
+          expect(await verdeckt(page, 'verwalten-fertig'), `Fuss bei ${groesse}`).toEqual([]);
+        }
+        await schliessen();
+      }
+    } finally {
+      await page.setViewportSize({ width: 1280, height: 720 });
       await aufraeumen(page, titel);
     }
   });

@@ -12,3 +12,16 @@
 .verwalten__liste {
   padding: 4px 0 8px;
 }
+
+/* Nur die Liste rollt. Ueberschrift und „Fertig“ bleiben stehen. */
+.dialog__body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+.verwalten__liste {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}

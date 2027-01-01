@@ -20,3 +20,10 @@
 .dropzone .btn--link {
   cursor: inherit;
 }
+
+/* Bei vielen Dateien rollt der Inhalt, „Fertig“ bleibt stehen (F-65). */
+.dialog__body {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}

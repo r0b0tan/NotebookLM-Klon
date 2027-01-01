@@ -60,6 +60,7 @@ export function dialogOffen(): boolean {
         #kasten
         class="dialog"
         [class.dialog--wide]="weit()"
+        [class.dialog--vollbild]="vollbild()"
         [attr.role]="warnung() ? 'alertdialog' : 'dialog'"
         aria-modal="true"
         [attr.aria-labelledby]="titelId()"
@@ -79,6 +80,8 @@ export class Dialog implements OnDestroy {
   readonly textId = input<string | null>(null);
   /** `dialog--wide` der Referenz. */
   readonly weit = input(false);
+  /** Auf schmalen Geraeten das ganze Fenster statt des Bottom-Sheets. */
+  readonly vollbild = input(false);
   /** Loeschen und andere Warnungen: `role="alertdialog"`. */
   readonly warnung = input(false);
   readonly pruefname = input<string | null>(null);
