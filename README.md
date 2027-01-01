@@ -4,19 +4,141 @@ Kleiner NotebookLM-Nachbau: PDFs in Notebooks hochladen, Fragen dazu stellen,
 Antworten mit belegbaren Zitaten erhalten und vom Zitat an die Fundstelle im
 PDF springen.
 
-> **Stand (2026-12-31):** Die Anwendung laeuft unter
-> <https://notebook.christophbauer.dev>. Anmelden, Notizbuch
-> anlegen, PDF hochladen, fragen, aufs Zitat klicken, nachhaken, neu laden --
-> der Verlauf ist danach noch da, und eine Folgefrage ohne eigenes Subjekt
-> findet ihren Gegenstand ueber eine zweite Suche mit Gespraechskontext
-> (E-21). Quellen lassen sich umbenennen, herunterladen und entfernen. Die
-> Oberflaeche folgt den Referenzen in `design-reference/` und ist auch auf
-> schmalen Geraeten bedienbar (E-35). Dazu Authentifizierung, Row Level
-> Security, Fragenkontingent und Fehlerbehandlung. CI prueft Linting,
-> Unit-Tests, Build, das Image samt Rauchtest und die Browsertests gegen eine
-> Supabase-Instanz, die im Lauf entsteht. Was im Betrieb geprueft ist und was
-> noch nicht, steht unter [Stand des Betriebs](#stand-des-betriebs). Einen
-> Passwort-Reset gibt es im Produkt nicht -- bewusst, siehe E-13.
+**Demo:** <https://notebook.christophbauer.dev> -- nur mit Konto, siehe
+[Zugang zur Demo](#zugang-zur-demo).
+
+## Auf einen Blick
+
+Stand 2026-12-31. Dieser Abschnitt gibt Orientierung, die Einzelheiten stehen
+jeweils hinter den Links.
+
+### Was die Anwendung kann
+
+- Notizbuecher anlegen, umbenennen und loeschen, PDFs darin hochladen und
+  verwalten.
+- Fragen an die PDFs eines Notizbuchs stellen. Ein Klick auf einen Beleg oeffnet
+  die PDF-Seite mit der markierten Textstelle.
+- Im selben Verlauf nachfragen; er ist nach dem Neuladen noch da.
+- Anmelden und nur die eigenen Notizbuecher sehen.
+- Auf schmalen Geraeten bedienbar.
+
+Der Umfang folgt den neun Anforderungen der Aufgabe
+([Discovery, Abschnitt 1](docs/discovery.md#1-verständnis-der-aufgabe)). Bewusst
+nicht enthalten sind unter anderem Registrierung, Passwort-Reset,
+Antwort-Streaming und Texterkennung fuer gescannte PDFs.
+
+### Zugang zur Demo
+
+Selbst registrieren kann man sich nicht. Fuer die Pruefung sind zwei Konten
+angelegt, damit sich auch die Trennung der Nutzer nachvollziehen laesst
+([E-17](docs/entscheidungen-christoph.md#e-17--registrierung-geschlossen-zwei-vorbereitete-accounts)).
+Die Zugangsdaten stehen nicht im Repository. Ohne sie laesst sich die Anwendung
+[lokal starten](#anwendung-lokal-starten), auch ohne OpenAI-Schluessel.
+
+### Architektur in Kuerze
+
+Angular im Browser, FastAPI als Backend, Supabase fuer Postgres mit pgvector,
+Anmeldung und Dateiablage. Es antwortet `gpt-6-luna`, eingebettet wird mit
+`text-embedding-3-small`. LangChain dient nur als Schnittstelle zu den Modellen;
+Zerlegung, Suche und Zitatpruefung sind eigener Code.
+
+```text
+Einlesen:  PDF -> Woerter mit Koordinaten -> Textstellen (rund 600 Zeichen,
+           nie ueber eine Seitengrenze) -> Einbettung -> pgvector
+
+Frage:     Folgefrage ausformulieren -> Vektorsuche -> bis zu 8 Textstellen
+           -> Modell -> Belege pruefen -> Antwort
+```
+
+Liegt keine Textstelle ueber der Mindestaehnlichkeit, wird das Modell nicht nach
+einer Antwort gefragt. Den ganzen Weg einer Frage beschreibt
+[Architektur](#architektur).
+
+### Drei zentrale Entscheidungen
+
+**1. Zitatvertrag: Das Modell nennt nur Ziffern, die Fundstelle kommt aus der
+Datenbank.** Die Textstellen gehen nummeriert ins Modell. Datei, Seite und
+Markierung setzt das Backend ein, unbekannte Ziffern entfernt es, und eine
+Antwort ganz ohne gueltigen Beleg wird nicht ausgeliefert. Damit zeigt jeder
+Beleg auf eine Textstelle, die dem Modell bei dieser Frage vorlag. **Ob sie die
+Aussage inhaltlich traegt, ist damit nicht garantiert.** Falsche Zahlen mit
+formal gueltigem Beleg kamen in den Messungen vor. Verlangt wird ausserdem ein
+Beleg je Antwort, nicht je Satz, und bei einer Rechnung sind nur die
+Ausgangswerte belegt. Pruefen kann das der Leser, indem er den Beleg anklickt.
+Siehe [ADR 0003](docs/adr/0003-rag-pipeline.md).
+
+**2. Zugriffstrennung: Row Level Security gilt auch hinter der API.** Nutzerdaten
+liest das Backend mit dem Token des Nutzers, auch in der Vektorsuche. Beim Lesen
+gibt eine vergessene Pruefung in der API deshalb keine fremden Daten frei. Der
+Service-Role-Key umgeht diese Regeln und ist Schreibvorgaengen vorbehalten, die
+ein Nutzer nicht selbst ausfuehren darf. Dort muss die API die Zugehoerigkeit
+vorher selbst pruefen. Welche Funktionen den Schluessel verwenden duerfen, haelt
+ein Test fest. Siehe
+[ADR 0002](docs/adr/0002-autorisierung-zwei-schichten.md).
+
+**3. Folgefragen: ausformuliert wird nur fuer die Suche.** „Und was kostet der
+Austausch?" nennt den Gegenstand nicht, nach dem gesucht werden muss. Das Modell
+ergaenzt ihn aus dem Verlauf. Eine zweite Suche nimmt die letzte Runde im
+Wortlaut dazu, und Reciprocal Rank Fusion fuehrt beide Trefferlisten zusammen.
+Gibt das Modell die Frage unveraendert zurueck, gilt sie als eigenstaendig, und
+es bleibt bei einer Suche. Beantwortet wird immer die Frage, wie sie gestellt
+wurde. Der Preis ist ein Modellaufruf und rund eine Sekunde je Folgefrage. Siehe
+[E-21](docs/entscheidungen-christoph.md#e-21--folgefragen-zwei-suchen-zusammengefuehrt-ueber-rrf).
+
+### Tests und Evaluation
+
+| Pruefung | Modell | Was sie zeigt |
+|---|---|---|
+| Unit-, Integrations- und Browsertests in der CI, bei jedem Pull Request und auf `master` | **Ersatzmodelle** (`LLM_PROVIDER=fake`). Integrations- und Browsertests laufen gegen eine echte Supabase-Instanz | Ablaeufe, Zugriffstrennung, Zitatmechanik, Lage der Markierung im PDF. Ueber die Antwortqualitaet sagen sie nichts |
+| Messungen an drei Geschaeftsberichten mit 985 Seiten, von Hand gestartet | **echt**: `gpt-6-luna`, `text-embedding-3-small` | Suche und Antwortqualitaet bei schweren Fragen |
+| Stichprobe in der Demo mit sechs kleinen PDFs | **echt** | Der Weg vom Hochladen bis zur markierten Stelle laeuft im Betrieb |
+
+Dazu prueft die CI Linting, Build und das Image samt Rauchtest. Der
+[QA-Katalog](docs/qa-katalog.md) ist am 2026-12-31 von Hand durchgesehen und
+abgenommen, lokal und auf einem Telefon. Die Zahlen des letzten Testlaufs stehen
+im [Abgabestand](docs/abgabestand.md#testlauf-zuletzt-gemessen), die Befehle
+unter [Tests ausfuehren](#tests-ausfuehren).
+
+**Was die Messungen mit dem echten Modell ergaben:**
+
+- **Zehn absichtlich schwere Einzelfragen:** sechs richtig, gezaehlt nach der
+  Mehrzahl von je zehn Antworten. Eine davon ist in den Berichten nicht
+  beantwortbar, richtig ist dort, nichts zu erfinden. In der Baseline mit einem
+  Durchgang je Frage waren es drei. Den Unterschied brachte, zweispaltige Seiten
+  Spalte fuer Spalte zu lesen
+  ([Messung](docs/messungen/ap-m3-nach-spaltentrennung.md)).
+- **Die uebrigen vier:** Bei dreien meldet die Anwendung, die Angabe fehle,
+  obwohl sie im Dokument steht. Bei der vierten nennt sie in einem Teil der
+  Antworten eine falsche Zahl
+  ([Messung](docs/messungen/f55-suche-rechnen-verweigern.md)).
+- **Fragen nach einem Themenwechsel:** 42 von 50 Antworten richtig, vorher 22.
+  Den Unterschied machte, die zweite Suche bei eigenstaendigen Fragen wegzulassen
+  ([Messung](docs/messungen/e21-ausformulieren.md)).
+
+Das sind einmalige Messungen an drei Berichten desselben Konzerns, mit selbst
+geschriebenen Fragen. Auf andere Dokumente lassen sie sich nicht uebertragen.
+Eingecheckt ist das Skript der Baseline, die Skripte der drei verlinkten
+Messungen sind es nicht. Eine automatische Qualitaetsschwelle in der CI gibt es
+nicht.
+
+### Grenzen und offene Punkte
+
+- **Tabellenwerte und Fragen nach mehreren Dingen zugleich** sind die Schwaeche
+  der Suche: Die noetige Textstelle liegt oft nicht unter den acht, die das
+  Modell bekommt.
+- **Laengere PDFs mit gewoehnlichem Fliesstext** sind auf Antwortqualitaet nicht
+  gemessen.
+- **In der Demo noch nicht geprueft** sind der Zugriff mit einem zweiten Konto
+  und grosse Uploads. Siehe [Stand des Betriebs](#stand-des-betriebs).
+- **Dokumente werden nacheinander eingelesen**, ueber alle Nutzer hinweg. Ein
+  kleines PDF wartet, bis ein grosses davor fertig ist.
+- **Beim Loeschen eines Notizbuchs bleiben die PDF-Dateien im Speicher liegen.**
+  Zugaenglich sind sie weiterhin nur dem Eigentuemer.
+- **Aus dem eigenen Security-Audit sind Befunde offen.** Fremde Daten sind
+  darueber nach dem Ergebnis des Audits nicht erreichbar.
+
+Die vollstaendige Liste mit Begruendungen steht im
+[Abgabestand](docs/abgabestand.md#22-vertretbare-bekannte-einschraenkungen).
 
 ## Architektur
 
@@ -429,7 +551,7 @@ beliebig:
 
 In Betrieb seit dem 2026-12-31 unter <https://notebook.christophbauer.dev>:
 nginx auf dem Host, Cloudflare davor, ein gehostetes Supabase-Projekt mit allen
-zehn Migrationen und drei Konten.
+zwoelf Migrationen und drei Konten.
 
 **Dort geprueft:**
 
@@ -463,7 +585,7 @@ lautet `includeSubDomains; preload`.
 | [design-reference/](design-reference/) | Die fertigen HTML/CSS-Vorlagen, nach denen die Oberflaeche gebaut ist. Referenz, kein Produktcode -- die `.ref__`-Klassen gehoeren nur zur Vorlagenseite |
 | [AGENTS.md](AGENTS.md) | Arbeitsregeln fuer Coding Agents |
 
-Wer wenig Zeit hat: der Abschnitt „Architektur" oben, dann
+Wer wenig Zeit hat: der Abschnitt „Auf einen Blick" oben, dann
 [ADR 0002](docs/adr/0002-autorisierung-zwei-schichten.md) (Autorisierung) und
 [ADR 0003](docs/adr/0003-rag-pipeline.md) (Zitatvertrag). Das sind die beiden
 Entscheidungen, an denen diese Anwendung haengt.
