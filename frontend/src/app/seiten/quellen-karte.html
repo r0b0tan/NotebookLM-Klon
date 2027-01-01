@@ -319,12 +319,13 @@
 
     <!--
       Werkzeugleiste und Betrachter nebeneinander. Die Leiste hat in der
-      Referenz keine Entsprechung (E-39). In der Blase fehlt sie; der Rahmen
-      bleibt auch dort stehen, damit der Wechsel den Betrachter nicht zerstört
-      und das PDF nicht neu lädt.
+      Referenz keine Entsprechung (E-39). Auf schmalen Geräten fehlt sie, dort
+      zoomen die Finger, und die Seite bekommt ihre Breite. Der Rahmen bleibt
+      stehen, damit der Wechsel den Betrachter nicht zerstört und das PDF nicht
+      neu lädt.
     -->
     <div class="card__body betrachter" [style.--c]="aktiveFarbe()">
-      @if (!alsSheet()) {
+      @if (!schmal()) {
         <div
           class="werkzeuge"
           role="toolbar"
@@ -336,8 +337,8 @@
             class="werkzeuge__stufe"
             type="button"
             data-testid="zoom-stufe"
-            [attr.title]="zoomZurueck()"
-            [attr.aria-label]="'Zoom ' + zoomProzent() + '. ' + zoomZurueck()"
+            title="Auf 100 % zurücksetzen"
+            [attr.aria-label]="'Zoom ' + zoomProzent() + '. Auf 100 % zurücksetzen'"
             (click)="zoomZuruecksetzen()"
           >
             {{ zoomProzent() }}
@@ -403,10 +404,10 @@
         [citation]="citation()"
         [(zoom)]="zoom"
         [stelleEinpassen]="alsSheet() && !geblaettert()"
-        [markierungSichtbar]="markierungSichtbar()"
+        [einpassbar]="schmal()"
+        [markierungSichtbar]="schmal() || markierungSichtbar()"
         [(seite)]="seite"
         (seitenzahl)="seitenzahl.set($event)"
-        (stufe)="eingepassteStufe.set($event)"
       />
     </div>
 

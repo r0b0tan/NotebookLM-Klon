@@ -114,16 +114,12 @@ export class QuellenKarte {
     source: () => this.schmal() && [this.alsSheet(), this.citation()],
     computation: (schmal) => (schmal ? null : 1),
   });
-  /** Die Stufe, die der Betrachter beim Einpassen gemeldet hat. */
-  protected readonly eingepassteStufe = signal(1);
-  private readonly stufe = computed(() => this.zoom() ?? this.eingepassteStufe());
+  /** Die Stufe fuer die Werkzeugleiste. Eingepasst gibt es nur ohne sie. */
+  private readonly stufe = computed(() => this.zoom() ?? 1);
   protected readonly zoomProzent = computed(() => `${Math.round(this.stufe() * 100)} %`);
-  protected readonly zoomZurueck = computed(() =>
-    this.schmal() ? 'Auf die Breite einpassen' : 'Auf 100 % zurücksetzen',
-  );
   /** Die naechsten Stufen darunter und darueber; an den Enden gibt es keine.
    *
-   * Von der jetzigen Stufe aus gesucht und nicht abgezaehlt: Eingepasst oder mit
+   * Von der jetzigen Stufe aus gesucht und nicht abgezaehlt: Auf einem Tablet mit
    * den Fingern gezoomt steht die Seite zwischen zwei Stufen. Was kaum abweicht,
    * zaehlt nicht, sonst aenderte der Klick von 49 auf 50 % sichtbar nichts.
    */
@@ -366,7 +362,7 @@ export class QuellenKarte {
   }
 
   protected zoomZuruecksetzen(): void {
-    this.zoom.set(this.schmal() ? null : 1);
+    this.zoom.set(1);
   }
 
   protected markierungUmschalten(): void {

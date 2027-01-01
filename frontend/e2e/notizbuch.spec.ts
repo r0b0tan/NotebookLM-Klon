@@ -1081,6 +1081,10 @@ test.describe('Ein Notizbuch benutzen', () => {
       await expect(page.locator('[data-testid^="quelle-"][data-status="ready"]')).toHaveCount(9, {
         timeout: 60_000,
       });
+      // „Notizbuch angelegt“ liegt vier Sekunden lang unten im Fenster, hier also
+      // auf dem Fuss des Dialogs. Ist das Einlesen schneller, traefe die Pruefung
+      // die Meldung statt der Groesse des Dialogs.
+      await expect(page.locator('.toast')).toHaveCount(0, { timeout: 15_000 });
       expect(await verdeckt(page, 'upload-fertig'), '„Fertig“ beim Hochladen').toEqual([]);
       await page.getByTestId('upload-fertig').click();
 
@@ -1302,7 +1306,32 @@ test.describe('Ein Notizbuch benutzen', () => {
  * sehen" waere auch bei einer briefmarkengrossen Seite wahr.
  */
 test.describe('Das PDF am Telefon', () => {
-  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, deviceScaleFactor: 3 });
+  // Ohne `isMobile` beachtet der Browser die Viewport-Angabe nicht, und zwei
+  // Finger vergroessern die Anwendung nie.
+  test.use({
+    viewport: { width: 390, height: 844 },
+    hasTouch: true,
+    isMobile: true,
+    deviceScaleFactor: 3,
+  });
+
+  /** Zwei Finger um einen Punkt, deren Abstand sich der Reihe nach aendert. */
+  async function zweiFinger(page: Page, x: number, y: number, abstaende: number[]) {
+    const sitzung = await page.context().newCDPSession(page);
+    for (const [i, abstand] of abstaende.entries()) {
+      await sitzung.send('Input.dispatchTouchEvent', {
+        type: i ? 'touchMove' : 'touchStart',
+        touchPoints: [
+          { x: x - abstand / 2, y, id: 0 },
+          { x: x + abstand / 2, y, id: 1 },
+        ],
+      });
+    }
+    await sitzung.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await sitzung.detach();
+  }
+
+  const appZoom = (page: Page) => page.evaluate(() => window.visualViewport!.scale);
 
   /** Was zu sehen ist, in einem Zug erhoben (F-39). Masse relativ zum Betrachter. */
   async function bild(page: Page, soll: { seite: number; zoomUeber?: number; zoomUnter?: number }) {
@@ -1401,23 +1430,7 @@ test.describe('Das PDF am Telefon', () => {
       const vorher = await bild(page, { seite: 2 });
       const x = vorher.fenster.x + vorher.fenster.breite / 2;
       const y = vorher.fenster.y + (vorher.stelle!.oben + vorher.stelle!.unten) / 2;
-      const sitzung = await page.context().newCDPSession(page);
-      const finger = (type: 'touchStart' | 'touchMove' | 'touchEnd', abstand: number | null) =>
-        sitzung.send('Input.dispatchTouchEvent', {
-          type,
-          touchPoints:
-            abstand === null
-              ? []
-              : [
-                  { x: x - abstand / 2, y, id: 0 },
-                  { x: x + abstand / 2, y, id: 1 },
-                ],
-        });
-      await finger('touchStart', 100);
-      for (const abstand of [120, 150, 180, 200]) {
-        await finger('touchMove', abstand);
-      }
-      await finger('touchEnd', null);
+      await zweiFinger(page, x, y, [100, 120, 150, 180, 200]);
 
       const nachher = await bild(page, { seite: 2, zoomUeber: vorher.zoom * 1.5 });
       expect(nachher.zoom / vorher.zoom).toBeCloseTo(2, 1);
@@ -1430,13 +1443,10 @@ test.describe('Das PDF am Telefon', () => {
       expect(unterFingern(nachher).x).toBeCloseTo(unterFingern(vorher).x, 2);
       expect(unterFingern(nachher).y).toBeCloseTo(unterFingern(vorher).y, 2);
       // Gezoomt ist die Seite, nicht die Anwendung.
-      expect(await page.evaluate(() => window.visualViewport!.scale)).toBe(1);
+      expect(await appZoom(page)).toBe(1);
 
       // Und kleiner als der Bildschirm wird sie nicht.
-      await finger('touchStart', 300);
-      await finger('touchMove', 150);
-      await finger('touchMove', 20);
-      await finger('touchEnd', null);
+      await zweiFinger(page, x, y, [300, 150, 20]);
       const klein = await bild(page, { seite: 2, zoomUnter: vorher.zoom });
       expect(klein.waagerechtVerdeckt).toBe(0);
       expect(klein.blatt.breite).toBeGreaterThan(klein.fenster.breite * 0.9);
@@ -1460,9 +1470,74 @@ test.describe('Das PDF am Telefon', () => {
       await expect.poll(async () => (await bild(page, { seite: 2 })).waagerechtVerdeckt).toBe(0);
       const quellen = await bild(page, { seite: 2 });
       expect(quellen.blatt.breite).toBeGreaterThan(quellen.fenster.breite * 0.9);
-      await expect(page.getByTestId('zoom-stufe')).toHaveText(
-        `${Math.round(quellen.zoom * 100)} %`,
-      );
+    } finally {
+      await aufraeumen(page, titel);
+    }
+  });
+
+  test('unter „Quellen“ zoomen nur die Finger, und nur das PDF', async ({ page }) => {
+    await anmelden(page);
+    const titel = await notizbuchAnlegen(page, 'Telefonzoom');
+    try {
+      await hochladen(page, FIXTURE);
+      await page.getByTestId('ansicht-quellen').click();
+      const anfang = await bild(page, { seite: 1 });
+
+      // Ohne Leiste gehoert der Seite das ganze Fenster. Die Seitenzahl bleibt.
+      await expect(page.getByTestId('werkzeugleiste')).toHaveCount(0);
+      await expect(page.getByTestId('seite-eingabe')).toBeVisible();
+      expect(anfang.fenster.breite).toBeGreaterThan(380);
+      expect(anfang.waagerechtVerdeckt).toBe(0);
+      expect(anfang.blatt.breite).toBeGreaterThan(anfang.fenster.breite * 0.9);
+
+      const x = anfang.fenster.x + anfang.fenster.breite / 2;
+      const y = anfang.fenster.y + 200;
+      const stelleUnter = (b: typeof anfang, px: number, py: number) => ({
+        x: (px - b.fenster.x - b.blatt.links) / b.blatt.breite,
+        y: (py - b.fenster.y - b.blatt.oben) / b.blatt.breite,
+      });
+
+      // Auf und wieder ganz zusammen: Danach gilt die Seite als eingepasst und
+      // folgt dem Fenster, auch ohne einen Knopf dafuer.
+      await zweiFinger(page, x, y, [100, 150, 200]);
+      const gross = await bild(page, { seite: 1, zoomUeber: anfang.zoom * 1.5 });
+      expect(gross.zoom / anfang.zoom).toBeCloseTo(2, 1);
+      await zweiFinger(page, x, y, [300, 150, 20]);
+      await expect.poll(async () => (await bild(page, { seite: 1 })).zoom).toBe(anfang.zoom);
+      await page.setViewportSize({ width: 320, height: 700 });
+      const schmaler = await bild(page, { seite: 1, zoomUnter: anfang.zoom });
+      expect(schmaler.waagerechtVerdeckt).toBe(0);
+      await page.setViewportSize({ width: 390, height: 844 });
+      await expect.poll(async () => (await bild(page, { seite: 1 })).zoom).toBe(anfang.zoom);
+
+      // Einmal tippen tut nichts, auch zweimal mit Pause nicht.
+      await page.touchscreen.tap(x + 60, y);
+      await page.waitForTimeout(600);
+      await page.touchscreen.tap(x + 60, y);
+      await page.waitForTimeout(600);
+      expect((await bild(page, { seite: 1 })).zoom).toBe(anfang.zoom);
+
+      // Doppelt getippt wird es doppelt so gross, und die Stelle bleibt liegen.
+      await page.touchscreen.tap(x + 60, y);
+      await page.touchscreen.tap(x + 60, y);
+      const getippt = await bild(page, { seite: 1, zoomUeber: anfang.zoom * 1.5 });
+      expect(getippt.zoom / anfang.zoom).toBeCloseTo(2, 1);
+      expect(stelleUnter(getippt, x + 60, y).x).toBeCloseTo(stelleUnter(anfang, x + 60, y).x, 2);
+      expect(stelleUnter(getippt, x + 60, y).y).toBeCloseTo(stelleUnter(anfang, x + 60, y).y, 2);
+
+      // Und noch einmal: wieder eingepasst.
+      await page.touchscreen.tap(x, y);
+      await page.touchscreen.tap(x, y);
+      await expect.poll(async () => (await bild(page, { seite: 1 })).zoom).toBe(anfang.zoom);
+      expect((await bild(page, { seite: 1 })).waagerechtVerdeckt).toBe(0);
+
+      // Neben dem PDF vergroessern zwei Finger nicht die ganze Anwendung.
+      for (const neben of ['seitenwechsler', 'ansicht-quellen', 'krume']) {
+        const kasten = (await page.getByTestId(neben).boundingBox())!;
+        await zweiFinger(page, x, kasten.y + kasten.height / 2, [60, 90, 120, 160]);
+        await page.waitForTimeout(200);
+        expect(await appZoom(page), neben).toBe(1);
+      }
     } finally {
       await aufraeumen(page, titel);
     }

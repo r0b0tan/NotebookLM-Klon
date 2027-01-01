@@ -1,6 +1,6 @@
 # Abgabestand
 
-Stand **2027-01-01**, nach dem Merge von #65 und #66. Repository und CI sind am selben Tag
+Stand **2027-01-01**, nach dem Merge von #67. Repository und CI sind am selben Tag
 nachgesehen, QA-Katalog und Bundle am 2026-12-31, nichts ist aus aelteren Notizen
 uebernommen. Aeltere Messungen tragen ihr Datum. Wo eine Zahl steht, steht daneben,
 womit sie sich nachsehen laesst.
@@ -13,8 +13,8 @@ womit sie sich nachsehen laesst.
 
 | | Stand |
 |---|---|
-| `master` | `05bb6e6` — PR #65 und #66 am 2027-01-01 gemergt, CI gruen |
-| In Betrieb | `efcff05` vom 2026-12-31, nachgesehen am 2027-01-01. Es fehlen #64 bis #66 |
+| `master` | `860f36b` — PR #67 am 2027-01-01 gemergt, nur Dokumentation |
+| In Betrieb | seit dem 2027-01-01 mit #64 und #65, an der ausgelieferten Oberflaeche nachgesehen |
 | Offene Pull Requests | keiner mit Code |
 | Nicht integriert | nichts an der Anwendung. Neben `master` liegen auf `origin` noch Branches bereits gemergter PRs |
 
@@ -52,10 +52,10 @@ Seit dem Stand vom 2026-12-29 dazugekommen:
   Fragen und Uploads je Tag, Laenge einer Antwort (F-63, F-64).
 * **#64** — Dialoge bleiben im Fenster, „Quellen verwalten“ fuellt am Telefon den
   Bildschirm (F-65).
-* **#65** — am Telefon passt sich das PDF ein, laesst sich mit den Fingern zoomen und
-  in der Blase blaettern (E-39).
+* **#65, #68** — am Telefon passt sich das PDF ein, laesst sich mit den Fingern zoomen
+  und in der Blase blaettern. Die Werkzeugleiste entfaellt dort (E-39).
 * **#66** — das Modell bekommt zwoelf statt acht Textstellen (E-42).
-* **#30, #34, #37, #38, #40, #45, #47, #52, #53, #61, #63** — nur Dokumentation, Messungen,
+* **#30, #34, #37, #38, #40, #45, #47, #52, #53, #61, #63, #67** — nur Dokumentation, Messungen,
   Entwicklungsskripte und die Pruefung der nginx-Vorlage in der CI.
 
 ### Was die Anwendung kann, mit echtem Modell geprueft
@@ -106,8 +106,8 @@ git diff --stat 0d6fb13 cea95f1 -- backend/app/rag backend/app/pdf backend/app/a
 | Lauf | Ergebnis |
 |---|---|
 | Backend mit Supabase | **658 bestanden, 19 abgewaehlt** (467 Unit, 191 Integration) |
-| Frontend (`ng test`) | **439 bestanden** |
-| Browser (`npx playwright test`) | **34 bestanden** |
+| Frontend (`ng test`) | **441 bestanden** |
+| Browser (`npx playwright test`) | **35 bestanden** |
 | `ruff`, Build, Image samt Rauchtest | sauber |
 
 Die Zahlen stammen aus Laeufen am 2026-12-31 und 2027-01-01, jeweils auf dem Stand des Pull Requests,
@@ -158,7 +158,7 @@ Dokumentiert, eingegrenzt, mit Begruendung liegen gelassen. B-2 (AP-01) und B-3
 |---|---|---|
 | **B-1** | **Verwaiste Storage-Objekte beim Loeschen** (AP-S1). `DELETE /api/notebooks/{id}` loescht die Zeile, das Schema kaskadiert auf `sources`, `chunks`, `messages` — **die PDFs bleiben liegen**. Gemessen am 2026-12-30 auf der lokalen Testinstanz: **1186 verwaiste Objekte, 277 MB** von 16 202 Objekten insgesamt, am Vortag waren es 963. Fuer das Loeschen einer einzelnen Quelle ist es seit #28 geloest. | Kein Datenleck: Die Objekte sind durch RLS und den Pfad weiterhin nur dem Eigentuemer zugaenglich, und die Zeile ist weg. Es ist eine Platzfrage, kein Sicherheitsmangel. Ein Fix ohne vorherigen fehlschlagenden Test waere schlechter als die Luecke. |
 | **B-4** | **Sehr lange Fliesstexte sind nicht geprueft.** Die Testfixtures sind einspaltige, mit reportlab erzeugte Dokumente und decken Extraktion, Chunking, Rotation und CropBox ab; AP-M1 hat mit `rag.pdf` die ganze Kette samt echtem Modell gefahren. Seit F-55 kommt ein realer Lebenslauf von zwei Seiten mit sechs Fragen dazu. Seit dem 2026-12-31 auch ein erfundener Bericht von 15 Seiten mit 21 Fragen (`docs/messungen/fliesstext-acht-gegen-zwoelf.md`). **Aber:** Ein realer Fliesstext mit hundert Seiten und mehr ist nicht geprueft. | Die Mechanik ist breit abgesichert, und an 15 Seiten stimmt auch die Antwortqualitaet. |
-| **B-5** | **Zoomen mit zwei Fingern ist auf keinem echten Telefon geprueft.** Seit dem 2027-01-01 passt sich das PDF am Telefon ein, laesst sich mit den Fingern zoomen und in der Blase blaettern (E-39). Ein Browsertest stellt die Beruehrungen in Chromium nach. QA-50 — PDF und Markierung auf schmalem Geraet — und QA-51 — Bedienung auf einem echten Telefon — sind am Stand davor abgenommen. | Blaettern und Zoomen ueber Knoepfe gehen in der Ansicht „Quellen“ auch ohne Gesten. |
+| **B-5** | **Doppeltippen und die Sperre gegen das Vergroessern der ganzen Anwendung sind auf keinem echten Telefon geprueft** (E-39). Ein Browsertest stellt beides in Chromium nach. Das Zoomen mit zwei Fingern hat Christoph am 2027-01-01 auf einem Telefon ausprobiert, es geht in der Blase und in der Ansicht „Quellen“. QA-50 — PDF und Markierung auf schmalem Geraet — und QA-51 — Bedienung auf einem echten Telefon — sind am Stand davor abgenommen. | Das PDF passt sich am Telefon von selbst ein, und zwei Finger reichen zum Zoomen. |
 | **B-6** | **Die Modellantwort als Blockliste.** `answer.py` faellt bei einem Nicht-String auf `str(...)` zurueck. | Mit `gpt-6-luna` und `langchain-openai` 1.8.11 gemessen: kommt als `str`. Nicht widerlegt, nur heute nicht eingetreten. |
 | **B-7** | **`MARKER` versteht keine Belegspannen** wie `[1]–[7]`. Solche Antworten werden durch `NO_VALID_CITATION` ersetzt. | Der Zitatvertrag haelt — die Anwendung liefert lieber nichts als einen unbelegten Satz. In den 400 Durchgaengen aus AP-M5 kam es nicht vor, in den beiden Messungen zu B-11 zweimal unter 357 und viermal unter 280, in der letzten Messung zu AP-M3 achtmal unter 120. Jedes Mal lautete die Antwort ohnehin, dass die Angabe fehlt. |
 | **B-8** | **Eine Warteschlange fuer alle.** Dokumente werden nacheinander eingelesen (E-37), ueber alle Nutzer hinweg und strikt der Reihe nach. Ein einseitiges PDF wartet, bis die grossen davor fertig sind. Bleibt das Lesen eines PDFs haengen, wird es nach fuenf Minuten abgebrochen (F-63). | Die Oberflaeche zeigt „In Warteschlange“. Parallel gingen Dokumente verloren, und schneller war es kaum: 189 gegen 236 Sekunden. |
