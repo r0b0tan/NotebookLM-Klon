@@ -76,9 +76,6 @@ Löschen eines Notizbuchs im Storage nachsieht; dann der Fix.
   direkt auf. Solange eine Datei in den Storage geschrieben wird, antwortet bei
   einem Worker auch sonst nichts. Aus dem Code gelesen, nicht als Fehler
   beobachtet: Zuerst messen, dann beheben.
-- **Mehrere große PDFs zugleich auf dem Zielserver** (aus E-37). Nachgewiesen
-  ist der Fix lokal, mit einer Speicherspitze von 771 MB. Im Container mit
-  1500 MB und auf zwei vCPU ist er nicht gemessen.
-- **Ein PDF, an dem das Lesen endlos hängt,** hielte alle folgenden bis zum
-  Neustart auf (aus E-37). Netzaufrufe haben ein Zeitlimit, die Extraktion hat
-  keins. Bisher nicht beobachtet.
+- **Speicherspitze und Dauer bei mehreren großen PDFs auf dem Zielserver** (aus
+  E-37). Dass drei zugleich dort ankommen, ist am 2026-12-31 geprüft. Zahlen
+  sind nicht festgehalten; lokal waren es 771 MB, gemessen vor F-63.

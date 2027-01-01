@@ -92,7 +92,7 @@ wurde. Der Preis ist ein Modellaufruf und rund eine Sekunde je Folgefrage. Siehe
 | Unit-, Integrations- und Browsertests in der CI, bei jedem Pull Request und auf `master` | **Ersatzmodelle** (`LLM_PROVIDER=fake`). Integrations- und Browsertests laufen gegen eine echte Supabase-Instanz | Ablaeufe, Zugriffstrennung, Zitatmechanik, Lage der Markierung im PDF. Ueber die Antwortqualitaet sagen sie nichts |
 | Messungen an drei Geschaeftsberichten mit 985 Seiten, von Hand gestartet | **echt**: `gpt-6-luna`, `text-embedding-3-small` | Suche und Antwortqualitaet bei schweren Fragen |
 | Messung an einem erfundenen Bericht mit 15 Seiten Fliesstext, von Hand gestartet | **echt** | Antwortqualitaet bei gewoehnlichen Fragen |
-| Stichprobe in der Demo mit sechs kleinen PDFs | **echt** | Der Weg vom Hochladen bis zur markierten Stelle laeuft im Betrieb |
+| Stichproben in der Demo mit sechs kleinen PDFs und einem Bericht mit 355 Seiten | **echt** | Der Weg vom Hochladen bis zur markierten Stelle laeuft im Betrieb |
 
 Dazu prueft die CI Linting, Build und das Image samt Rauchtest. Der
 [QA-Katalog](docs/qa-katalog.md) ist am 2026-12-31 von Hand durchgesehen und
@@ -139,8 +139,8 @@ der CI gibt es nicht.
   das Modell bekommt.
 - **Zusammenfassungen** laengerer Dokumente lassen Wichtiges aus. Im gemessenen
   Bericht fehlten jedes Mal Gesamtkosten und Eroeffnungsdatum.
-- **In der Demo noch nicht geprueft** sind der Zugriff mit einem zweiten Konto
-  und grosse Uploads. Siehe [Stand des Betriebs](#stand-des-betriebs).
+- **In der Demo noch nicht geprueft** ist ein Upload nahe 25 MB. Siehe
+  [Stand des Betriebs](#stand-des-betriebs).
 - **Dokumente werden nacheinander eingelesen**, ueber alle Nutzer hinweg. Ein
   kleines PDF wartet, bis ein grosses davor fertig ist.
 - **Beim Loeschen eines Notizbuchs bleiben die PDF-Dateien im Speicher liegen.**
@@ -564,19 +564,25 @@ In Betrieb seit dem 2026-12-31 unter <https://notebook.christophbauer.dev>:
 nginx auf dem Host, Cloudflare davor, ein gehostetes Supabase-Projekt mit allen
 zwoelf Migrationen und drei Konten.
 
-**Dort geprueft:**
+**Dort geprueft**, alles am 2026-12-31 und damit vor der Umstellung auf zwoelf
+Textstellen und vor dem Zoomen mit den Fingern:
 
 - Anmelden, sechs kleine Test-PDFs hochladen, fragen, vom Beleg zur markierten
   Stelle springen -- mit echtem Modell.
+- Ein Bericht mit 355 Seiten wird fertig verarbeitet, und der Beleg fuehrt zur
+  Stelle. Beim ersten Versuch war genau dieser Bericht gescheitert (F-62).
+- Ein zweites Konto sieht die Notizbuecher des ersten nicht.
+- Drei grosse PDFs zugleich kommen an, der Container bleibt dabei unter seiner
+  Speichergrenze von 1500 MB.
 - Ohne Anmeldung antwortet die API mit 401, die Registrierung ist aus.
 - Der Port des Containers ist von aussen nicht erreichbar.
 - nginx laesst einen Upload von 2 MB bis zur Anwendung durch.
 
 **Dort noch nicht geprueft:**
 
-- Dass ein zweites Konto fremde Notizbuecher nicht sieht. Lokal und in der CI
-  ist das durch Tests abgesichert.
-- Ein Upload nahe 25 MB und drei grosse PDFs zugleich, samt Speicherbedarf.
+- Ein Upload nahe 25 MB.
+- Wie hoch die Speicherspitze bei drei grossen PDFs liegt und wie lange sie
+  brauchen: Beobachtet ist es, Zahlen sind nicht festgehalten.
 - Der Weg ueber certbot: Die Produktion nutzt ein Origin-Zertifikat.
 
 **Cloudflare ueberschreibt den HSTS-Header.** Der Server-Block setzt ihn bewusst
