@@ -2,14 +2,13 @@
 
 Persönliches Entscheidungs-Logbuch zum NotebookLM-Klon.
 
-**Zweck:** Jede nennenswerte technische Entscheidung mit ihrer Begründung festhalten, solange sie frisch ist — damit ich den Gedankengang im Loom-Video und im Gespräch in eigenen Worten wiedergeben kann, statt ihn Wochen später zu rekonstruieren.
+**Zweck:** Jede nennenswerte technische Entscheidung mit ihrer Begründung festhalten, solange sie frisch ist, statt sie Wochen später zu rekonstruieren.
 
 **Spielregel:** Entscheidungen treffe ich. Claude protokolliert und schlägt vor. Was Claude vorgeschlagen und ich noch nicht bestätigt habe, steht als `offen` drin — nicht als meine Entscheidung getarnt.
 
 **Arbeitsweise mit diesem Dokument:**
-- *Kursiver Text* ist Claudes Entwurf der Begründung. Den ersetze ich durch meine eigene Formulierung, sobald ich die Entscheidung treffe. Was ich nicht in eigenen Worten sagen kann, habe ich nicht verstanden.
+- *Kursive Begründungen* hat Claude formuliert, bei neueren Einträgen steht das im Status. Die Entscheidung habe in beiden Fällen ich getroffen.
 - Nach jedem Arbeitspaket: neue Entscheidungen eintragen, Status aktualisieren.
-- Die Zeile „Im Video in einem Satz" ist der Satz, den ich vor der Kamera sage. Wenn er nicht in einen Atemzug passt, habe ich die Entscheidung noch nicht auf den Punkt.
 
 **Status-Legende:** `entschieden` · `offen` (Vorschlag liegt vor, ich habe noch nicht entschieden) · `revidiert` (ursprüngliche Entscheidung später geändert — bleibt stehen, Änderung wird darunter ergänzt)
 
@@ -79,10 +78,6 @@ Sachen zügig draufschaffe.
 
 **Verworfene Alternative:** Eigenes Postgres plus eigenes Auth (Variante C in der Discovery). Mehr Code, mehr Betrieb, zusätzliches Sicherheitsrisiko genau an der Stelle, die bewertet wird.
 
-**Ehrlichkeitshinweis an mich selbst:** Supabase kam im Gespräch zur Sprache. Ich muss sagen können, *welches Problem* es löst — sonst wirkt es wie Gefälligkeit statt Entscheidung. Die Antwort ist: Auth, RLS, Storage und pgvector aus einer Hand.
-
-**Im Video in einem Satz:** _(von mir)_
-
 ---
 
 ## E-02 — Separater Python-Service statt reiner Supabase-Lösung
@@ -100,8 +95,6 @@ ergibt FastAPI Sinn.
 **Verworfene Alternative:** Alles in Edge Functions (Variante A). Scheitert am CPU-Limit und liefert über TypeScript-PDF-Bibliotheken schlechteren Zugriff auf Wortkoordinaten — also genau dort schwächer, wo das Produkt seinen Kern hat.
 
 **Warum das wichtig ist:** Hier zeigt sich, ob ich eine Technologie geprüft oder nur gewählt habe. Die Entscheidung fällt nicht wegen meiner Python-Vorliebe, sondern wegen einer Zahl in der Dokumentation.
-
-**Im Video in einem Satz:** _(von mir)_
 
 ---
 
@@ -158,8 +151,6 @@ auf der Seite „selbst gebaut".
 **Was ich nicht behaupten darf:** dass der LangChain-Splitter hier gescheitert
 waere. Ein Vergleich der beiden ist nirgends festgehalten.
 
-**Im Video in einem Satz:** _(von mir)_
-
 ---
 
 ## E-04 — Zitate über serverseitige Indizes statt LLM-Angaben
@@ -176,19 +167,25 @@ Beleg übrig, sagt die App das — statt eine Antwort ohne Beleg auszugeben.
 
 *Damit kann das Modell strukturell keine Fundstelle erfinden. Es kann höchstens auf eine falsche echte Stelle zeigen — das ist ein Qualitätsproblem, kein Integritätsproblem. Der Unterschied ist mir wichtig: Ich validiere die Ausgabe nicht nachträglich, ich mache den Fehler unmöglich.*
 
-*Zweite Stufe: Das Modell gibt zusätzlich ein kurzes wörtliches Zitat aus, und ich prüfe per Substring-Vergleich, ob es wirklich im Chunk steht. Schlägt das fehl, verwerfe ich das Zitat und behalte die Chunk-Referenz.*
+*Zweite Stufe (geplant, nicht gebaut, siehe unten): Das Modell gibt zusätzlich ein kurzes wörtliches Zitat aus, und ich prüfe per Substring-Vergleich, ob es wirklich im Chunk steht. Schlägt das fehl, verwerfe ich das Zitat und behalte die Chunk-Referenz.*
 
 **Verworfene Alternative:** Das Modell Seitenzahlen nennen lassen und diese validieren. Funktioniert meistens — und „meistens" ist bei Quellenangaben die falsche Zuverlässigkeit.
 
-**Im Video in einem Satz:** _(von mir)_
+**Richtiggestellt am 2027-01-01: Die zweite Stufe gibt es nicht.** Der Wortlaut
+oben gibt den Plan vom 2026-12-22 wieder. Das Modell gibt kein wörtliches Zitat
+aus, und einen Textvergleich gibt es nicht. Der Ausschnitt im Beleg ist der Anfang
+der belegten Textstelle, höchstens 500 Zeichen, und kommt aus der Datenbank
+(`backend/app/rag/answer.py`).
+
+Datei, Seite und Markierung sind davon nicht betroffen, sie kamen nie aus dem
+Modell. Ob die belegte Stelle die Aussage wirklich stützt, prüft die Anwendung
+nicht. Das sieht der Nutzer nach, wenn er den Beleg anklickt.
 
 ---
 
 ## E-05 — Koordinaten normalisiert speichern
 
 **Status:** entschieden am 2026-12-22
-
-**Entscheidung:** _(von mir)_
 
 **Warum:**
 *Ich speichere Rechtecke als Werte zwischen 0 und 1, relativ zu Seitenbreite und -höhe, Ursprung oben links. Das Frontend multipliziert nur noch mit der gerenderten Seitengröße.*
@@ -199,15 +196,11 @@ Beleg übrig, sagt die App das — statt eine Antwort ohne Beleg auszugeben.
 
 **Prinzip dahinter:** Fehlerklassen durch das Datenformat ausschließen, nicht durch Sorgfalt im Code.
 
-**Im Video in einem Satz:** _(von mir)_
-
 ---
 
 ## E-06 — Seitentext aus der Wortliste erzeugen
 
 **Status:** entschieden am 2026-12-22
-
-**Entscheidung:** _(von mir)_
 
 **Warum:**
 *PyMuPDF kann Seitentext als String liefern und Wörter mit Koordinaten als Liste. Der naheliegende Weg wäre, beides abzurufen: den String zum Chunken, die Liste für die Koordinaten. Das geht schief, weil sich die Whitespace-Behandlung der beiden Ausgaben unterscheidet und die Zeichen-Offsets auseinanderdriften.*
@@ -215,8 +208,6 @@ Beleg übrig, sagt die App das — statt eine Antwort ohne Beleg auszugeben.
 *Stattdessen baue ich den Seitentext selbst aus der Wortliste zusammen und schreibe für jedes Wort seinen Offset mit. Dann ist die Abbildung Offset → Wort → Rechteck exakt statt ungefähr.*
 
 **Verworfene Alternative:** Beide Extraktionen nutzen und die Differenz per Fuzzy-Matching überbrücken. Das wäre ein System, das in 95 % der Fälle funktioniert und dessen Fehler niemand bemerkt.
-
-**Im Video in einem Satz:** _(von mir)_
 
 ---
 
@@ -233,8 +224,6 @@ direkt mit. Genau dafür gibt es den Test mit dem Satz, der zweimal vorkommt.
 *Der Preis ist real und ich benenne ihn: Ein Absatz über einen Seitenumbruch wird geteilt, der Kontext an Seitengrenzen ist etwas schlechter. Dafür ist das Zitatmodell deutlich einfacher und testbar. Für ein MVP ist das die richtige Seite des Tauschs; es ist eine Entscheidung, keine Schlamperei.*
 
 **Verworfene Alternative:** Chunks über Seitengrenzen mit einer Liste aus Seite-plus-Rechteck-Paaren. Besserer Kontext, deutlich komplexeres Zitatmodell.
-
-**Im Video in einem Satz:** _(von mir)_
 
 ---
 
@@ -257,8 +246,6 @@ also in die Ingestion, nicht in den Upload-Handler.
 *Der Direktupload wäre der skalierende Weg, und für größere Dateien würde ich ihn nehmen. Bei MVP-Größen ist der Proxy einfacher zu sichern und einfacher zu testen.*
 
 **Verworfene Alternative:** Direktupload mit RLS-Policy und Validierung erst bei der Ingestion. Dann liegt die ungeprüfte Datei schon im Storage und muss im Fehlerfall wieder aufgeräumt werden.
-
-**Im Video in einem Satz:** _(von mir)_
 
 ---
 
@@ -292,8 +279,6 @@ Aufbau schon produktiv gestanden, waere die Rechnung eine andere gewesen; das
 ist das Argument dafuer, solche Entscheidungen frueh zu treffen und nicht
 spaet.
 
-**Im Video in einem Satz:** _(von mir)_
-
 ---
 
 ## E-10 — Riskantes zuerst: Spikes vor Produktcode
@@ -310,8 +295,6 @@ Seite — dann sieht man direkt, ob man beim richtigen landet.
 
 *Das sind die beiden Stellen, an denen ein falscher Architekturentscheid teuer wird. Danach sind die Unbekannten weg, und der Rest ist Handwerk. Die umgekehrte Reihenfolge — erst CRUD und UI, weil das schnell etwas Vorzeigbares ergibt — hieße, das Risiko ans Ende zu schieben, wo es am meisten kostet.*
 
-**Im Video in einem Satz:** _(von mir)_
-
 ---
 
 ## E-11 — LLM- und Embedding-Provider
@@ -327,8 +310,6 @@ OpenAI für die Embeddings, um die Provider-Abstraktion gleich zu belegen. Für
 die Testaufgabe ist mir ein Schlüssel und ein Abrechnungskonto wichtiger. Die
 Abstraktion bleibt trotzdem sichtbar, weil das Chatmodell über die ENV läuft.
 
-**Im Video in einem Satz:** _(von mir)_
-
 ---
 
 ## E-12 — Supabase-Plan
@@ -339,8 +320,6 @@ Abstraktion bleibt trotzdem sichtbar, weil das Chatmodell über die ENV läuft.
 wenn die Demo ein paar Wochen erreichbar sein soll.
 
 **Worum es geht:** Free-Tier-Projekte werden nach längerer Inaktivität pausiert. Die Prüfer sehen sich die Anwendung womöglich Wochen nach der Abgabe an. Eine tote Demo-URL ist bei einer Bewerbung der teuerste Fehler überhaupt — unabhängig davon, wie gut der Code ist.
-
-**Im Video in einem Satz:** _(wahrscheinlich kein Videothema, aber eine Entscheidung, die ich bewusst treffe)_
 
 ---
 
@@ -358,8 +337,6 @@ Testaufgabe weg. Quelle löschen bleibt drin.
 
 *Drei Grenzfälle habe ich bewusst abgewogen statt reflexhaft entschieden: Quelle löschen (nicht gefordert, aber ohne sie wirkt das Produkt kaputt), Antwort-Streaming (nicht gefordert, im Video aber wirkungsvoll), Passwort-Reset (kommt mit Supabase Auth praktisch geschenkt).*
 
-**Im Video in einem Satz:** _(von mir)_
-
 ---
 
 ## E-14 — Wie ich den Coding Agent steuere
@@ -376,8 +353,6 @@ Ein Agent, der ein ganzes Feature in einem Rutsch baut, erzeugt Code, den ich ni
 - Claude musste Varianten vergleichen und meine eigenen Stack-Vorschläge kritisch hinterfragen, statt sie zu bestätigen.
 - Recherche gegen aktuelle Dokumentation statt gegen Modellwissen — das CPU-Limit der Edge Functions (E-02) stammt aus der Doku, nicht aus einer Vermutung. Unverifizierte Punkte sind als solche markiert und werden in Arbeitspaket 0a mit echten Befehlen geprüft.
 - Entscheidungen landen hier und in ADRs, nicht nur im Chat.
-
-**Im Video in einem Satz:** _(von mir — vermutlich der wichtigste Satz des ganzen Videos)_
 
 ---
 
@@ -402,9 +377,6 @@ die beide zu stillen Fehlern geführt hätten — die ignorierte CropBox und
 umgedrehte Zeichen bei 180°/270°-Rotation. Beides steht in ADR 0001 und ist
 durch Tests abgedeckt. Genau dafür macht man einen Spike.
 
-**Im Video in einem Satz:** _(von mir — eignet sich gut, weil es eine
-Entscheidung aus einem nicht-technischen Grund ist, die technisch Folgen hatte)_
-
 ---
 
 ## E-16 — Exakte Vektorsuche statt HNSW-Index
@@ -424,8 +396,6 @@ Konfiguration nach sich zieht.*
 **Wann das kippt:** Ab einigen zehntausend Chunks. Dann HNSW mit
 `vector_cosine_ops` nachziehen — eine Migration, keine Umbaumaßnahme.
 
-**Im Video in einem Satz:** _(von mir)_
-
 ---
 
 ## E-17 — Registrierung geschlossen, zwei vorbereitete Accounts
@@ -441,8 +411,6 @@ nicht eine offene Registrierung. Zwei Accounts reichen den Prüfern, und sie
 erlauben ihnen sogar, die Mandantentrennung selbst nachzuvollziehen. Eine offene
 Registrierung auf einer öffentlichen URL wäre dagegen zusätzliche
 Missbrauchsfläche ohne Gegenwert.
-
-**Im Video in einem Satz:** _(von mir)_
 
 ---
 
@@ -510,8 +478,6 @@ Zwei Dinge sind dabei schiefgegangen, beide in `fundstuecke.md`:
   der Gewinn des bedarfsweisen Renderns war damit zur Haelfte wieder weg
   (F-15).
 
-**Im Video in einem Satz:** _(von mir)_
-
 ---
 
 ## E-19 — Chunk-Groesse 600 statt 1200 Zeichen
@@ -544,8 +510,6 @@ seltener Begriff verduennt sich in einem grossen Chunk —, die konkreten Zahlen
 gelten nur fuer dieses Double. Mit einem echten Modell erneut zu messen, steht
 aus.
 
-**Im Video in einem Satz:** _(von mir)_
-
 ---
 
 ## E-20 — Modell-Doubles liegen im Anwendungspaket
@@ -573,8 +537,6 @@ Fabrik beim Einschalten laut warnt und der Standardwert `openai` ist.
 **Was ich dadurch gelernt habe:** Dass ein Double Produktionscode ist, war
 keine Theorie — das Double hatte selbst einen Fehler, der die Integrationstests
 grün und wertlos machte (F-09). Seitdem hat es eigene Tests.
-
-**Im Video in einem Satz:** _(von mir)_
 
 ---
 
@@ -939,8 +901,6 @@ Bei den Folgefragen ging keine Textstelle verloren.
 **Was bleibt:** Manchmal ergänzt das Modell das alte Thema, wo es nicht hingehört.
 „Wer führt den Vorstand seit Oktober 2025?" war vorher 10 von 10 Mal richtig, jetzt 7.
 
-**Im Video in einem Satz:** _(von mir)_
-
 ---
 
 ## E-22 — Das Tageslimit wird serverseitig durchgesetzt, in einem gleitenden Fenster
@@ -982,8 +942,6 @@ zu lang". Jetzt gibt es `question_empty`, und die Laengenpruefung liegt im
 Handler statt in der Pydantic-Validierung, damit die Fehlerform ueberall
 dieselbe ist.
 
-**Im Video in einem Satz:** _(von mir)_
-
 ---
 
 ## E-23 — Eine abgebrochene Verarbeitung loest sich beim Nachfragen selbst
@@ -1019,8 +977,6 @@ die Fristpruefung, wird genau dieser Test rot.
 **Zweites, kleineres Ergebnis:** Die Oberflaeche fragt nach einem Neuladen
 wieder nach dem Status. Vorher hing das Abfragen am Upload-Vorgang — und den
 gab es in einer frisch geladenen Seite nicht.
-
-**Im Video in einem Satz:** _(von mir)_
 
 ---
 
@@ -1061,8 +1017,6 @@ Aussage traegt — das Modell kann `[1]` unter einen Satz setzen, der so nicht i
 `[1]` steht. Dagegen hilft allein, dass der Beleg anklickbar ist und die
 Markierung genau dorthin fuehrt. Der Kommentar sagt das jetzt.
 
-**Im Video in einem Satz:** _(von mir)_
-
 ---
 
 ## E-25 — Supabase-Clients werden wiederverwendet
@@ -1085,8 +1039,6 @@ Umsetzen der Kopfzeile ins Gehege, und eine Anfrage liefe dann unter dem Token
 einer anderen Person. Das waere aus einem Leistungsproblem ein
 Sicherheitsproblem gemacht. Ein Client je Token kann das nicht: Sein
 `Authorization` steht beim Bauen fest und wird nie veraendert.
-
-**Im Video in einem Satz:** _(von mir)_
 
 ---
 
@@ -1116,8 +1068,6 @@ Mutmassung: Setzt man `leeway=600` statt der Option, wird
 **Was dagegen *nicht* folgt:** Dass Zeitpruefungen generell weicher werden
 duerfen. Zwei der drei neuen Tests grenzen nach oben ab, damit die Lockerung
 genau an dieser einen Stelle bleibt.
-
-**Im Video in einem Satz:** _(von mir)_
 
 ---
 
@@ -1158,8 +1108,6 @@ soll. Heute rendert er mit Zoom 1; in der breiten Spalte bleibt links und
 rechts Rand stehen. Eine Anpassung an die Breite braucht einen ResizeObserver
 und erneutes Zeichnen bei jeder Fensteraenderung — nicht viel Code, aber
 Zustand, den es heute nicht gibt.
-
-**Im Video in einem Satz:** _(von mir)_
 
 ---
 
@@ -1233,8 +1181,6 @@ Noch am selben Tag wurde E-09 revidiert: Es ist der nginx des Hosts, und der
 bei E-09; hier bleibt der urspruengliche Wortlaut stehen, weil ein Logbuch den
 Stand seines Tages festhaelt und nicht rueckwirkend aufgeraeumt wird.
 
-**Im Video in einem Satz:** _(von mir)_
-
 ---
 
 ## E-29 — Testmechanik laeuft im Unit-Lauf mit, getrennt durch die Dateiendung
@@ -1286,8 +1232,6 @@ prueft als gedacht, sieht aus wie ein Lauf, der alles geprueft hat.
 
 ## Was ich bewusst *nicht* getan habe
 
-Für das Gespräch oft wertvoller als die Liste dessen, was ich gebaut habe:
-
 - **Kein eigener Vektorstore, keine Vektor-Datenbank daneben.** pgvector im selben Postgres reicht und hält die Daten konsistent.
 - **Kein eigenes Auth.** Wird als Sicherheitskriterium bewertet — genau deshalb nicht selbst bauen.
 - **Keine Chain-Abstraktion über drei Schritte.** Hätte Debugging und Tests erschwert.
@@ -1297,33 +1241,6 @@ Für das Gespräch oft wertvoller als die Liste dessen, was ich gebaut habe:
 - **Keine Microservices.** Ein Container, zwei klar getrennte Schichten.
 - **Kein HNSW-Index.** Siehe E-16 — bei dieser Datenmenge wäre er langsamer und ungenauer.
 - **Kein AGPL-Code.** Siehe E-15 — die Lizenz war hier das Auswahlkriterium, nicht die Geschwindigkeit.
-
----
-
-## Mögliche Rückfragen im Gespräch
-
-Hier die Antworten vorformulieren — und zwar so, dass ich sie frei sprechen kann.
-
-| Frage | Mein Ansatz |
-|---|---|
-| „Warum FastAPI, wenn Supabase doch Edge Functions hat?" | → E-02. Mit der Zahl antworten, nicht mit der Vorliebe. |
-| „Woher weißt du, dass die Zitate echt sind?" | → E-04. Auf *strukturell unmöglich* hinaus, nicht auf *validiert*. |
-| „Wie verhinderst du, dass ein Nutzer fremde Notebooks sieht?" | Zwei Schichten: RLS in der Datenbank und explizite Prüfung in der API. Dazu eine eigene Testsuite nur für RLS. |
-| „Warum LangChain, wenn du den halben Funktionsumfang nicht nutzt?" | → E-03. Pro Baustein begründen. |
-| „Was passiert bei einem kaputten PDF?" | Fehlercode, verständliche Meldung, Quelle auf `failed`, Test dafür. Siehe Fehlertabelle in der Discovery. |
-| „Wie teuer wird das im Betrieb?" | Rate Limits pro Nutzer, harte Obergrenzen für Seiten, Chunks, Kontextgröße und Antwort-Tokens. |
-| „Was würdest du als Nächstes bauen?" | Hybrid-Suche und Reranking für bessere Trefferqualität, Direktupload für größere Dateien, OCR. Bewusst außerhalb des MVP. |
-| „Was hat am längsten gedauert?" | _(nach der Implementierung ehrlich eintragen — nicht vorher erfinden)_ |
-| „Wo hat dich der Agent in die Irre geführt?" | _(während der Umsetzung mitschreiben; diese Frage kommt fast sicher, und eine ehrliche Antwort ist mehr wert als „lief alles glatt")_ |
-
----
-
-## Notizen während der Umsetzung
-
-Interessante Fehler werden in [fundstuecke.md](fundstuecke.md) protokolliert —
-mit Symptom, Ursache und Lehre. Hier nur, was dort nicht hineinpasst.
-
-- _(laufend ergänzen)_
 
 ---
 
@@ -1999,8 +1916,6 @@ Minuten. Der erste ist dafuer nach knapp anderthalb Minuten benutzbar. Die
 Warteschlange gilt fuer alle Nutzer zusammen und geht der Reihe nach: Auch ein
 einseitiges PDF wartet, bis die grossen davor fertig sind.
 
-**Im Video in einem Satz:** _(von mir)_
-
 ---
 
 ## E-38 — Die Uebersicht bleibt stehen, bis das letzte Dokument eingelesen ist
@@ -2026,8 +1941,6 @@ und dauert bei grossen Berichten Minuten.
 **Grenze:** Wer waehrenddessen ein Dokument oeffnet, sieht den Stand der anderen
 nur noch an den Reitern und unter „Quellen verwalten". Einen eigenen Rueckweg in
 die Uebersicht gibt es nicht.
-
-**Im Video in einem Satz:** _(von mir)_
 
 ---
 
@@ -2109,8 +2022,6 @@ mit den Fingern vergroessern. Chrome hebt die Sperre in den Bedienungshilfen auf
 dem iPhone wirkt sie nicht. Quer gehalten sind viele Telefone breiter als 767 Pixel und
 zeigen dann die Ansicht fuer den Rechner, samt Leiste.
 
-**Im Video in einem Satz:** _(von mir)_
-
 ---
 
 ## E-40 — Das Modell erfaehrt Dateiname und Seite jeder Textstelle
@@ -2138,8 +2049,6 @@ Belege setzt weiterhin allein das Backend zusammen.
 **Preis:** Die Antwort laesst das Programm von 2024 haeufig ganz weg (45 von 60), und
 das Modell koennte Datei oder Seite im Text nennen. Letzteres kam in 200 Antworten
 nicht vor.
-
-**Im Video in einem Satz:** _(von mir)_
 
 ---
 
@@ -2173,8 +2082,6 @@ rechnete nicht, und seine Verweigerung trug einen Beleg (F-55).
 **Preis:** Belegt sind bei einer Rechnung die Ausgangswerte, nicht das Ergebnis. Eine
 feste Auskunft sagt nicht mehr, *was* fehlt. Kurze Dokumente kosten mehr Token. In 2
 von 30 Antworten nannte das Modell den bereinigten statt des gefragten Umsatzes.
-
-**Im Video in einem Satz:** _(von mir)_
 
 ---
 
@@ -2214,5 +2121,3 @@ ohne Wirkung, weil die Anwendung die Anzahl immer mitgibt.
 
 Messungen: `docs/messungen/fliesstext-acht-gegen-zwoelf.md`,
 `docs/messungen/qa-23-nach-spaltentrennung.md`.
-
-**Im Video in einem Satz:** _(von mir)_

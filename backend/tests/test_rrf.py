@@ -203,15 +203,15 @@ def _liste(werte: dict[str, float]) -> list[RetrievedChunk]:
 
 
 #: Gemessen am 2026-12-31 mit dem echten Embedding, "Wieviele Arbeitserfahrung hat
-#: Herr Bauer insgesamt?" an einem Lebenslauf mit acht Textstellen: der blosse
+#: [Name] insgesamt?" an einem Lebenslauf mit acht Textstellen: der blosse
 #: Wortlaut und die um die Vorfrage angereicherte Anfrage.
 WORTLAUT = {
-    "profil": 0.4144, "trainee": 0.3095, "freiberuflich": 0.2686, "festanstellung": 0.2380,
-    "evaluator": 0.2132, "kenntnisse": 0.0916, "browser": 0.0823, "projekte": 0.0587,
+    "profil": 0.4144, "station1": 0.3095, "station2": 0.2686, "station3": 0.2380,
+    "station4": 0.2132, "kenntnisse": 0.0916, "browser": 0.0823, "projekte": 0.0587,
 }
 ANGEREICHERT = {
-    "profil": 0.4033, "trainee": 0.2737, "freiberuflich": 0.2349, "festanstellung": 0.1906,
-    "evaluator": 0.1752, "browser": 0.0844, "kenntnisse": 0.0820, "projekte": 0.0690,
+    "profil": 0.4033, "station1": 0.2737, "station2": 0.2349, "station3": 0.1906,
+    "station4": 0.1752, "browser": 0.0844, "kenntnisse": 0.0820, "projekte": 0.0690,
 }
 
 
@@ -220,12 +220,12 @@ def _kennungen(treffer) -> list[str]:
 
 
 def test_kleines_dokument_kommt_vollstaendig_an():
-    """Der gemeldete Fall. Zwei Jahre Festanstellung lagen mit 0,238 knapp unter
-    0,25 und fehlten der Antwort, obwohl fuenf Plaetze frei waren."""
+    """Der gemeldete Fall. Eine ganze Station lag mit 0,238 knapp unter 0,25 und
+    fehlte der Antwort, obwohl fuenf Plaetze frei waren."""
     treffer = auswaehlen(
         [_liste(WORTLAUT), _liste(ANGEREICHERT)], budget=8, min_similarity=0.25
     )
-    assert _kennungen(treffer)[:3] == ["profil", "trainee", "freiberuflich"]
+    assert _kennungen(treffer)[:3] == ["profil", "station1", "station2"]
     assert sorted(_kennungen(treffer)) == sorted(WORTLAUT)
 
 

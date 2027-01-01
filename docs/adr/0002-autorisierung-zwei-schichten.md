@@ -26,9 +26,10 @@ Dazu zwei unterschiedliche Policy-Regelwerke:
 - **Notebooks** legt der Nutzer selbst an, benennt sie um und loescht sie. Volle
   Schreib-Policies, RLS prueft bei jedem Zugriff das Eigentum.
 - **Quellen, Chunks, Nachrichten, Zitate**: nur Lese-Policies fuer
-  `authenticated`, und die Rechte `insert`/`update`/`delete` werden gar nicht
-  erst erteilt. Ein direkter Schreibzugriff ueber die Data API wird damit von
-  der Datenbank abgewiesen, nicht erst von der Anwendungslogik.
+  `authenticated`. Ein direkter Schreibzugriff ueber die Data API wird damit von
+  der Datenbank abgewiesen, nicht erst von der Anwendungslogik. Die Migrationen
+  erteilen auf diesen Tabellen nur `select`. *Richtiggestellt am 2027-01-01,
+  siehe unten.*
 
 Der Storage-Bucket ist privat. Die Lese-Policy prueft den ersten
 Pfadbestandteil gegen `auth.uid()`. Das deckt auch das Erzeugen von Signed URLs
@@ -36,6 +37,20 @@ ab, denn das setzt eine Leseberechtigung auf das Objekt voraus.
 
 Unbefugte Zugriffe liefern **404, nicht 403** — ein 403 wuerde bestaetigen,
 dass die Ressource existiert.
+
+**Richtigstellung vom 2027-01-01.** Bis dahin stand hier, `authenticated` bekomme
+`insert`, `update` und `delete` auf Quellen, Chunks, Nachrichten und Zitaten gar
+nicht erst. Das gilt fuer die Migrationen, aber nicht fuer jede Instanz. Supabase kann
+neuen Tabellen von sich aus Rechte mitgeben, und keine Migration entzieht sie wieder:
+
+| Instanz | Schreibrechte von `authenticated` auf diesen Tabellen |
+|---|---|
+| lokal, angelegt vor `auto_expose_new_tables: false` (F-61) | **ja**, allein RLS weist ab |
+| lokal, frisch angelegt | nein, Rechte und RLS weisen ab |
+| Produktion | nicht nachgesehen. Nach F-61 gibt die Voreinstellung dort keine mit |
+
+Fremde oder eigene Zeilen lassen sich in keinem Fall direkt schreiben, weil es keine
+Schreib-Policy gibt. Die zweite Sicherung fehlt aber auf aelteren lokalen Instanzen.
 
 ## Konsequenzen
 

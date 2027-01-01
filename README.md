@@ -85,6 +85,22 @@ es bleibt bei einer Suche. Beantwortet wird immer die Frage, wie sie gestellt
 wurde. Der Preis ist ein Modellaufruf und rund eine Sekunde je Folgefrage. Siehe
 [E-21](docs/entscheidungen-christoph.md#e-21--folgefragen-zwei-suchen-zusammengefuehrt-ueber-rrf).
 
+### Zusammenarbeit mit dem Coding Agent
+
+Code, Tests und der groesste Teil der Dokumentation sind mit Claude Code
+entstanden. Anforderungen, Entscheidungen und Abnahme lagen bei mir:
+
+- **Erst planen, dann bauen.** Am Anfang standen Analyse und Architekturvergleich,
+  Code war in diesem Schritt ausdruecklich verboten.
+- **Kleine Arbeitspakete.** Committet und gemergt wurde nur nach meiner Freigabe,
+  die Regeln dafuer stehen in [AGENTS.md](AGENTS.md).
+- **Von Hand geprueft.** Alle 62 Faelle des [QA-Katalogs](docs/qa-katalog.md) habe
+  ich selbst durchgesehen.
+
+Was dabei schiefging, auch beim Agenten, steht in den
+[Fundstuecken](docs/fundstuecke.md), zum Beispiel F-32: Die Ersatzmodelle der Tests
+empfahlen eine Suchstrategie, die mit dem echten Modell wirkungslos war.
+
 ### Tests und Evaluation
 
 | Pruefung | Modell | Was sie zeigt |

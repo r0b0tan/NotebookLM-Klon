@@ -16,6 +16,9 @@ Stand: 2026-12-22 · Status: **Entwurf, wartet auf Freigabe** · Noch keine Impl
 >   [Entscheidungs-Logbuch](entscheidungen-christoph.md).
 > - **Test-Doubles:** nicht die Fake-Modelle von LangChain, sondern eigene
 >   Klassen in `backend/app/rag/fakes.py`. Siehe E-03 und E-20 ebenda.
+> - **Zweite Stufe der Zitatprüfung** (Abschnitt 6.4): nicht gebaut. Der
+>   Ausschnitt im Beleg kommt aus der Datenbank, nicht vom Modell. Siehe E-04
+>   ebenda.
 > - **Modellanbieter:** weder `init_chat_model` noch `langchain-anthropic`.
 >   `backend/app/rag/llm.py` erzeugt `ChatOpenAI` und `OpenAIEmbeddings` direkt.
 >   Per Konfiguration umschaltbar ist nur zwischen OpenAI und den Test-Doubles;
@@ -54,7 +57,7 @@ Gebaut wird ein RAG-System mit genau neun Funktionen **[AG]**:
 8. Verständliche Fehlerfälle
 9. Mobil benutzbar
 
-Der Arbeitgeber sagt ausdrücklich: *„Was nicht in dieser Liste steht, erwarten wir nicht."* Jede Funktion darüber hinaus kostet Punkte bei „Verständnis der Aufgabe" statt welche zu bringen.
+Der Arbeitgeber sagt ausdrücklich: *„Was nicht in dieser Liste steht, erwarten wir nicht."* Der Umfang bleibt deshalb bei diesen neun Funktionen.
 
 Bewertet werden daneben Codequalität, Tests, Werkzeugwahl, Sicherheit, Doku, Architektur, Git-Verlauf und Umgang mit KI-Werkzeugen.
 
