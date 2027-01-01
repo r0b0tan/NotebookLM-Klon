@@ -179,18 +179,17 @@ Untersucht und bewusst **nicht** umgesetzt:
 | **C-4** | Passwort-Reset, Antwort-Streaming, Content-Blockliste als Abwehr. | Steht nicht in den neun Anforderungen. |
 | **C-5** | **Dateiname und Seitenkopf vor dem Einbetten** (#45). | In dieser Form nicht weiterverfolgen, gemessen am 2026-12-31: Einer von vier offenen Werten wird gefunden, zwei bisher gefundene fallen heraus. Siehe `docs/messungen/kontext-einbettung.md`. |
 
-### 2.4 Nicht begonnen
+### 2.4 Erledigt
 
 | # | Punkt | Stand |
 |---|---|---|
-| **D-1** | **Loom-Video** | Kein Drehbuch, kein Demo-Notizbuch, keine Aufnahme. In `discovery.md` als Schritt 15 vorgesehen. Seit dem 2026-12-31 nicht mehr blockiert: Die Anwendung laeuft oeffentlich (A-1). |
+| **D-1** | **Loom-Video** | Aufgenommen und am 2027-01-01 abgeschickt. |
 
 ---
 
 ## 3. Was zuerst
 
-1. **A-1 abschliessen:** Supabase auf Pro.
-2. **D-1 Loom**, danach.
+**A-1 abschliessen:** Supabase auf Pro. Sonst ist nichts Abgabekritisches offen.
 
 Alles unter 2.3 bleibt liegen. Die Messungen sind das Ergebnis; sie zu einer
 Aenderung am Abgabetag zu machen, waere das Gegenteil dessen, was sie nahelegen.
