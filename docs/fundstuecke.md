@@ -3285,3 +3285,25 @@ bezahlte Aufrufe wieder umsonst ausloesen lassen.
 **Lehre:** Wer den Verbrauch an Daten abliest, die der Nutzer loeschen darf, laesst ihn den
 Zaehler fuehren. Die alten Tests zeigten das sogar: Sie setzten das Kontingent zurueck, indem
 sie den Verlauf leerten.
+
+## F-65 — „Quellen verwalten“ lief am Telefon aus dem Bild
+
+**Status: behoben am 2027-01-01.** Gefunden von Christoph am Telefon.
+
+**Symptom:** Der Dialog hinter den drei Punkten war oben abgeschnitten und liess sich nicht
+rollen. Nachgestellt mit neun Quellen bei 390 x 844: Die Oberkante lag 264 Pixel ueber dem
+Fenster, die ersten Quellen waren nicht zu erreichen. Am Rechner traf es auch „PDFs
+hinzufügen“: Nach neun Dateien lag „Fertig“ unter dem Fensterrand.
+
+**Ursache:** `.dialog` hatte keine Hoechsthoehe und `overflow: hidden`. Er wuchs mit der
+Liste, am Telefon nach oben, weil er dort unten sitzt. Die Referenz zeigt nur kurze Dialoge.
+
+**Behebung:** Kein Dialog wird hoeher als das Fenster, und in beiden Listen rollt der Inhalt,
+waehrend „Fertig“ stehen bleibt. „Quellen verwalten“ fuellt am Telefon auf Christophs Wunsch
+das ganze Fenster. Damit weicht es von der Referenz ab, die dort ein Bottom-Sheet vorsieht.
+Die Regeln stehen in `dialog.css` und nicht in der woertlich uebernommenen `styles.css`.
+
+**Warum es vorher nicht auffiel:** Der Browsertest zu genau diesem Dialog lud eine einzige
+Quelle hoch, und eine lange Quellenliste kommt im QA-Katalog nicht vor.
+
+**Lehre:** Eine Liste prueft man mit so vielen Eintraegen, dass sie nicht mehr passt.
